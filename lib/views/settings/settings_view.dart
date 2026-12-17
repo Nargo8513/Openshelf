@@ -8,6 +8,7 @@ import 'sections/storage_section.dart';
 import 'sections/search_section.dart';
 import 'sections/automation_section.dart';
 import 'sections/data_section.dart';
+import 'sections/family_section.dart';
 
 /// Main settings view for global application configuration.
 /// Refactored to use modular sections and specialized controllers.
@@ -70,6 +71,8 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           child: Column(
             children: [
               const AppearanceSection(),
+              const SizedBox(height: 24),
+              const FamilySection(),
               const SizedBox(height: 24),
               const StorageSection(),
               const SizedBox(height: 24),

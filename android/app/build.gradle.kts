@@ -43,7 +43,8 @@ android {
     }
 
     defaultConfig {
-        applicationId = "org.ftena.openshelf"
+        // Own identifier: installs next to the original Openshelf.
+        applicationId = "org.ftena.openshelf.famille"
         minSdk = flutter.minSdkVersion
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode

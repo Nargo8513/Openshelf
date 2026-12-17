@@ -1,0 +1,256 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/drift.dart' hide isNull, isNotNull;
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:openshelf/services/database.dart';
+import 'package:openshelf/services/family_sync_service.dart';
+import 'package:openshelf/services/webdav_client.dart';
+import 'package:path/path.dart' as p;
+
+/// Minimal WebDAV folder kept in memory.
+class FakeDav {
+  final files = <String, List<int>>{};
+  int puts = 0;
+  int? failWith;
+
+  WebDavClient client() => WebDavClient(
+        Uri.parse('https://123.connect.kdrive.infomaniak.com/Common documents/Livres'),
+        user: 'a@b.ch',
+        password: 'secret',
+        client: MockClient((request) async {
+          expect(request.headers['Authorization'], 'Basic ${base64Encode(utf8.encode('a@b.ch:secret'))}');
+          if (failWith case final code?) return http.Response('', code);
+          final segments = request.url.pathSegments;
+          expect(segments.take(2), ['Common documents', 'Livres']);
+          switch (request.method) {
+            case 'PROPFIND':
+              final hrefs = ['', ...files.keys].map((n) =>
+                  '<D:response><D:href>/Common%20documents/Livres/${Uri.encodeComponent(n)}</D:href></D:response>');
+              return http.Response('<D:multistatus xmlns:D="DAV:">${hrefs.join()}</D:multistatus>', 207);
+            case 'GET':
+              final bytes = files[segments.last];
+              return bytes == null ? http.Response('', 404) : http.Response.bytes(bytes, 200);
+            case 'PUT':
+              puts++;
+              files[segments.last] = request.bodyBytes;
+              return http.Response('', 201);
+          }
+          return http.Response('', 405);
+        }),
+      );
+}
+
+void main() {
+  late FakeDav dav;
+  late Directory root;
+  var clock = DateTime(2026, 1, 1);
+
+  late AppDatabase dadDb, sonDb;
+
+  setUp(() async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    dav = FakeDav();
+    root = await Directory.systemTemp.createTemp('family_sync');
+    for (final n in ['Papa', 'Fils', 'Other']) {
+      await Directory(p.join(root.path, n)).create();
+    }
+    dadDb = AppDatabase(NativeDatabase.memory());
+    sonDb = AppDatabase(NativeDatabase.memory());
+  });
+
+  tearDown(() async {
+    await dadDb.close();
+    await sonDb.close();
+    await root.delete(recursive: true);
+  });
+
+  Future<FamilySyncResult> sync(AppDatabase db, String name, {String? device, bool acceptDeletions = false}) {
+    clock = clock.add(const Duration(minutes: 1));
+    return FamilySyncService(
+      db: db,
+      dav: dav.client(),
+      memberName: name,
+      deviceId: device ?? 'device-$name',
+      coverDirectory: () async => Directory(p.join(root.path, name)),
+      now: () => clock,
+    ).run(acceptDeletions: acceptDeletions);
+  }
+
+  Future<void> dad() => sync(dadDb, 'Papa');
+  Future<void> son() => sync(sonDb, 'Fils');
+  Future<int> add(AppDatabase db, String title, {String? isbn, ReadingStatus status = ReadingStatus.wantToRead, double? rating}) =>
+      db.bookDao.insertBook(BooksCompanion.insert(
+          title: title, author: 'Auteur', status: status, isbn: Value(isbn), rating: Value(rating)));
+  Future<List<Book>> all(AppDatabase db) => (db.select(db.books)..orderBy([(b) => OrderingTerm(expression: b.title)])).get();
+
+  test('a book travels with its tags, collection, loan and cover, but not personal data', () async {
+    final id = await add(dadDb, 'Le Petit Prince', isbn: '9782070612758', status: ReadingStatus.read, rating: 4.5);
+    final cover = File(p.join(root.path, 'Papa', 'cover_1_2.jpg'));
+    await cover.writeAsBytes([1, 2, 3]);
+    final collection = await dadDb.tagDao.getOrCreateCollection('Folio');
+    final games = await dadDb.tagDao.getOrCreateCategory('Jeux');
+    await (dadDb.update(dadDb.books)..where((b) => b.id.equals(id))).write(BooksCompanion(
+        coverPath: Value(cover.path), collectionId: Value(collection), notes: const Value('privé'), currentPage: const Value(12)));
+    await dadDb.tagDao.setBookTags(id, [games], collections: [(collection, 3)]);
+    await dadDb.ownershipDao.insertEvent(OwnershipLogCompanion.insert(
+        bookId: id, eventType: OwnershipStatus.borrowed, personName: const Value('Grand-maman'), date: DateTime(2026, 1, 1)));
+
+    await dad();
+    await son();
+
+    final book = (await all(sonDb)).single;
+    expect((book.title, book.isbn, book.status, book.rating, book.notes, book.currentPage),
+        ('Le Petit Prince', '9782070612758', ReadingStatus.wantToRead, null, null, null));
+    expect(await File(book.coverPath!).readAsBytes(), [1, 2, 3]);
+    expect(p.dirname(book.coverPath!), p.join(root.path, 'Fils'));
+    final links = await sonDb.select(sonDb.bookTags).get();
+    expect(links.map((l) => l.collectionNumber).toSet(), {null, 3});
+    expect((await sonDb.tagDao.getTagsByIds([book.collectionId!])).single.name, 'Folio');
+    final loan = (await sonDb.ownershipDao.watchLogForBook(book.id).first).single;
+    expect((loan.personName, loan.date), ('Grand-maman', DateTime(2026, 1, 1)));
+
+    final opinion = (await FamilySyncService.opinionsFor(sonDb, book.id)).single;
+    expect((opinion.name, opinion.status, opinion.rating), ('Papa', ReadingStatus.read, 4.5));
+    expect(utf8.decode(dav.files['openshelf-papa.json']!), isNot(contains('privé')));
+  });
+
+  test('nothing is sent again when nothing changed', () async {
+    await add(dadDb, 'A');
+    for (var i = 0; i < 3; i++) {
+      await dad();
+      await son();
+    }
+    final puts = dav.puts;
+    await dad();
+    await son();
+    expect(dav.puts, puts);
+  });
+
+  test('the most recent edit wins and personal status is kept', () async {
+    await add(dadDb, 'A');
+    await dad();
+    await son();
+    await (sonDb.update(sonDb.books)).write(const BooksCompanion(status: Value(ReadingStatus.read), rating: Value(5)));
+    await (dadDb.update(dadDb.books)).write(const BooksCompanion(title: Value('Papa')));
+    await sync(dadDb, 'Papa');
+    await (sonDb.update(sonDb.books)).write(const BooksCompanion(title: Value('Fils')));
+    await son();
+    await dad();
+    final (d, s) = ((await all(dadDb)).single, (await all(sonDb)).single);
+    expect((d.title, s.title), ('Fils', 'Fils'));
+    expect((d.status, s.status, s.rating), (ReadingStatus.wantToRead, ReadingStatus.read, 5));
+    expect((await FamilySyncService.opinionsFor(dadDb, d.id)).single.rating, 5);
+  });
+
+  test('the same book added on both phones stays single', () async {
+    await add(dadDb, 'Le petit prince', isbn: '978-2-07-061275-8');
+    await add(sonDb, 'Le Petit Prince', isbn: '9782070612758');
+    for (var i = 0; i < 3; i++) {
+      await dad();
+      await son();
+    }
+    expect((await all(dadDb)).length, 1);
+    expect((await all(sonDb)).length, 1);
+    final uids = [
+      for (final db in [dadDb, sonDb]) (await db.customSelect('SELECT uid FROM family_books').getSingle()).data['uid'],
+    ];
+    expect(uids[0], uids[1]);
+  });
+
+  test('two copies on one phone give two copies on the other', () async {
+    await add(dadDb, 'A', isbn: '9782070612758');
+    await add(dadDb, 'A', isbn: '9782070612758');
+    await dad();
+    await son();
+    await dad();
+    expect((await all(sonDb)).length, 2);
+    expect((await all(dadDb)).length, 2);
+  });
+
+  test('a deletion is shared and does not come back', () async {
+    final id = await add(dadDb, 'A');
+    await add(dadDb, 'B');
+    await dad();
+    await son();
+    await dadDb.bookDao.deleteBook(id, pruneEnabled: false);
+    for (var i = 0; i < 2; i++) {
+      await dad();
+      await son();
+    }
+    expect((await all(dadDb)).map((b) => b.title), ['B']);
+    expect((await all(sonDb)).map((b) => b.title), ['B']);
+  });
+
+  test('a book edited after the other phone deleted it is kept', () async {
+    final id = await add(dadDb, 'A');
+    await dad();
+    await son();
+    await dadDb.bookDao.deleteBook(id, pruneEnabled: false);
+    await dad();
+    await (sonDb.update(sonDb.books)).write(const BooksCompanion(title: Value('A2')));
+    await son();
+    await dad();
+    expect((await all(sonDb)).single.title, 'A2');
+    expect((await all(dadDb)).single.title, 'A2');
+  });
+
+  test('many deletions need a confirmation', () async {
+    for (var i = 0; i < 8; i++) {
+      await add(dadDb, 'Livre $i');
+    }
+    await dad();
+    await son();
+    await dadDb.delete(dadDb.books).go();
+    await dad();
+    await expectLater(son(), throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.manyDeletions)));
+    expect((await all(sonDb)).length, 8);
+    await sync(sonDb, 'Fils', acceptDeletions: true);
+    expect(await all(sonDb), isEmpty);
+  });
+
+  test('a reinstalled phone gets its books, status and rating back', () async {
+    await add(dadDb, 'A', status: ReadingStatus.read, rating: 4);
+    await dad();
+    final fresh = AppDatabase(NativeDatabase.memory());
+    addTearDown(fresh.close);
+    await sync(fresh, 'Papa', device: 'new-phone');
+    final book = (await all(fresh)).single;
+    expect((book.title, book.status, book.rating), ('A', ReadingStatus.read, 4));
+    expect(await FamilySyncService.opinionsFor(fresh, book.id), isEmpty);
+    // The old phone must not overwrite the file any more.
+    await expectLater(dad(), throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.nameTaken)));
+  });
+
+  test('a missing cover postpones the book instead of losing the cover', () async {
+    final cover = File(p.join(root.path, 'Papa', 'cover_1_2.jpg'));
+    await cover.writeAsBytes([1]);
+    final id = await add(dadDb, 'A');
+    await (dadDb.update(dadDb.books)..where((b) => b.id.equals(id))).write(BooksCompanion(coverPath: Value(cover.path)));
+    await dad();
+    final saved = dav.files.remove('openshelf-cover-cover_1_2.jpg')!;
+    expect((await sync(sonDb, 'Fils')).postponed, 1);
+    expect(await all(sonDb), isEmpty);
+    dav.files['openshelf-cover-cover_1_2.jpg'] = saved;
+    expect((await sync(sonDb, 'Fils')).received, 1);
+  });
+
+  test('invalid files and refused access change nothing', () async {
+    await add(dadDb, 'A');
+    await dad();
+    final text = utf8.decode(dav.files['openshelf-papa.json']!);
+    dav.files['openshelf-papa.json'] = utf8.encode(text.replaceFirst('"media_type":"reading"', '"media_type":"hologram"'));
+    await expectLater(son(), throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.badFile)));
+    dav.failWith = 401;
+    await expectLater(son(), throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.credentials)));
+    expect(await all(sonDb), isEmpty);
+  });
+
+  test('file names', () {
+    expect(FamilySyncService.fileNameFor(' Éloïse M. '), 'openshelf-eloise-m.json');
+    expect(FamilySyncService.fileNameFor('***'), 'openshelf-membre.json');
+  });
+}

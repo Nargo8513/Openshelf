@@ -1,0 +1,587 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+
+import 'package:crypto/crypto.dart';
+import 'package:drift/drift.dart';
+import 'package:path/path.dart' as p;
+
+import 'cover_service.dart';
+import 'database.dart';
+import 'webdav_client.dart';
+
+/// What another family member thinks of a book.
+class FamilyOpinion {
+  final String name;
+  final ReadingStatus status;
+  final double? rating;
+  const FamilyOpinion(this.name, this.status, this.rating);
+}
+
+class FamilySyncResult {
+  /// Books added or changed on this device.
+  final int received;
+
+  /// Books removed from this device.
+  final int removed;
+
+  /// Books postponed because their cover is not available yet.
+  final int postponed;
+  const FamilySyncResult(this.received, this.removed, this.postponed);
+}
+
+/// One book as tracked locally.
+class _Local {
+  String uid;
+  final int bookId;
+  int modified;
+  final Map<String, Object?> shared;
+  _Local(this.uid, this.bookId, this.modified, this.shared);
+}
+
+/// One book as published by a family member.
+class _Remote {
+  final String uid;
+  final int modified;
+  final Map<String, Object?> shared;
+  final String status;
+  final num? rating;
+  const _Remote(this.uid, this.modified, this.shared, this.status, this.rating);
+}
+
+class _RemoteFile {
+  final String name;
+  final String device;
+  final List<_Remote> books;
+  final Map<String, int> deleted;
+  const _RemoteFile(this.name, this.device, this.books, this.deleted);
+}
+
+/// Shares one list of books between family members through a WebDAV folder.
+///
+/// Every member only ever writes their own file (`openshelf-<name>.json`) and
+/// reads the others, so two phones can never overwrite each other. For each
+/// book the most recent change wins. Reading status and rating are published
+/// for information only: they never replace those of another member. Personal
+/// notes, page progress and statistics never leave the phone.
+///
+/// Bookkeeping lives in separate `family_*` tables, outside the drift schema,
+/// so the schema version stays the same as upstream.
+class FamilySyncService {
+  static const format = 1;
+
+  /// Shared columns of `books`, by SQL name. `cover_path`, tags, collections,
+  /// imprint and ownership log are handled separately.
+  static const columns = [
+    'title', 'subtitle', 'original_title', 'author', 'isbn', 'language', 'original_language', 'translator',
+    'publisher', 'cover_url', 'total_pages', 'ownership_status', 'book_format', 'collection_name',
+    'collection_number', 'description', 'publish_year', 'copies', 'pagination_config',
+    'open_library_edition_key', 'media_type',
+  ];
+  static const _intColumns = {'total_pages', 'collection_number', 'publish_year', 'copies'};
+
+  static final _coverName = RegExp(r'^[\w-]+\.(jpg|jpeg|png|webp)$', caseSensitive: false);
+  static final _memberFile = RegExp(r'^openshelf-[a-z0-9-]+\.json$');
+  static const _coverPrefix = 'openshelf-cover-';
+
+  final AppDatabase db;
+  final WebDavClient dav;
+  final String memberName;
+
+  /// Random identifier of this installation, used to detect two phones that
+  /// were given the same name.
+  final String deviceId;
+  final Future<Directory> Function() coverDirectory;
+  final DateTime Function() now;
+
+  FamilySyncService({
+    required this.db,
+    required this.dav,
+    required this.memberName,
+    required this.deviceId,
+    this.coverDirectory = CoverService.getCoverDirectory,
+    this.now = DateTime.now,
+  });
+
+  static String randomId() {
+    final random = Random.secure();
+    return List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+  }
+
+  /// `Éloïse M.` becomes `eloise-m`.
+  static String fileNameFor(String name) {
+    const from = 'àáâãäåçèéêëìíîïñòóôõöùúûüýÿ';
+    const to = 'aaaaaaceeeeiiiinooooouuuuyy';
+    var slug = name.trim().toLowerCase();
+    for (var i = 0; i < from.length; i++) {
+      slug = slug.replaceAll(from[i], to[i]);
+    }
+    slug = slug.replaceAll(RegExp(r'[^a-z0-9]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
+    return 'openshelf-${slug.isEmpty ? 'membre' : slug}.json';
+  }
+
+  static Future<void> createTables(AppDatabase db) async {
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_books '
+        '(book_id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, hash TEXT NOT NULL)');
+    await db.customStatement(
+        'CREATE TABLE IF NOT EXISTS family_deleted (uid TEXT PRIMARY KEY, modified INTEGER NOT NULL)');
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_opinions '
+        '(uid TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, rating REAL, PRIMARY KEY (uid, name))');
+  }
+
+  static Future<List<FamilyOpinion>> opinionsFor(AppDatabase db, int bookId) async {
+    await createTables(db);
+    final rows = await db.customSelect(
+      'SELECT o.name, o.status, o.rating FROM family_opinions o '
+      'JOIN family_books b ON b.uid = o.uid WHERE b.book_id = ? ORDER BY o.name',
+      variables: [Variable<int>(bookId)],
+    ).get();
+    return [
+      for (final row in rows)
+        FamilyOpinion(
+          row.data['name'] as String,
+          ReadingStatus.values.byName(row.data['status'] as String),
+          (row.data['rating'] as num?)?.toDouble(),
+        ),
+    ];
+  }
+
+  // ---------------------------------------------------------------- Sync
+
+  /// [acceptDeletions] confirms an unusually large number of removals.
+  Future<FamilySyncResult> run({bool acceptDeletions = false}) async {
+    await createTables(db);
+    final directory = await coverDirectory();
+    final ownFile = fileNameFor(memberName);
+
+    final firstRun = (await _rows('SELECT 1 AS x FROM family_books LIMIT 1')).isEmpty &&
+        (await _rows('SELECT 1 AS x FROM family_deleted LIMIT 1')).isEmpty;
+    // Dates the local changes before waiting for the network.
+    await db.transaction(_scan);
+
+    final files = await dav.list();
+    final remotes = <_RemoteFile>[];
+    String? publishedHash;
+    for (final file in files.where(_memberFile.hasMatch).toList()..sort()) {
+      final bytes = await dav.get(file);
+      if (bytes == null) continue;
+      final remote = _parse(bytes, file);
+      if (file == ownFile) {
+        publishedHash = sha1.convert(bytes).toString();
+        if (remote.device != deviceId) {
+          // Same name, other phone: either a reinstalled app, or a mistake.
+          if (!firstRun) throw const SyncException(SyncProblem.nameTaken);
+          remotes.add(remote);
+        }
+      } else {
+        remotes.add(remote);
+      }
+    }
+
+    await _downloadCovers(remotes, files, directory);
+
+    final replacedCovers = <String>[];
+    final removedIds = <int>[];
+    var received = 0;
+    var postponed = 0;
+    await db.transaction(() async {
+      // Scans again: the user may have edited a book during the downloads.
+      final locals = await _scan();
+      final deleted = {
+        for (final r in await _rows('SELECT uid, modified FROM family_deleted'))
+          r['uid'] as String: r['modified'] as int,
+      };
+
+      final toRemove = <int>{
+        for (final remote in remotes)
+          for (final entry in remote.deleted.entries)
+            if (locals[entry.key] case final local? when entry.value > local.modified) local.bookId,
+      };
+      if (!acceptDeletions && toRemove.length > max(5, locals.length ~/ 5)) {
+        throw SyncException(SyncProblem.manyDeletions, '${toRemove.length}');
+      }
+
+      final opinions = <(String, String), (String, num?)>{};
+      for (final remote in remotes) {
+        final isOwn = fileNameFor(remote.name) == ownFile;
+        final liveUids = {for (final b in remote.books) b.uid};
+        final paired = <String>{};
+        for (final book in remote.books) {
+          var local = locals[book.uid];
+          if (local == null) {
+            final removedAt = deleted[book.uid];
+            if (removedAt != null && removedAt >= book.modified) continue;
+            // Same book added separately on both phones: keep a single entry,
+            // and let the smallest identifier win so both sides agree.
+            for (final candidate in locals.values) {
+              if (!liveUids.contains(candidate.uid) &&
+                  !paired.contains(candidate.uid) &&
+                  _sameBook(candidate.shared, book.shared)) {
+                local = candidate;
+                break;
+              }
+            }
+            if (local != null) {
+              if (book.uid.compareTo(local.uid) < 0) {
+                locals.remove(local.uid);
+                await db.customStatement(
+                    'UPDATE family_books SET uid = ? WHERE book_id = ?', [book.uid, local.bookId]);
+                local.uid = book.uid;
+                locals[book.uid] = local;
+              }
+              paired.add(local.uid);
+            }
+          }
+
+          if (local == null || book.modified > local.modified) {
+            if (!_coverReady(book.shared, directory)) {
+              postponed++;
+              continue;
+            }
+            final uid = local?.uid ?? book.uid;
+            final bookId = await _apply(book, local?.bookId, directory, replacedCovers, restore: isOwn);
+            final stored = await _readShared(bookId);
+            await db.customStatement(
+                'INSERT OR REPLACE INTO family_books (book_id, uid, modified, hash) VALUES (?, ?, ?, ?)',
+                [bookId, uid, book.modified, _hash(stored)]);
+            await db.customStatement('DELETE FROM family_deleted WHERE uid = ?', [uid]);
+            deleted.remove(uid);
+            local = _Local(uid, bookId, book.modified, stored);
+            locals[uid] = local;
+            received++;
+          }
+          if (!isOwn) opinions[(local.uid, remote.name)] = (book.status, book.rating);
+        }
+
+        for (final entry in remote.deleted.entries) {
+          final local = locals[entry.key];
+          if (local == null || entry.value <= local.modified) continue;
+          removedIds.add(local.bookId);
+          locals.remove(entry.key);
+          await db.customStatement('DELETE FROM family_books WHERE book_id = ?', [local.bookId]);
+          await db.customStatement('INSERT OR REPLACE INTO family_deleted (uid, modified) VALUES (?, ?)',
+              [entry.key, entry.value]);
+        }
+      }
+
+      final before = {
+        for (final r in await _rows('SELECT uid, name, status, rating FROM family_opinions'))
+          (r['uid'] as String, r['name'] as String): (r['status'] as String, r['rating'] as num?),
+      };
+      final opinionsChanged =
+          before.length != opinions.length || opinions.entries.any((e) => before[e.key] != e.value);
+      if (opinionsChanged) {
+        await db.customStatement('DELETE FROM family_opinions');
+        for (final MapEntry(:key, :value) in opinions.entries) {
+          await db.customStatement('INSERT INTO family_opinions (uid, name, status, rating) VALUES (?, ?, ?, ?)',
+              [key.$1, key.$2, value.$1, value.$2]);
+        }
+      }
+      for (final id in removedIds) {
+        await db.bookDao.deleteBook(id, pruneEnabled: false);
+      }
+    });
+    if (received > 0) {
+      // Raw statements do not refresh the screens by themselves.
+      db.notifyUpdates({
+        TableUpdate.onTable(db.books),
+        TableUpdate.onTable(db.tags),
+        TableUpdate.onTable(db.bookTags),
+        TableUpdate.onTable(db.ownershipLog),
+      });
+      await CoverService.deleteUnreferencedCovers(db, replacedCovers);
+    }
+
+    await _publish(files, ownFile, publishedHash);
+    return FamilySyncResult(received, removedIds.length, postponed);
+  }
+
+  Future<void> _publish(Set<String> files, String ownFile, String? publishedHash) async {
+    final locals = await db.transaction(_scan);
+    final me = {
+      for (final r in await _rows('SELECT id, status, rating, cover_path FROM books')) r['id'] as int: r,
+    };
+
+    // Covers first: a published book must never point to a missing cover.
+    for (final local in locals.values) {
+      final cover = local.shared['cover'] as String?;
+      if (cover == null || files.contains('$_coverPrefix$cover')) continue;
+      final file = File(me[local.bookId]?['cover_path'] as String? ?? '');
+      if (!await file.exists()) continue;
+      await dav.put('$_coverPrefix$cover', await file.readAsBytes(), contentType: 'application/octet-stream');
+      files.add('$_coverPrefix$cover');
+    }
+
+    final sorted = locals.values.toList()..sort((a, b) => a.uid.compareTo(b.uid));
+    final bytes = utf8.encode(jsonEncode({
+      'format': format,
+      'device': deviceId,
+      'name': memberName.trim(),
+      'books': [
+        for (final local in sorted)
+          if (me[local.bookId] case final mine?)
+            {
+              'uid': local.uid,
+              'modified': local.modified,
+              'shared': local.shared,
+              'me': {'status': mine['status'], 'rating': mine['rating']},
+            },
+      ],
+      'deleted': {
+        for (final r in await _rows('SELECT uid, modified FROM family_deleted ORDER BY uid'))
+          r['uid'] as String: r['modified'],
+      },
+    }));
+    if (sha1.convert(bytes).toString() != publishedHash) {
+      await dav.put(ownFile, bytes, contentType: 'application/json');
+    }
+  }
+
+  // ------------------------------------------------------------- Covers
+
+  bool _coverReady(Map<String, Object?> shared, Directory directory) {
+    final cover = shared['cover'] as String?;
+    return cover == null || File(p.join(directory.path, cover)).existsSync();
+  }
+
+  Future<void> _downloadCovers(List<_RemoteFile> remotes, Set<String> files, Directory directory) async {
+    final known = {
+      for (final r in await _rows('SELECT uid, modified FROM family_books')) r['uid'] as String: r['modified'] as int,
+    };
+    for (final remote in remotes) {
+      for (final book in remote.books) {
+        final cover = book.shared['cover'] as String?;
+        if (cover == null || book.modified <= (known[book.uid] ?? -1)) continue;
+        final target = File(p.join(directory.path, cover));
+        if (!files.contains('$_coverPrefix$cover') || await target.exists()) continue;
+        final bytes = await dav.get('$_coverPrefix$cover');
+        if (bytes == null || bytes.isEmpty) continue;
+        // Renamed once complete, so an interrupted write is never used.
+        final partial = File('${target.path}.part');
+        await partial.writeAsBytes(bytes, flush: true);
+        await partial.rename(target.path);
+      }
+    }
+  }
+
+  // ----------------------------------------------------- Local database
+
+  Future<List<Map<String, Object?>>> _rows(String sql, [List<Object> args = const []]) async {
+    final rows = await db.customSelect(sql, variables: [for (final a in args) Variable<Object>(a)]).get();
+    return [for (final row in rows) row.data];
+  }
+
+  /// Detects books added, edited or deleted since the last scan.
+  Future<Map<String, _Local>> _scan() async {
+    final time = now().millisecondsSinceEpoch;
+    final tracked = {for (final r in await _rows('SELECT * FROM family_books')) r['book_id'] as int: r};
+    final locals = <String, _Local>{};
+    for (final MapEntry(key: bookId, value: shared) in (await _readAllShared()).entries) {
+      final row = tracked.remove(bookId);
+      final hash = _hash(shared);
+      if (row == null) {
+        final uid = randomId();
+        await db.customStatement('INSERT INTO family_books (book_id, uid, modified, hash) VALUES (?, ?, ?, ?)',
+            [bookId, uid, time, hash]);
+        locals[uid] = _Local(uid, bookId, time, shared);
+        continue;
+      }
+      final uid = row['uid'] as String;
+      var modified = row['modified'] as int;
+      if (row['hash'] != hash) {
+        // Always moves forward, even if the phone's clock is behind.
+        modified = max(time, modified + 1);
+        await db.customStatement(
+            'UPDATE family_books SET modified = ?, hash = ? WHERE book_id = ?', [modified, hash, bookId]);
+      }
+      locals[uid] = _Local(uid, bookId, modified, shared);
+    }
+    for (final row in tracked.values) {
+      await db.customStatement('INSERT OR REPLACE INTO family_deleted (uid, modified) VALUES (?, ?)',
+          [row['uid'], max(time, (row['modified'] as int) + 1)]);
+      await db.customStatement('DELETE FROM family_books WHERE book_id = ?', [row['book_id']]);
+    }
+    return locals;
+  }
+
+  static String _hash(Map<String, Object?> shared) => sha1.convert(utf8.encode(jsonEncode(shared))).toString();
+
+  Future<Map<String, Object?>> _readShared(int bookId) async => (await _readAllShared(bookId))[bookId]!;
+
+  Future<Map<int, Map<String, Object?>>> _readAllShared([int? bookId]) async {
+    final args = [?bookId];
+    final tags = <int, List<Map<String, Object?>>>{};
+    for (final r in await _rows(
+        'SELECT bt.book_id, t.name, t.type, t.color, bt.collection_number FROM book_tags bt '
+        'JOIN tags t ON t.id = bt.tag_id ${bookId == null ? '' : 'WHERE bt.book_id = ? '}'
+        'ORDER BY bt.book_id, t.type, t.name, t.id',
+        args)) {
+      tags.putIfAbsent(r['book_id'] as int, () => []).add({
+        'name': r['name'], 'type': r['type'], 'color': r['color'], 'number': r['collection_number'],
+      });
+    }
+    final log = <int, List<Map<String, Object?>>>{};
+    for (final r in await _rows(
+        'SELECT book_id, event_type, person_name, date, notes FROM ownership_log '
+        '${bookId == null ? '' : 'WHERE book_id = ? '}ORDER BY book_id, date, id',
+        args)) {
+      log.putIfAbsent(r['book_id'] as int, () => []).add({
+        'event': r['event_type'], 'person': r['person_name'], 'date': r['date'], 'notes': r['notes'],
+      });
+    }
+    final result = <int, Map<String, Object?>>{};
+    for (final r in await _rows(
+        'SELECT b.id, ${columns.map((c) => 'b.$c').join(', ')}, b.cover_path, b.created_at, '
+        'c.name AS collection, i.name AS imprint FROM books b '
+        'LEFT JOIN tags c ON c.id = b.collection_id LEFT JOIN tags i ON i.id = b.imprint_id'
+        '${bookId == null ? '' : ' WHERE b.id = ?'}',
+        args)) {
+      final id = r['id'] as int;
+      final cover = r['cover_path'] == null ? null : p.basename(r['cover_path'] as String);
+      result[id] = {
+        for (final c in columns) c: r[c],
+        'cover': cover != null && _coverName.hasMatch(cover) ? cover : null,
+        'created_at': r['created_at'],
+        'collection': r['collection'],
+        'imprint': r['imprint'],
+        'tags': tags[id] ?? const [],
+        'log': log[id] ?? const [],
+      };
+    }
+    return result;
+  }
+
+  static String _isbn(Object? value) => '${value ?? ''}'.replaceAll(RegExp(r'[^0-9Xx]'), '').toUpperCase();
+
+  static bool _sameBook(Map<String, Object?> a, Map<String, Object?> b) {
+    final isbnA = _isbn(a['isbn']), isbnB = _isbn(b['isbn']);
+    if (isbnA.isNotEmpty && isbnB.isNotEmpty) return isbnA == isbnB;
+    String key(Map<String, Object?> m) => '${m['title']}\n${m['author']}'.toLowerCase().trim();
+    return key(a) == key(b);
+  }
+
+  Future<int> _tagId(String name, String type, String? color) async {
+    final found = await _rows('SELECT id FROM tags WHERE name = ? AND type = ? LIMIT 1', [name, type]);
+    if (found.isNotEmpty) return found.first['id'] as int;
+    await db.customStatement('INSERT INTO tags (name, type, color) VALUES (?, ?, ?)', [name, type, color]);
+    return _lastId();
+  }
+
+  Future<int> _lastId() async => (await _rows('SELECT last_insert_rowid() AS id')).first['id'] as int;
+
+  /// Writes the shared part of [book]; creates it when [bookId] is null.
+  /// [restore] also brings back this member's own status and rating.
+  Future<int> _apply(_Remote book, int? bookId, Directory directory, List<String> replacedCovers,
+      {required bool restore}) async {
+    final shared = book.shared;
+    final collection = shared['collection'] as String?;
+    final imprint = shared['imprint'] as String?;
+    final values = <String, Object?>{
+      for (final c in columns) c: shared[c],
+      'collection_id': collection == null ? null : await _tagId(collection, 'collection', null),
+      'imprint_id': imprint == null ? null : await _tagId(imprint, 'imprint', null),
+      'created_at': shared['created_at'],
+    };
+    final cover = shared['cover'] as String?;
+    final newPath = cover == null ? null : p.join(directory.path, cover);
+    final int id;
+    if (bookId == null) {
+      values['cover_path'] = newPath;
+      values['status'] = restore ? book.status : ReadingStatus.wantToRead.name;
+      values['rating'] = restore ? book.rating : null;
+      await db.customStatement(
+          'INSERT INTO books (${values.keys.join(', ')}) VALUES (${List.filled(values.length, '?').join(', ')})',
+          values.values.toList());
+      id = await _lastId();
+    } else {
+      id = bookId;
+      final oldPath = (await _rows('SELECT cover_path FROM books WHERE id = ?', [id])).first['cover_path'] as String?;
+      final oldName = oldPath == null ? null : p.basename(oldPath);
+      // A local cover that cannot be shared is kept rather than erased.
+      final keep = oldName == cover || (cover == null && oldName != null && !_coverName.hasMatch(oldName));
+      if (!keep) {
+        values['cover_path'] = newPath;
+        if (oldPath != null) replacedCovers.add(oldPath);
+      }
+      await db.customStatement(
+          'UPDATE books SET ${values.keys.map((k) => '$k = ?').join(', ')} WHERE id = ?', [...values.values, id]);
+      await db.customStatement('DELETE FROM book_tags WHERE book_id = ?', [id]);
+      await db.customStatement('DELETE FROM ownership_log WHERE book_id = ?', [id]);
+    }
+    for (final tag in (shared['tags'] as List).cast<Map<String, Object?>>()) {
+      final tagId = await _tagId(tag['name'] as String, tag['type'] as String, tag['color'] as String?);
+      await db.customStatement('INSERT OR IGNORE INTO book_tags (book_id, tag_id, collection_number) VALUES (?, ?, ?)',
+          [id, tagId, tag['number']]);
+    }
+    for (final event in (shared['log'] as List).cast<Map<String, Object?>>()) {
+      await db.customStatement(
+          'INSERT INTO ownership_log (book_id, event_type, person_name, date, notes) VALUES (?, ?, ?, ?, ?)',
+          [id, event['event'], event['person'], event['date'], event['notes']]);
+    }
+    return id;
+  }
+
+  // ----------------------------------------------------- Reading a file
+
+  /// Checks everything before it reaches the database: one unexpected value
+  /// in an enum column would prevent the whole library from loading.
+  static _RemoteFile _parse(List<int> bytes, String file) {
+    try {
+      final root = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+      if (root['format'] != format) throw const FormatException('unknown format');
+      return _RemoteFile(
+        root['name'] as String,
+        root['device'] as String,
+        [for (final b in root['books'] as List) _parseBook(b as Map<String, Object?>)],
+        (root['deleted'] as Map<String, Object?>).map((k, v) => MapEntry(k, v as int)),
+      );
+    } catch (e) {
+      throw SyncException(SyncProblem.badFile, '$file: $e');
+    }
+  }
+
+  static _Remote _parseBook(Map<String, Object?> json) {
+    final raw = json['shared'] as Map<String, Object?>;
+    final me = json['me'] as Map<String, Object?>;
+    T oneOf<T extends Object?>(T value, List<Enum> values) {
+      if (value != null && !values.any((v) => v.name == value)) throw FormatException('unknown value: $value');
+      return value;
+    }
+
+    final shared = <String, Object?>{
+      for (final c in columns) c: _intColumns.contains(c) ? raw[c] as int? : raw[c] as String?,
+      'cover': raw['cover'] as String?,
+      'created_at': raw['created_at'],
+      'collection': raw['collection'] as String?,
+      'imprint': raw['imprint'] as String?,
+      'tags': [
+        for (final t in (raw['tags'] as List).cast<Map<String, Object?>>())
+          <String, Object?>{
+            'name': t['name'] as String,
+            'type': oneOf(t['type'] as String, TagType.values),
+            'color': t['color'] as String?,
+            'number': t['number'] as int?,
+          },
+      ],
+      'log': [
+        for (final e in (raw['log'] as List).cast<Map<String, Object?>>())
+          <String, Object?>{
+            'event': oneOf(e['event'] as String, OwnershipStatus.values),
+            'person': e['person'] as String?,
+            'date': e['date'] as Object,
+            'notes': e['notes'] as String?,
+          },
+      ],
+    };
+    if (shared['title'] == null || shared['author'] == null || shared['copies'] == null ||
+        shared['media_type'] == null || shared['created_at'] == null) {
+      throw const FormatException('missing value');
+    }
+    oneOf(shared['media_type'], MediaType.values);
+    oneOf(shared['ownership_status'], OwnershipStatus.values);
+    final cover = shared['cover'] as String?;
+    if (cover != null && !_coverName.hasMatch(cover)) throw const FormatException('cover name');
+    return _Remote(json['uid'] as String, json['modified'] as int, shared,
+        oneOf(me['status'] as String, ReadingStatus.values), me['rating'] as num?);
+  }
+}

@@ -9,6 +9,7 @@ import 'views/onboarding/onboarding_view.dart';
 import 'views/library/library_view.dart';
 import 'controllers/app_settings_controller.dart';
 import 'controllers/shelf_automation_controller.dart';
+import 'controllers/family_sync_controller.dart';
 import 'controllers/shared_prefs_provider.dart';
 import 'services/database.dart';
 
@@ -85,6 +86,8 @@ class OpenshelfApp extends ConsumerWidget {
     final settings = ref.watch(appSettingsProvider);
     // Force initialization of the bookshelf automation listener
     ref.watch(shelfAutomationProvider);
+    // Keeps the family sync alive without rebuilding the whole app.
+    ref.listen(familySyncProvider, (_, _) {});
 
     return MaterialApp(
       onGenerateTitle: (context) => context.l10n.appTitle,

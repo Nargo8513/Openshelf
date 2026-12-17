@@ -99,7 +99,7 @@ class MainActivity : FlutterActivity() {
 
         for (v in variants) {
             pm.setComponentEnabledSetting(
-                ComponentName(pkg, "$pkg.$v"),
+                ComponentName(pkg, "org.ftena.openshelf.$v"),
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 flags
             )
@@ -107,18 +107,18 @@ class MainActivity : FlutterActivity() {
 
         if (iconName == null || iconName == "default") {
             pm.setComponentEnabledSetting(
-                ComponentName(pkg, "$pkg.MainActivity"),
+                ComponentName(pkg, "org.ftena.openshelf.MainActivity"),
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 flags
             )
         } else {
             pm.setComponentEnabledSetting(
-                ComponentName(pkg, "$pkg.MainActivity"),
+                ComponentName(pkg, "org.ftena.openshelf.MainActivity"),
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
                 flags
             )
             pm.setComponentEnabledSetting(
-                ComponentName(pkg, "$pkg.$iconName"),
+                ComponentName(pkg, "org.ftena.openshelf.$iconName"),
                 PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
                 flags
             )

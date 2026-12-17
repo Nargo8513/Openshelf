@@ -19,6 +19,7 @@ import '../../../utils/time_map.dart';
 import '../../../controllers/audiobook_info_provider.dart';
 import '../../../controllers/reading_log_controller.dart';
 import '../../../widgets/mixed_progress_bars.dart';
+import 'family_opinions.dart';
 
 class MainTab extends StatelessWidget {
   final Book book;
@@ -89,6 +90,7 @@ class MainTab extends StatelessWidget {
         ],
         ReadOnlyField(label: context.l10n.fieldAuthor, value: book.author),
         const SizedBox(height: 20),
+        FamilyOpinions(bookId: book.id),
         ReadOnlyField(label: context.l10n.fieldPublisher, value: book.publisher ?? '—'),
         const SizedBox(height: 20),
         
