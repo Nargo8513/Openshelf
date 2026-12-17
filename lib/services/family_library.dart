@@ -1,0 +1,438 @@
+import 'dart:math';
+
+import 'package:drift/drift.dart';
+
+import 'database.dart';
+
+/// Where a book or game stands for the family.
+enum ItemPlace { owned, lent, borrowed, returned, wish, gone }
+
+/// A book or game with everything the family screens need.
+class FamilyItem {
+  final Book book;
+  final Set<String> categories;
+  final ItemPlace place;
+
+  /// Lender of a borrowed item, or borrower of a lent one.
+  final String? person;
+  final DateTime? since;
+  final DateTime? due;
+  const FamilyItem(this.book, this.categories, this.place, {this.person, this.since, this.due});
+
+  bool get isGame => categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.gameCategory));
+
+  /// Members who asked for it.
+  List<String> get wantedBy => [
+        for (final c in categories)
+          if (c.startsWith(FamilyLibrary.wantedPrefix)) c.substring(FamilyLibrary.wantedPrefix.length),
+      ]..sort();
+
+  bool isLate(DateTime now) => due != null && due!.isBefore(DateTime(now.year, now.month, now.day));
+}
+
+/// Progress of one reader in a numbered series.
+class SeriesProgress {
+  final int last;
+
+  /// Next volume to read, or null when there is nothing left for now.
+  final int? next;
+
+  /// Volumes skipped before [last].
+  final List<int> gaps;
+  const SeriesProgress(this.last, this.next, this.gaps);
+
+  factory SeriesProgress.of(Iterable<int> read, {int? total}) {
+    final numbers = read.where((n) => n > 0).toSet();
+    final last = numbers.isEmpty ? 0 : numbers.reduce(max);
+    return SeriesProgress(
+      last,
+      total != null && last >= total ? null : last + 1,
+      [for (var n = 1; n < last; n++) if (!numbers.contains(n)) n],
+    );
+  }
+}
+
+class SeriesInfo {
+  final String name;
+
+  /// Volumes by number. A number may exist more than once.
+  final Map<int, List<FamilyItem>> volumes;
+
+  /// Number of volumes published, when known.
+  final int? total;
+
+  /// True when no further volume is expected.
+  final bool finished;
+
+  /// Volumes read by me, and by each other member.
+  final Set<int> readByMe;
+  final Map<String, Set<int>> readByOthers;
+  const SeriesInfo(this.name, this.volumes, this.total, this.finished, this.readByMe, this.readByOthers);
+
+  SeriesProgress get mine => SeriesProgress.of(readByMe, total: total);
+  SeriesProgress progressOf(String member) => SeriesProgress.of(readByOthers[member] ?? const {}, total: total);
+
+  String get author {
+    for (final items in volumes.values) {
+      for (final item in items) {
+        if (item.book.author.trim().isNotEmpty) return item.book.author;
+      }
+    }
+    return '';
+  }
+
+  /// The most useful copy of a volume: at home first, then the other cases.
+  FamilyItem? volume(int number) {
+    final items = [...?volumes[number]];
+    const order = [
+      ItemPlace.owned, ItemPlace.borrowed, ItemPlace.lent, ItemPlace.wish, ItemPlace.returned, ItemPlace.gone,
+    ];
+    items.sort((a, b) => order.indexOf(a.place).compareTo(order.indexOf(b.place)));
+    return items.isEmpty ? null : items.first;
+  }
+}
+
+class FamilyData {
+  final List<FamilyItem> items;
+  final List<SeriesInfo> series;
+
+  /// Names of the other members, as seen in the last sync.
+  final List<String> members;
+  const FamilyData(this.items, this.series, this.members);
+}
+
+/// Loans, wish list and series, built on what Openshelf already stores:
+/// the ownership log, categories and numbered collections. Only the number of
+/// volumes of a series needs its own table (`family_series`).
+///
+/// - borrowed / returned: something that belongs to someone else;
+/// - "other" with a person: our own book, lent to that person;
+/// - category "À acheter": wish list.
+class FamilyLibrary {
+  static const wishCategory = 'À acheter';
+  static const gameCategory = 'Jeux de société';
+  static const wantedPrefix = 'Envie : ';
+
+  final AppDatabase db;
+  final DateTime Function() now;
+  FamilyLibrary(this.db, {this.now = DateTime.now});
+
+  static Future<void> createTables(AppDatabase db) async {
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_series '
+        '(name TEXT PRIMARY KEY, total INTEGER, finished INTEGER NOT NULL DEFAULT 0, modified INTEGER NOT NULL)');
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_opinions '
+        '(uid TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, rating REAL, PRIMARY KEY (uid, name))');
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_books '
+        '(book_id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, hash TEXT NOT NULL)');
+  }
+
+  static bool sameLabel(String a, String b) => a.trim().toLowerCase() == b.trim().toLowerCase();
+
+  // ------------------------------------------------------------ Reading
+
+  /// [log] holds every ownership entry of the book, in any order.
+  static FamilyItem describe(Book book, Iterable<String> categories, Iterable<OwnershipLogData> log) {
+    final labels = categories.toSet();
+    final entries = log.toList()
+      ..sort((a, b) {
+        final byDate = b.date.compareTo(a.date);
+        return byDate != 0 ? byDate : b.id.compareTo(a.id);
+      });
+    final latest = entries.isEmpty ? null : entries.first;
+    final person = latest?.personName?.trim();
+    final hasPerson = person != null && person.isNotEmpty;
+
+    final ItemPlace place;
+    if (labels.any((c) => sameLabel(c, wishCategory))) {
+      place = ItemPlace.wish;
+    } else {
+      place = switch (book.ownershipStatus) {
+        OwnershipStatus.borrowed => ItemPlace.borrowed,
+        // "Returned" on a book we bought or were given means it came back.
+        OwnershipStatus.returned => entries.any(
+                (e) => e.eventType == OwnershipStatus.bought || e.eventType == OwnershipStatus.gifted)
+            ? ItemPlace.owned
+            : ItemPlace.returned,
+        OwnershipStatus.other when latest?.eventType == OwnershipStatus.other && hasPerson => ItemPlace.lent,
+        OwnershipStatus.sold => ItemPlace.gone,
+        _ => ItemPlace.owned,
+      };
+    }
+    final onLoan = place == ItemPlace.borrowed || place == ItemPlace.lent || place == ItemPlace.returned;
+    return FamilyItem(
+      book,
+      labels,
+      place,
+      person: onLoan && hasPerson ? person : null,
+      since: onLoan ? latest?.date : null,
+      due: place == ItemPlace.returned || !onLoan ? null : parseDue(latest?.notes),
+    );
+  }
+
+  static String? dueNote(DateTime? due) => due == null
+      ? null
+      : 'À rendre le ${due.year.toString().padLeft(4, '0')}-${due.month.toString().padLeft(2, '0')}-${due.day.toString().padLeft(2, '0')}';
+
+  static DateTime? parseDue(String? notes) {
+    final match = RegExp(r'À rendre le (\d{4}-\d{2}-\d{2})').firstMatch(notes ?? '');
+    return match == null ? null : DateTime.tryParse(match.group(1)!);
+  }
+
+  Future<FamilyData> load() async {
+    await createTables(db);
+    final books = await db.select(db.books).get();
+    final tags = {for (final t in await db.select(db.tags).get()) t.id: t};
+    final links = <int, List<BookTag>>{};
+    for (final link in await db.select(db.bookTags).get()) {
+      links.putIfAbsent(link.bookId, () => []).add(link);
+    }
+    final log = <int, List<OwnershipLogData>>{};
+    for (final entry in await db.select(db.ownershipLog).get()) {
+      log.putIfAbsent(entry.bookId, () => []).add(entry);
+    }
+    // Which other member has read which book.
+    final readBy = <int, Set<String>>{};
+    final members = <String>{};
+    for (final row in await db
+        .customSelect('SELECT b.book_id, o.name, o.status FROM family_opinions o JOIN family_books b ON b.uid = o.uid')
+        .get()) {
+      final name = row.data['name'] as String;
+      members.add(name);
+      if (row.data['status'] == ReadingStatus.read.name) {
+        readBy.putIfAbsent(row.data['book_id'] as int, () => {}).add(name);
+      }
+    }
+    final meta = {
+      for (final row in await db.customSelect('SELECT name, total, finished FROM family_series').get())
+        row.data['name'] as String: (row.data['total'] as int?, row.data['finished'] == 1),
+    };
+
+    final items = <FamilyItem>[];
+    final volumes = <String, Map<int, List<FamilyItem>>>{};
+    for (final book in books) {
+      final bookLinks = links[book.id] ?? const <BookTag>[];
+      final item = describe(
+        book,
+        [
+          for (final l in bookLinks)
+            if (tags[l.tagId] case final tag? when tag.type == TagType.tag) tag.name,
+        ],
+        log[book.id] ?? const [],
+      );
+      items.add(item);
+      for (final l in bookLinks) {
+        final tag = tags[l.tagId];
+        final number = l.collectionNumber;
+        if (tag == null || tag.type != TagType.collection || number == null) continue;
+        volumes.putIfAbsent(tag.name, () => {}).putIfAbsent(number, () => []).add(item);
+      }
+    }
+
+    final series = [
+      for (final MapEntry(key: name, value: numbers) in volumes.entries)
+        SeriesInfo(
+          name,
+          numbers,
+          meta[name]?.$1,
+          meta[name]?.$2 ?? false,
+          {
+            for (final MapEntry(:key, :value) in numbers.entries)
+              if (value.any((i) => i.book.status == ReadingStatus.read)) key,
+          },
+          {
+            for (final member in members)
+              member: {
+                for (final MapEntry(:key, :value) in numbers.entries)
+                  if (value.any((i) => readBy[i.book.id]?.contains(member) ?? false)) key,
+              },
+          },
+        ),
+    ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    return FamilyData(items, series, members.toList()..sort());
+  }
+
+  /// Books left out of the main list: the wish list and what was given back.
+  Future<Set<int>> hiddenBookIds() async {
+    final rows = await db.customSelect(
+      'SELECT b.id FROM books b WHERE '
+      "(b.ownership_status = 'returned' AND NOT EXISTS (SELECT 1 FROM ownership_log l "
+      "WHERE l.book_id = b.id AND l.event_type IN ('bought', 'gifted'))) "
+      'OR EXISTS (SELECT 1 FROM book_tags bt JOIN tags t ON t.id = bt.tag_id '
+      "WHERE bt.book_id = b.id AND t.type = 'tag' AND TRIM(t.name) IN (?, ?))",
+      // SQLite only lowercases ASCII letters, hence the two spellings.
+      variables: [const Variable<String>(wishCategory), Variable<String>(wishCategory.toLowerCase())],
+    ).get();
+    return {for (final row in rows) row.data['id'] as int};
+  }
+
+  /// Digits only, ISBN-10 turned into ISBN-13, leading zeros removed.
+  static String normalizeCode(String? code) {
+    final clean = (code ?? '').replaceAll(RegExp(r'[^0-9Xx]'), '').toUpperCase();
+    if (RegExp(r'^\d{9}[\dX]$').hasMatch(clean)) {
+      final body = '978${clean.substring(0, 9)}';
+      var sum = 0;
+      for (var i = 0; i < 12; i++) {
+        sum += int.parse(body[i]) * (i.isOdd ? 3 : 1);
+      }
+      return '$body${(10 - sum % 10) % 10}';
+    }
+    return clean.replaceFirst(RegExp(r'^0+'), '');
+  }
+
+  Future<FamilyItem?> findByCode(String code) async {
+    final wanted = normalizeCode(code);
+    if (wanted.isEmpty) return null;
+    final matches = [
+      for (final item in (await load()).items)
+        if (normalizeCode(item.book.isbn) == wanted) item,
+    ];
+    // A copy we own matters more than an old loan of the same book.
+    matches.sort((a, b) => a.place.index.compareTo(b.place.index));
+    return matches.isEmpty ? null : matches.first;
+  }
+
+  // ------------------------------------------------------------ Changes
+
+  Future<void> _event(int bookId, OwnershipStatus type, {String? person, DateTime? due}) async {
+    final name = person?.trim();
+    await db.ownershipDao.insertEvent(OwnershipLogCompanion.insert(
+      bookId: bookId,
+      eventType: type,
+      personName: Value(name == null || name.isEmpty ? null : name),
+      date: now(),
+      notes: Value(dueNote(due)),
+    ));
+    await (db.update(db.books)..where((b) => b.id.equals(bookId))).write(BooksCompanion(ownershipStatus: Value(type)));
+  }
+
+  /// Category changes alone do not refresh the lists of books.
+  void _refresh() => db.notifyUpdates({TableUpdate.onTable(db.books), TableUpdate.onTable(db.bookTags)});
+
+  Future<OwnershipLogData?> _latest(int bookId) async {
+    final entries = await db.ownershipDao.watchLogForBook(bookId).first;
+    if (entries.isEmpty) return null;
+    return entries.reduce((a, b) => b.date.isAfter(a.date) || (b.date == a.date && b.id > a.id) ? b : a);
+  }
+
+  Future<void> borrow(int bookId, {required String person, DateTime? due}) => db.transaction(() async {
+        await _removeWish(bookId);
+        await _event(bookId, OwnershipStatus.borrowed, person: person, due: due);
+      }).then((_) => _refresh());
+
+  /// Gives a borrowed book back to its owner.
+  Future<void> giveBack(int bookId) => db.transaction(() async {
+        final latest = await _latest(bookId);
+        await _event(bookId, OwnershipStatus.returned, person: latest?.personName);
+      });
+
+  Future<void> lend(int bookId, {required String person, DateTime? due}) => db.transaction(() async {
+        if (person.trim().isEmpty) throw ArgumentError.value(person, 'person');
+        await _event(bookId, OwnershipStatus.other, person: person, due: due);
+      });
+
+  /// A lent book came back: the loan is removed and the book gets its
+  /// previous status again.
+  Future<void> recover(int bookId) => db.transaction(() async {
+        final latest = await _latest(bookId);
+        if (latest != null && latest.eventType == OwnershipStatus.other) await db.ownershipDao.removeEvent(latest);
+      });
+
+  Future<void> _link(int bookId, int tagId, {int? number}) => db.customStatement(
+      'INSERT OR IGNORE INTO book_tags (book_id, tag_id, collection_number) VALUES (?, ?, ?)', [bookId, tagId, number]);
+
+  Future<void> addCategory(int bookId, String name) async {
+    await _link(bookId, await db.tagDao.getOrCreateCategory(name));
+    _refresh();
+  }
+
+  Future<void> _removeCategories(int bookId, bool Function(String) test) async {
+    for (final tag in await db.tagDao.watchTagsForBook(bookId).first) {
+      if (tag.type == TagType.tag && test(tag.name)) {
+        await db.customStatement('DELETE FROM book_tags WHERE book_id = ? AND tag_id = ?', [bookId, tag.id]);
+      }
+    }
+  }
+
+  Future<void> _removeWish(int bookId) =>
+      _removeCategories(bookId, (c) => sameLabel(c, wishCategory) || c.startsWith(wantedPrefix));
+
+  Future<void> addWish(int bookId, {String? member}) async {
+    await addCategory(bookId, wishCategory);
+    if (member != null && member.trim().isNotEmpty) await addCategory(bookId, '$wantedPrefix${member.trim()}');
+  }
+
+  Future<void> setWantedBy(int bookId, String member, bool wanted) async {
+    if (wanted) {
+      await addCategory(bookId, '$wantedPrefix$member');
+    } else {
+      await _removeCategories(bookId, (c) => c == '$wantedPrefix$member');
+      _refresh();
+    }
+  }
+
+  Future<void> removeWish(int bookId) async {
+    await _removeWish(bookId);
+    _refresh();
+  }
+
+  Future<void> markBought(int bookId) async {
+    await db.transaction(() async {
+      await _removeWish(bookId);
+      await _event(bookId, OwnershipStatus.bought);
+    });
+    _refresh();
+  }
+
+  Future<void> setSeries(String name, {required int? total, required bool finished}) async {
+    await createTables(db);
+    final previous = await db.customSelect('SELECT modified FROM family_series WHERE name = ?',
+        variables: [Variable<String>(name)]).getSingleOrNull();
+    final modified = max(now().millisecondsSinceEpoch, ((previous?.data['modified'] as int?) ?? -1) + 1);
+    await db.customStatement('INSERT OR REPLACE INTO family_series (name, total, finished, modified) VALUES (?, ?, ?, ?)',
+        [name, total, finished ? 1 : 0, modified]);
+    _refresh();
+  }
+
+  /// Adds volumes [from] to [to] of a series, skipping the numbers already
+  /// there. Returns how many were created.
+  ///
+  /// [borrowedFrom] records them as borrowed and already given back.
+  Future<int> addVolumes(
+    String series, {
+    required String author,
+    required int from,
+    required int to,
+    required bool read,
+    String? borrowedFrom,
+    bool wish = false,
+    String? member,
+  }) async {
+    if (from < 1 || to < from || to - from >= 200) throw ArgumentError('from $from to $to');
+    final name = series.trim();
+    final existing = (await load()).series.where((s) => s.name == name).expand((s) => s.volumes.keys).toSet();
+    var created = 0;
+    await db.transaction(() async {
+      final collection = await db.tagDao.getOrCreateCollection(name);
+      for (var number = from; number <= to; number++) {
+        if (existing.contains(number)) continue;
+        final id = await db.bookDao.insertBook(BooksCompanion.insert(
+          title: '$name, tome $number',
+          author: author.trim(),
+          status: read ? ReadingStatus.read : ReadingStatus.wantToRead,
+          collectionId: Value(collection),
+          collectionName: Value(name),
+          collectionNumber: Value(number),
+        ));
+        await _link(id, collection, number: number);
+        if (borrowedFrom != null) {
+          await _event(id, OwnershipStatus.borrowed, person: borrowedFrom);
+          await _event(id, OwnershipStatus.returned, person: borrowedFrom);
+        }
+        if (wish) await addWish(id, member: member);
+        created++;
+      }
+    });
+    _refresh();
+    return created;
+  }
+}

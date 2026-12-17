@@ -16,8 +16,17 @@ class SyncException implements Exception {
   String toString() => 'SyncException(${problem.name}${detail == null ? '' : ': $detail'})';
 }
 
-/// The three WebDAV operations the family sync needs, on one flat folder.
-class WebDavClient {
+/// The few file operations the family sync needs, on one flat folder.
+abstract interface class FamilyStore {
+  Future<Set<String>> list();
+
+  /// Null when the file does not exist.
+  Future<Uint8List?> get(String name);
+  Future<void> put(String name, List<int> bytes, {required String contentType});
+  void close();
+}
+
+class WebDavClient implements FamilyStore {
   static const _timeout = Duration(seconds: 30);
   static const _maxBytes = 50 * 1024 * 1024;
 
@@ -29,6 +38,7 @@ class WebDavClient {
       : _authorization = 'Basic ${base64Encode(utf8.encode('$user:$password'))}',
         _client = client ?? http.Client();
 
+  @override
   void close() => _client.close();
 
   Uri _uri(String name) => folder.replace(pathSegments: [
@@ -64,23 +74,42 @@ class WebDavClient {
     );
   }
 
-  /// Names of the entries in the folder.
-  Future<Set<String>> list() async {
+  Future<String> _propfind() async {
     final uri = folder.replace(pathSegments: [...folder.pathSegments.where((s) => s.isNotEmpty), '']);
     final response = await _send('PROPFIND', uri,
         headers: {'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8'},
         body: utf8.encode('<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind>'));
     if (response.statusCode != 207) _fail(response.statusCode);
-    final xml = utf8.decode(response.bodyBytes, allowMalformed: true);
-    final names = <String>{};
-    for (final match in RegExp(r'<(?:[\w-]+:)?href[^>]*>\s*([^<]+?)\s*<').allMatches(xml)) {
-      final href = Uri.tryParse(match.group(1)!.replaceAll('&amp;', '&'));
-      final segments = href?.pathSegments.where((s) => s.isNotEmpty).toList() ?? const [];
-      if (segments.isNotEmpty) names.add(segments.last);
-    }
-    return names;
+    return utf8.decode(response.bodyBytes, allowMalformed: true);
   }
 
+  static List<String> _path(String xml) {
+    final match = RegExp(r'<(?:[\w-]+:)?href[^>]*>\s*([^<]+?)\s*<').firstMatch(xml);
+    final href = match == null ? null : Uri.tryParse(match.group(1)!.replaceAll('&amp;', '&'));
+    return href?.pathSegments.where((s) => s.isNotEmpty).toList() ?? const [];
+  }
+
+  static Iterable<String> _responses(String xml) =>
+      RegExp(r'<(?:[\w-]+:)?response[\s>].*?</(?:[\w-]+:)?response>', dotAll: true).allMatches(xml).map((m) => m.group(0)!);
+
+  /// Names of the entries in the folder.
+  @override
+  Future<Set<String>> list() async => {
+        for (final response in _responses(await _propfind()))
+          if (_path(response) case [..., final name]) name,
+      };
+
+  /// Full paths of the folders directly inside this one.
+  Future<List<List<String>>> subfolders() async {
+    final depth = folder.pathSegments.where((s) => s.isNotEmpty).length;
+    final paths = [
+      for (final response in _responses(await _propfind()))
+        if (RegExp(r'<(?:[\w-]+:)?collection[\s/>]').hasMatch(response)) _path(response),
+    ].where((path) => path.length > depth).toList();
+    return paths..sort((a, b) => a.last.toLowerCase().compareTo(b.last.toLowerCase()));
+  }
+
+  @override
   Future<Uint8List?> get(String name) async {
     final response = await _send('GET', _uri(name));
     if (response.statusCode == 404) return null;
@@ -89,6 +118,7 @@ class WebDavClient {
     return response.bodyBytes;
   }
 
+  @override
   Future<void> put(String name, List<int> bytes, {required String contentType}) async {
     final response = await _send('PUT', _uri(name), body: bytes, headers: {'Content-Type': contentType});
     if (response.statusCode < 200 || response.statusCode > 299) _fail(response.statusCode);

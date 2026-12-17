@@ -1,0 +1,344 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../controllers/family_library_controller.dart';
+import '../../controllers/family_sync_controller.dart';
+import '../../services/family_library.dart';
+import '../../widgets/book_cover.dart';
+import '../book_detail/book_detail_view.dart';
+import '../settings/sections/family_section.dart' show familyText;
+import 'family_add_flow.dart';
+import 'family_dialogs.dart';
+
+/// Series in progress, loans both ways and the wish list.
+class FamilyView extends ConsumerWidget {
+  const FamilyView({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final data = ref.watch(familyDataProvider);
+    String t(String fr, String en) => familyText(context, fr, en);
+    return DefaultTabController(
+      length: 4,
+      child: Scaffold(
+        appBar: AppBar(
+          title: Text(t('Suivi', 'Tracking')),
+          bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            tabs: [
+              Tab(text: t('Mes séries', 'Series')),
+              Tab(text: t('À rendre', 'To return')),
+              Tab(text: t('À acheter', 'To buy')),
+              Tab(text: t('Prêtés', 'Lent out')),
+            ],
+          ),
+        ),
+        body: data.when(
+          skipLoadingOnReload: true,
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => Center(child: Text('$e')),
+          data: (family) => TabBarView(
+            children: [
+              _SeriesList(family),
+              _ItemList(
+                [for (final i in family.items) if (i.place == ItemPlace.borrowed) i],
+                empty: t('Rien à rendre.', 'Nothing to return.'),
+              ),
+              _WishList(family),
+              _ItemList(
+                [for (final i in family.items) if (i.place == ItemPlace.lent) i],
+                empty: t('Aucun livre prêté.', 'Nothing lent out.'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Empty extends StatelessWidget {
+  final String text;
+  const _Empty(this.text);
+
+  @override
+  Widget build(BuildContext context) =>
+      Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(text, textAlign: TextAlign.center)));
+}
+
+class _ItemTile extends StatelessWidget {
+  final FamilyItem item;
+  final Widget? subtitle;
+  final Widget? trailing;
+  const _ItemTile(this.item, {this.subtitle, this.trailing});
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: BookCover(
+            coverPath: item.book.coverPath,
+            coverUrl: item.book.coverUrl,
+            width: 40,
+            height: 56,
+            borderRadius: BorderRadius.circular(4)),
+        title: Text(item.book.title),
+        subtitle: subtitle,
+        trailing: trailing,
+        onTap: () =>
+            Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: item.book))),
+      );
+}
+
+/// Loans grouped by person, the earliest due date first.
+class _ItemList extends ConsumerWidget {
+  final List<FamilyItem> items;
+  final String empty;
+  const _ItemList(this.items, {required this.empty});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (items.isEmpty) return _Empty(empty);
+    final library = ref.read(familyLibraryProvider);
+    final now = DateTime.now();
+    final far = DateTime(9999);
+    final groups = <String, List<FamilyItem>>{};
+    for (final item in items) {
+      groups.putIfAbsent(item.person ?? '?', () => []).add(item);
+    }
+    for (final group in groups.values) {
+      group.sort((a, b) => (a.due ?? far).compareTo(b.due ?? far));
+    }
+    final people = groups.keys.toList()
+      ..sort((a, b) {
+        final byDue = (groups[a]!.first.due ?? far).compareTo(groups[b]!.first.due ?? far);
+        return byDue != 0 ? byDue : a.toLowerCase().compareTo(b.toLowerCase());
+      });
+    final error = Theme.of(context).colorScheme.error;
+    return ListView(
+      children: [
+        for (final person in people) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Text('$person (${groups[person]!.length})', style: Theme.of(context).textTheme.titleMedium),
+          ),
+          for (final item in groups[person]!)
+            _ItemTile(
+              item,
+              subtitle: item.due == null
+                  ? (item.since == null
+                      ? null
+                      : Text(familyText(context, 'Depuis le ${formatDay(context, item.since!)}',
+                          'Since ${formatDay(context, item.since!)}')))
+                  : Text(
+                      item.isLate(now)
+                          ? familyText(context, 'En retard : ${formatDay(context, item.due!)}',
+                              'Overdue: ${formatDay(context, item.due!)}')
+                          : familyText(context, 'Retour le ${formatDay(context, item.due!)}',
+                              'Due on ${formatDay(context, item.due!)}'),
+                      style: item.isLate(now) ? TextStyle(color: error, fontWeight: FontWeight.bold) : null,
+                    ),
+              trailing: TextButton(
+                onPressed: () => item.place == ItemPlace.borrowed
+                    ? library.giveBack(item.book.id)
+                    : library.recover(item.book.id),
+                child: Text(item.place == ItemPlace.borrowed
+                    ? familyText(context, 'Rendu', 'Returned')
+                    : familyText(context, 'Récupéré', 'Got it back')),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
+enum _WishFilter { all, books, games }
+
+class _WishList extends ConsumerStatefulWidget {
+  final FamilyData family;
+  const _WishList(this.family);
+
+  @override
+  ConsumerState<_WishList> createState() => _WishListState();
+}
+
+class _WishListState extends ConsumerState<_WishList> {
+  _WishFilter _filter = _WishFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final wishes = [for (final i in widget.family.items) if (i.place == ItemPlace.wish) i]
+      ..sort((a, b) => a.book.title.toLowerCase().compareTo(b.book.title.toLowerCase()));
+    if (wishes.isEmpty) {
+      return _Empty(t('La liste est vide. Scanne un livre ou un jeu, puis choisis « À acheter ».',
+          'The list is empty. Scan a book or a game, then choose "To buy".'));
+    }
+    final shown = [
+      for (final i in wishes)
+        if (_filter == _WishFilter.all || i.isGame == (_filter == _WishFilter.games)) i,
+    ];
+    final library = ref.read(familyLibraryProvider);
+    final me = ref.watch(familySyncProvider.select((s) => s.config?.name));
+    return ListView(
+      children: [
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Wrap(
+            spacing: 8,
+            children: [
+              for (final (filter, label) in [
+                (_WishFilter.all, t('Tout', 'All')),
+                (_WishFilter.books, t('Livres', 'Books')),
+                (_WishFilter.games, t('Jeux', 'Games')),
+              ])
+                ChoiceChip(
+                    label: Text(label), selected: _filter == filter, onSelected: (_) => setState(() => _filter = filter)),
+            ],
+          ),
+        ),
+        for (final item in shown)
+          _ItemTile(
+            item,
+            subtitle: Wrap(
+              spacing: 6,
+              children: [
+                for (final member in {?me, ...widget.family.members, ...item.wantedBy})
+                  FilterChip(
+                    label: Text(member),
+                    visualDensity: VisualDensity.compact,
+                    selected: item.wantedBy.contains(member),
+                    onSelected: (v) => library.setWantedBy(item.book.id, member, v),
+                  ),
+              ],
+            ),
+            trailing:
+                TextButton(onPressed: () => library.markBought(item.book.id), child: Text(t('Acheté', 'Bought'))),
+          ),
+      ],
+    );
+  }
+}
+
+class _SeriesList extends ConsumerWidget {
+  final FamilyData family;
+  const _SeriesList(this.family);
+
+  static String _progress(BuildContext context, SeriesInfo series, SeriesProgress p) {
+    final of = series.total == null ? '' : familyText(context, ' sur ${series.total}', ' of ${series.total}');
+    if (p.last == 0) return familyText(context, 'pas commencé', 'not started');
+    if (p.next == null) {
+      return series.finished
+          ? familyText(context, 'terminé$of', 'finished$of')
+          : familyText(context, 'à jour, tome ${p.last}$of', 'up to date, volume ${p.last}$of');
+    }
+    return familyText(context, 'lu jusqu\'au tome ${p.last}$of', 'read up to volume ${p.last}$of');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final library = ref.read(familyLibraryProvider);
+    final addButton = Padding(
+      padding: const EdgeInsets.all(16),
+      child: OutlinedButton.icon(
+        onPressed: () => addVolumes(Navigator.of(context, rootNavigator: true)),
+        icon: const Icon(Icons.playlist_add),
+        label: Text(t('Ajouter des tomes', 'Add volumes')),
+      ),
+    );
+    if (family.series.isEmpty) {
+      return ListView(children: [
+        addButton,
+        _Empty(t('Aucune série. Mets une collection et un numéro de tome sur tes livres, ou ajoute plusieurs tomes d\'un coup.',
+            'No series yet. Set a collection and a volume number on your books, or add several volumes at once.')),
+      ]);
+    }
+    return ListView(
+      children: [
+        addButton,
+        for (final series in family.series) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(child: Text(series.name, style: Theme.of(context).textTheme.titleMedium)),
+                    IconButton(
+                      icon: const Icon(Icons.playlist_add),
+                      tooltip: t('Ajouter des tomes', 'Add volumes'),
+                      onPressed: () => addVolumes(Navigator.of(context, rootNavigator: true), series: series),
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.tune),
+                      tooltip: t('Nombre de tomes', 'Number of volumes'),
+                      onPressed: () async {
+                        final answer = await askSeries(context, series);
+                        if (answer != null) {
+                          await library.setSeries(series.name, total: answer.$1, finished: answer.$2);
+                        }
+                      },
+                    ),
+                  ],
+                ),
+                Text(t('Moi : ', 'Me: ') + _progress(context, series, series.mine)),
+                if (series.mine.gaps.isNotEmpty)
+                  Text(t('Tomes sautés : ', 'Skipped volumes: ') + series.mine.gaps.take(20).join(', '),
+                      style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                for (final member in family.members)
+                  Text('$member : ${_progress(context, series, series.progressOf(member))}'),
+                if (series.mine.next case final next?) _NextVolume(series, next),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+        ],
+      ],
+    );
+  }
+}
+
+class _NextVolume extends ConsumerWidget {
+  final SeriesInfo series;
+  final int number;
+  const _NextVolume(this.series, this.number);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final item = series.volume(number);
+    final missing = item == null || item.place == ItemPlace.returned || item.place == ItemPlace.gone;
+    final where = missing
+        ? t('à trouver', 'to find')
+        : item.place == ItemPlace.owned
+            ? t('à la maison', 'at home')
+            : placeLabel(context, item)!;
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: Wrap(
+        spacing: 8,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Text(t('Prochain : tome $number, $where', 'Next: volume $number, $where'),
+              style: const TextStyle(fontWeight: FontWeight.bold)),
+          if (missing)
+            TextButton(
+              onPressed: () {
+                final library = ref.read(familyLibraryProvider);
+                final me = ref.read(familySyncProvider).config?.name;
+                if (item != null) {
+                  library.addWish(item.book.id, member: me);
+                } else {
+                  library.addVolumes(series.name,
+                      author: series.author, from: number, to: number, read: false, wish: true, member: me);
+                }
+              },
+              child: Text(t('Mettre dans À acheter', 'Add to wish list')),
+            ),
+        ],
+      ),
+    );
+  }
+}

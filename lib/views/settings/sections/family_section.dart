@@ -23,6 +23,9 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
   final _folder = TextEditingController();
   final _user = TextEditingController();
   final _password = TextEditingController();
+  final _apiKey = TextEditingController();
+  bool _supabase = false;
+  bool _browsing = false;
 
   @override
   void dispose() {
@@ -30,6 +33,7 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
     _folder.dispose();
     _user.dispose();
     _password.dispose();
+    _apiKey.dispose();
     super.dispose();
   }
 
@@ -69,6 +73,68 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
     );
   }
 
+  /// Lists the folders this account can really reach, one level at a time.
+  Future<void> _browse() async {
+    final messenger = ScaffoldMessenger.of(context);
+    var folder = FamilySyncConfig.parseFolder(_folder.text);
+    if (folder == null || _user.text.trim().isEmpty || _password.text.isEmpty) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(_t('Remplis d\'abord l\'e-mail, le mot de passe et le numéro du kDrive.',
+              'Fill in the email, password and kDrive number first.'))));
+      return;
+    }
+    folder = folder.replace(pathSegments: const []);
+    setState(() => _browsing = true);
+    try {
+      while (true) {
+        final client = WebDavClient(folder!, user: _user.text.trim(), password: _password.text);
+        final List<List<String>> children;
+        try {
+          children = await client.subfolders();
+        } finally {
+          client.close();
+        }
+        if (!mounted) return;
+        final here = folder.pathSegments.where((s) => s.isNotEmpty).toList();
+        final path = await showDialog<List<String>>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: Text(here.isEmpty ? 'kDrive' : here.last),
+            children: [
+              if (here.isNotEmpty)
+                SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, here),
+                    child: Text(_t('Utiliser « ${here.last} »', 'Use "${here.last}"'),
+                        style: const TextStyle(fontWeight: FontWeight.bold))),
+              for (final child in children)
+                SimpleDialogOption(
+                    onPressed: () => Navigator.pop(context, child),
+                    child: Row(children: [
+                      const Icon(Icons.folder_outlined),
+                      const SizedBox(width: 12),
+                      Expanded(child: Text(child.last)),
+                    ])),
+              if (children.isEmpty && here.isEmpty)
+                Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: Text(_t('Ce compte ne voit aucun dossier.', 'This account sees no folder.'))),
+            ],
+          ),
+        );
+        if (path == null || !mounted) return;
+        folder = folder.replace(pathSegments: path);
+        if (identical(path, here)) {
+          _folder.text = Uri.decodeFull(folder.toString());
+          return;
+        }
+      }
+    } on SyncException catch (e) {
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(_problem(e))));
+    } finally {
+      if (mounted) setState(() => _browsing = false);
+    }
+  }
+
   Widget _setup() {
     String? required(String? v) => (v ?? '').trim().isEmpty ? _t('À remplir', 'Required') : null;
     return Form(
@@ -76,9 +142,9 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(_t('Les livres sont mis en commun par un dossier WebDAV. Ton statut de lecture et ta note sont visibles par '
+          Text(_t('Les livres sont mis en commun par un dossier partagé. Ton statut de lecture et ta note sont visibles par '
                   'l\'autre, mais tes commentaires et tes statistiques restent sur ce téléphone.',
-              'Books are shared through a WebDAV folder. Your reading status and rating are visible to the other person; '
+              'Books are shared through a common folder. Your reading status and rating are visible to the other person; '
                   'your notes and statistics stay on this phone.')),
           const SizedBox(height: 16),
           TextFormField(
@@ -88,14 +154,14 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
                   labelText: _t('Ton prénom', 'Your name'),
                   helperText: _t('Différent sur chaque téléphone', 'Different on each phone'))),
           const SizedBox(height: 12),
-          TextFormField(
-              controller: _folder,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              validator: (v) => FamilySyncConfig.parseFolder(v ?? '') == null
-                  ? _t('Adresse complète, en https', 'Full https address')
-                  : null,
-              decoration: InputDecoration(labelText: _t('Adresse WebDAV du dossier', 'WebDAV folder address'))),
+          SegmentedButton<bool>(
+            segments: [
+              const ButtonSegment(value: false, label: Text('kDrive / WebDAV')),
+              const ButtonSegment(value: true, label: Text('Supabase')),
+            ],
+            selected: {_supabase},
+            onSelectionChanged: (v) => setState(() => _supabase = v.first),
+          ),
           const SizedBox(height: 12),
           TextFormField(
               controller: _user,
@@ -110,13 +176,49 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
               autocorrect: false,
               enableSuggestions: false,
               validator: required,
-              decoration: InputDecoration(labelText: _t('Mot de passe d\'application', 'App password'))),
+              decoration: InputDecoration(
+                  labelText: _supabase ? _t('Mot de passe', 'Password') : _t('Mot de passe d\'application', 'App password'))),
+          const SizedBox(height: 12),
+          TextFormField(
+              controller: _folder,
+              keyboardType: TextInputType.url,
+              autocorrect: false,
+              validator: (v) => FamilySyncConfig.parseFolder(v ?? '') == null
+                  ? _t('Adresse complète, en https', 'Full https address')
+                  : null,
+              decoration: InputDecoration(
+                  labelText: _supabase
+                      ? _t('Adresse du projet Supabase', 'Supabase project address')
+                      : _t('Numéro du kDrive ou adresse du dossier', 'kDrive number or folder address'))),
+          if (_supabase) ...[
+            const SizedBox(height: 12),
+            TextFormField(
+                controller: _apiKey,
+                autocorrect: false,
+                validator: (v) {
+                  final key = (v ?? '').trim();
+                  if (key.isEmpty) return _t('À remplir', 'Required');
+                  // The secret key would give full access to anyone holding the phone.
+                  return key.startsWith('sb_secret_')
+                      ? _t('C\'est la clé secrète : prends la clé « publishable »', 'This is the secret key: use the publishable one')
+                      : null;
+                },
+                decoration: InputDecoration(labelText: _t('Clé publique (publishable)', 'Publishable key'))),
+          ] else ...[
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              onPressed: _browsing ? null : _browse,
+              icon: const Icon(Icons.folder_open_outlined),
+              label: Text(_browsing ? _t('Recherche…', 'Looking…') : _t('Choisir le dossier', 'Choose the folder')),
+            ),
+          ],
           const SizedBox(height: 16),
           FilledButton(
             onPressed: () {
               if (!_form.currentState!.validate()) return;
               ref.read(familySyncProvider.notifier).enable(
-                  name: _name.text, folder: _folder.text, user: _user.text, password: _password.text);
+                  name: _name.text, folder: _folder.text, user: _user.text, password: _password.text,
+                  apiKey: _supabase ? _apiKey.text : null);
               _password.clear();
             },
             child: Text(_t('Activer le partage', 'Start sharing')),

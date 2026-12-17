@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 
 import 'cover_service.dart';
 import 'database.dart';
+import 'family_library.dart';
 import 'webdav_client.dart';
 
 /// What another family member thinks of a book.
@@ -49,15 +50,25 @@ class _Remote {
   const _Remote(this.uid, this.modified, this.shared, this.status, this.rating);
 }
 
+class _RemoteSeries {
+  final String name;
+  final int? total;
+  final bool finished;
+  final int modified;
+  const _RemoteSeries(this.name, this.total, this.finished, this.modified);
+}
+
 class _RemoteFile {
   final String name;
   final String device;
   final List<_Remote> books;
   final Map<String, int> deleted;
-  const _RemoteFile(this.name, this.device, this.books, this.deleted);
+  final List<_RemoteSeries> series;
+  const _RemoteFile(this.name, this.device, this.books, this.deleted, this.series);
 }
 
-/// Shares one list of books between family members through a WebDAV folder.
+/// Shares one list of books between family members through a common folder
+/// (WebDAV or Supabase Storage).
 ///
 /// Every member only ever writes their own file (`openshelf-<name>.json`) and
 /// reads the others, so two phones can never overwrite each other. For each
@@ -85,7 +96,7 @@ class FamilySyncService {
   static const _coverPrefix = 'openshelf-cover-';
 
   final AppDatabase db;
-  final WebDavClient dav;
+  final FamilyStore dav;
   final String memberName;
 
   /// Random identifier of this installation, used to detect two phones that
@@ -121,12 +132,9 @@ class FamilySyncService {
   }
 
   static Future<void> createTables(AppDatabase db) async {
-    await db.customStatement('CREATE TABLE IF NOT EXISTS family_books '
-        '(book_id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, hash TEXT NOT NULL)');
+    await FamilyLibrary.createTables(db);
     await db.customStatement(
         'CREATE TABLE IF NOT EXISTS family_deleted (uid TEXT PRIMARY KEY, modified INTEGER NOT NULL)');
-    await db.customStatement('CREATE TABLE IF NOT EXISTS family_opinions '
-        '(uid TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, rating REAL, PRIMARY KEY (uid, name))');
   }
 
   static Future<List<FamilyOpinion>> opinionsFor(AppDatabase db, int bookId) async {
@@ -199,6 +207,20 @@ class FamilySyncService {
       };
       if (!acceptDeletions && toRemove.length > max(5, locals.length ~/ 5)) {
         throw SyncException(SyncProblem.manyDeletions, '${toRemove.length}');
+      }
+
+      final series = {
+        for (final r in await _rows('SELECT name, modified FROM family_series'))
+          r['name'] as String: r['modified'] as int,
+      };
+      for (final remote in remotes) {
+        for (final s in remote.series) {
+          if (s.modified <= (series[s.name] ?? -1)) continue;
+          await db.customStatement(
+              'INSERT OR REPLACE INTO family_series (name, total, finished, modified) VALUES (?, ?, ?, ?)',
+              [s.name, s.total, s.finished ? 1 : 0, s.modified]);
+          series[s.name] = s.modified;
+        }
       }
 
       final opinions = <(String, String), (String, num?)>{};
@@ -326,6 +348,10 @@ class FamilySyncService {
               'shared': local.shared,
               'me': {'status': mine['status'], 'rating': mine['rating']},
             },
+      ],
+      'series': [
+        for (final r in await _rows('SELECT name, total, finished, modified FROM family_series ORDER BY name'))
+          {'name': r['name'], 'total': r['total'], 'finished': r['finished'] == 1, 'modified': r['modified']},
       ],
       'deleted': {
         for (final r in await _rows('SELECT uid, modified FROM family_deleted ORDER BY uid'))
@@ -534,6 +560,11 @@ class FamilySyncService {
         root['device'] as String,
         [for (final b in root['books'] as List) _parseBook(b as Map<String, Object?>)],
         (root['deleted'] as Map<String, Object?>).map((k, v) => MapEntry(k, v as int)),
+        [
+          // Absent from files written by the first version.
+          for (final s in (root['series'] as List? ?? const []).cast<Map<String, Object?>>())
+            _RemoteSeries(s['name'] as String, s['total'] as int?, s['finished'] as bool, s['modified'] as int),
+        ],
       );
     } catch (e) {
       throw SyncException(SyncProblem.badFile, '$file: $e');

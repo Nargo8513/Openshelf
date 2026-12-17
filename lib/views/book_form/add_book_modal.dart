@@ -5,6 +5,8 @@ import 'book_form_view.dart';
 import '../book_search/book_search_view.dart';
 import '../barcode_scanner/barcode_scanner_view.dart';
 import '../search_history/search_history_view.dart';
+import '../family/family_add_flow.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 class AddBookModal extends ConsumerWidget {
   const AddBookModal({super.key});
@@ -103,7 +105,7 @@ class AddBookModal extends ConsumerWidget {
               _AddOption(
                 icon: Icons.qr_code_scanner,
                 title: context.l10n.scanBarcode,
-                subtitle: context.l10n.scanBarcodeSubtitle,
+                subtitle: familyText(context, 'Livre ou jeu de société', 'Book or board game'),
                 onTap: () async {
                   // Captura el navigator del contexto raíz ANTES de cerrar el modal
                   final rootNav = Navigator.of(context, rootNavigator: true);
@@ -114,23 +116,7 @@ class AddBookModal extends ConsumerWidget {
                   // Espera a que el modal termine de cerrar, luego abre el scanner
                   await Future.microtask(() {});
 
-                  final String? code = await rootNav.push<String>(
-                    MaterialPageRoute(
-                      builder: (_) => const BarcodeScannerView(),
-                    ),
-                  );
-
-                  debugPrint('AddBookModal: Scanner returned code: $code');
-
-                  if (code != null) {
-                    rootNav.push(
-                      MaterialPageRoute(
-                        builder: (_) => BookSearchView(initialQuery: code),
-                      ),
-                    );
-                  } else {
-                    debugPrint('AddBookModal: Scanner cancelled by user');
-                  }
+                  await scanAndAdd(rootNav);
                 },
               ),
               _AddOption(
@@ -147,6 +133,17 @@ class AddBookModal extends ConsumerWidget {
                       builder: (_) => const BarcodeScannerView(batchMode: true),
                     ),
                   );
+                },
+              ),
+              _AddOption(
+                icon: Icons.playlist_add,
+                title: familyText(context, 'Ajouter des tomes', 'Add volumes'),
+                subtitle: familyText(context, 'Plusieurs tomes d\'une série d\'un coup', 'Several volumes of a series at once'),
+                onTap: () async {
+                  final rootNav = Navigator.of(context, rootNavigator: true);
+                  Navigator.of(context).pop();
+                  await Future.microtask(() {});
+                  await addVolumes(rootNav);
                 },
               ),
               _AddOption(

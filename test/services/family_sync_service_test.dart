@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:openshelf/services/database.dart';
+import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/family_sync_service.dart';
 import 'package:openshelf/services/webdav_client.dart';
 import 'package:path/path.dart' as p;
@@ -247,6 +248,36 @@ void main() {
     dav.failWith = 401;
     await expectLater(son(), throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.credentials)));
     expect(await all(sonDb), isEmpty);
+  });
+
+  test('loans, wishes and series totals are shared, reading progress stays apart', () async {
+    final library = FamilyLibrary(dadDb);
+    await library.addVolumes('Thorgal', author: 'A', from: 1, to: 3, read: true, borrowedFrom: 'Bibliothèque');
+    await library.setSeries('Thorgal', total: 12, finished: false);
+    final id = await add(dadDb, 'Catane');
+    await library.addWish(id, member: 'Papa');
+    await dad();
+    await son();
+    final data = await FamilyLibrary(sonDb).load();
+    final series = data.series.single;
+    expect((series.total, series.mine.last, series.progressOf('Papa').last), (12, 0, 3));
+    expect(series.volume(2)!.place, ItemPlace.returned);
+    final wish = data.items.singleWhere((i) => i.book.title == 'Catane');
+    expect((wish.place, wish.wantedBy.single), (ItemPlace.wish, 'Papa'));
+    await FamilyLibrary(sonDb, now: () => DateTime(2100)).setSeries('Thorgal', total: 13, finished: true);
+    await son();
+    await dad();
+    final back = (await library.load()).series.single;
+    expect((back.total, back.finished), (13, true));
+  });
+
+  test('a file written by the first version is still read', () async {
+    await add(dadDb, 'A');
+    await dad();
+    final json = jsonDecode(utf8.decode(dav.files['openshelf-papa.json']!)) as Map<String, dynamic>..remove('series');
+    dav.files['openshelf-papa.json'] = utf8.encode(jsonEncode(json));
+    await son();
+    expect((await all(sonDb)).single.title, 'A');
   });
 
   test('file names', () {

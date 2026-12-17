@@ -6,6 +6,7 @@ import 'package:collection/collection.dart';
 import '../models/search_filters.dart';
 import '../models/shelf.dart';
 import '../services/database.dart';
+import '../services/family_library.dart';
 import '../utils/book_sorting.dart';
 import 'database_provider.dart';
 import 'display_preferences_controller.dart';
@@ -273,8 +274,13 @@ final filteredBooksProvider = StreamProvider<List<Book>>((ref) {
     booleanQuery: isBoolean ? filters.booleanQuery : null,
   );
 
-  return stream.map((allBooks) {
-    var filtered = allBooks.toList();
+  // The wish list and returned loans stay out of the plain list, but any
+  // search or filter still finds them.
+  final hideAway = filters.isEmpty;
+
+  return stream.asyncMap((allBooks) async {
+    final hidden = hideAway ? await FamilyLibrary(db).hiddenBookIds() : const <int>{};
+    var filtered = allBooks.where((b) => !hidden.contains(b.id)).toList();
 
     // Sort
     filtered.applyLibrarySorting(

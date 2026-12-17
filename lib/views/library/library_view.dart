@@ -22,6 +22,8 @@ import '../../controllers/shelf_creation_buffer_controller.dart';
 import '../../controllers/book_selection_controller.dart';
 import '../../widgets/selection_app_bar.dart';
 import '../stats/stats_view.dart';
+import '../family/family_view.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 /// Main container for the library, featuring a navigation bar for the three main sections.
 class LibraryView extends ConsumerStatefulWidget {
@@ -56,7 +58,11 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
       child: Scaffold(
         body: IndexedStack(
           index: currentIndex,
-          children: _screens,
+          children: [
+            ..._screens,
+            // Built only when opened: it watches several tables.
+            if (currentIndex == _screens.length) const FamilyView() else const SizedBox.shrink(),
+          ],
         ),
         bottomNavigationBar: NavigationBar(
           selectedIndex: currentIndex,
@@ -80,6 +86,11 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
               icon: const Icon(Icons.bar_chart_outlined),
               selectedIcon: const Icon(Icons.bar_chart),
               label: context.l10n.navStats,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.checklist_outlined),
+              selectedIcon: const Icon(Icons.checklist),
+              label: familyText(context, 'Suivi', 'Tracking'),
             ),
           ],
         ),

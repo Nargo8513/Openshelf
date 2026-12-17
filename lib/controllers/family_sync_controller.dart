@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../services/family_sync_service.dart';
+import '../services/supabase_store.dart';
 import '../services/webdav_client.dart';
 import 'database_provider.dart';
 
@@ -18,18 +19,39 @@ class FamilySyncConfig {
   final String user;
   final String password;
   final String deviceId;
-  const FamilySyncConfig(
-      {required this.name, required this.folder, required this.user, required this.password, required this.deviceId});
 
-  /// Null when the address is not a usable https folder.
+  /// Public key of the Supabase project; null for a WebDAV folder.
+  final String? apiKey;
+  const FamilySyncConfig(
+      {required this.name,
+      required this.folder,
+      required this.user,
+      required this.password,
+      required this.deviceId,
+      this.apiKey});
+
+  /// Null when the address cannot be used.
+  FamilyStore? openStore() {
+    final uri = parseFolder(folder);
+    if (uri == null) return null;
+    final key = apiKey;
+    return key == null
+        ? WebDavClient(uri, user: user, password: password)
+        : SupabaseStore(Uri(scheme: uri.scheme, host: uri.host, port: uri.hasPort ? uri.port : null),
+            apiKey: key, user: user, password: password);
+  }
+
+  /// Null when the address is not a usable https folder. A number alone is
+  /// taken as a kDrive identifier.
   static Uri? parseFolder(String text) {
+    if (RegExp(r'^\d+$').hasMatch(text.trim())) return Uri.https('${text.trim()}.connect.kdrive.infomaniak.com', '/');
     final uri = Uri.tryParse(text.trim());
     if (uri == null || uri.scheme != 'https' || uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
     return Uri(scheme: uri.scheme, host: uri.host, port: uri.hasPort ? uri.port : null, pathSegments: uri.pathSegments);
   }
 
   Map<String, Object?> toJson() =>
-      {'name': name, 'folder': folder, 'user': user, 'password': password, 'deviceId': deviceId};
+      {'name': name, 'folder': folder, 'user': user, 'password': password, 'deviceId': deviceId, 'apiKey': apiKey};
 
   factory FamilySyncConfig.fromJson(Map<String, Object?> json) => FamilySyncConfig(
         name: json['name'] as String,
@@ -37,6 +59,7 @@ class FamilySyncConfig {
         user: json['user'] as String,
         password: json['password'] as String,
         deviceId: json['deviceId'] as String,
+        apiKey: json['apiKey'] as String?,
       );
 }
 
@@ -83,11 +106,28 @@ class FamilySyncController extends Notifier<FamilySyncState> with WidgetsBinding
   /// Kept out of SharedPreferences, which Android includes in cloud backups.
   Future<File> _file() async => File(p.join((await getApplicationSupportDirectory()).path, 'family_sync.json'));
 
+  /// Kept when sharing is stopped, so turning it on again under the same name
+  /// is recognized as the same phone.
+  Future<String> _deviceId() async {
+    final file = File(p.join((await getApplicationSupportDirectory()).path, 'family_device.txt'));
+    if (await file.exists()) {
+      final id = (await file.readAsString()).trim();
+      if (id.isNotEmpty) return id;
+    }
+    final id = FamilySyncService.randomId();
+    await file.writeAsString(id, flush: true);
+    return id;
+  }
+
   Future<void> _load() async {
     try {
       final file = await _file();
       if (!await file.exists()) return;
       final config = FamilySyncConfig.fromJson(jsonDecode(await file.readAsString()) as Map<String, Object?>);
+      if (!ref.mounted) return;
+      // The first version only kept the identifier in the configuration.
+      await File(p.join((await getApplicationSupportDirectory()).path, 'family_device.txt'))
+          .writeAsString(config.deviceId, flush: true);
       if (!ref.mounted) return;
       state = FamilySyncState(config: config);
       _listen();
@@ -115,13 +155,14 @@ class FamilySyncController extends Notifier<FamilySyncState> with WidgetsBinding
     if (state == AppLifecycleState.resumed && ref.mounted && this.state.config != null) _schedule();
   }
 
-  Future<void> enable({required String name, required String folder, required String user, required String password}) async {
+  Future<void> enable({required String name, required String folder, required String user, required String password, String? apiKey}) async {
     final config = FamilySyncConfig(
       name: name.trim(),
       folder: folder.trim(),
       user: user.trim(),
       password: password,
-      deviceId: state.config?.deviceId ?? FamilySyncService.randomId(),
+      deviceId: state.config?.deviceId ?? await _deviceId(),
+      apiKey: apiKey?.trim(),
     );
     await (await _file()).writeAsString(jsonEncode(config.toJson()), flush: true);
     if (!ref.mounted) return;
@@ -147,19 +188,18 @@ class FamilySyncController extends Notifier<FamilySyncState> with WidgetsBinding
       _again = true;
       return;
     }
-    final folder = FamilySyncConfig.parseFolder(config.folder);
-    if (folder == null) {
+    final store = config.openStore();
+    if (store == null) {
       state = FamilySyncState(config: config, error: const SyncException(SyncProblem.folder));
       return;
     }
     final previous = state;
     state = FamilySyncState(config: config, running: true, lastSuccess: previous.lastSuccess, result: previous.result);
-    final dav = WebDavClient(folder, user: config.user, password: config.password);
     FamilySyncState next;
     try {
       final result = await FamilySyncService(
         db: ref.read(databaseProvider),
-        dav: dav,
+        dav: store,
         memberName: config.name,
         deviceId: config.deviceId,
       ).run(acceptDeletions: acceptDeletions);
@@ -172,7 +212,7 @@ class FamilySyncController extends Notifier<FamilySyncState> with WidgetsBinding
         error: e is SyncException ? e : SyncException(SyncProblem.server, '$e'),
       );
     } finally {
-      dav.close();
+      store.close();
     }
     if (!ref.mounted) return;
     // Sharing was turned off or reconfigured in the meantime.

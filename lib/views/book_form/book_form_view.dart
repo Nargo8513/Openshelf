@@ -3,6 +3,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../services/database.dart';
+import '../../controllers/family_library_controller.dart';
 import '../../controllers/database_provider.dart';
 import '../../controllers/book_form_controller.dart';
 import '../../models/book_search_result.dart';
@@ -459,7 +460,8 @@ class _BookFormViewState extends ConsumerState<BookFormView>
         collections.add((tagId, col.$2));
       }
 
-      await ref.read(bookFormControllerProvider).saveBook(
+      final pendingAdd = ref.read(pendingAddProvider.notifier);
+      final savedId = await ref.read(bookFormControllerProvider).saveBook(
         existingBook: widget.existingBook,
         title: _titleCtrl.text.trim(),
         subtitle: _subtitleCtrl.text.trim().isEmpty ? null : _subtitleCtrl.text.trim(),
@@ -511,6 +513,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
         audioIdentifier: _audioIdentifierCtrl.text.trim().isEmpty ? null : _audioIdentifierCtrl.text.trim(),
         audioPaginationConfig: _audioPaginationConfig,
       );
+      if (widget.existingBook == null) await pendingAdd.applyTo(savedId);
 
       if (mounted) {
         navigator.pop();
