@@ -68,6 +68,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 ## 5. Utilisation
 
 - **Scanner** (bouton +) : livre ou jeu. L'app dit si vous l'avez déjà, sinon elle demande : à nous, prêté ou à acheter. Pour un livre, la fiche de l'édition scannée s'ouvre directement.
+- **Série complète :** scanne un tome puis choisis « On a toute la série, ou plusieurs tomes ». Les titres, pages et couvertures arrivent ensuite, tome par tome. Pour une série déjà ajoutée : Suivi > Mes séries > flèches circulaires.
 - **Bibliothèque :** affichage par livres, auteurs ou collections.
 - **Ludothèque :** les jeux de société, avec filtres par nombre de joueurs et durée. Joueurs, durée et âge se saisissent à la main.
 - **Étagères :** « Lu par » chacun et « Lu par les deux » se remplissent seules.

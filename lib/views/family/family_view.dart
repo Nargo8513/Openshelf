@@ -272,6 +272,11 @@ class _SeriesList extends ConsumerWidget {
                       onPressed: () => addVolumes(Navigator.of(context, rootNavigator: true), series: series),
                     ),
                     IconButton(
+                      icon: const Icon(Icons.sync),
+                      tooltip: t('Compléter les fiches', 'Complete records'),
+                      onPressed: () => completeSeries(Navigator.of(context, rootNavigator: true), series.name),
+                    ),
+                    IconButton(
                       icon: const Icon(Icons.tune),
                       tooltip: t('Nombre de tomes', 'Number of volumes'),
                       onPressed: () async {

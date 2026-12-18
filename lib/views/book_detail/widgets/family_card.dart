@@ -7,6 +7,7 @@ import '../../../services/database.dart';
 import '../../../services/family_library.dart';
 import '../../family/complete_records.dart';
 import '../../family/family_actions.dart';
+import '../../family/family_add_flow.dart';
 import '../../family/family_dialogs.dart';
 import '../../../services/record_refresh_service.dart';
 import '../../settings/sections/family_section.dart' show familyText;
@@ -45,6 +46,13 @@ class FamilyCard extends ConsumerWidget {
           QuickReadButton(book: book, game: game),
           FamilyActions(item: item),
           if (!game && RecordRefreshService.isBookCode(book.isbn)) RefreshRecordButton(book: book),
+          // Without ISBN, the volume number is enough to find the book.
+          if (!game && !RecordRefreshService.isBookCode(book.isbn) && book.collectionName != null && book.collectionNumber != null)
+            OutlinedButton.icon(
+              onPressed: () => completeSeries(Navigator.of(context, rootNavigator: true), book.collectionName!),
+              icon: const Icon(Icons.sync),
+              label: Text(familyText(context, 'Compléter la série', 'Complete the series')),
+            ),
         ],
       ),
     );

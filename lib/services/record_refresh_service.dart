@@ -128,6 +128,23 @@ class RecordRefreshService {
     if (oldCover != null) await CoverService.deleteUnreferencedCovers(db, [oldCover]);
   }
 
+  /// Tells which edition a stored book is, and fills what is still empty.
+  Future<void> identify(Book book, BookSearchResult found, {bool replaceIsbn = false}) async {
+    final isbn = found.isbn;
+    if (isbn != null && (replaceIsbn || _blank(book.isbn))) {
+      await (db.update(db.books)..where((b) => b.id.equals(book.id))).write(BooksCompanion(isbn: Value(isbn)));
+    }
+    final number = found.seriesNumber;
+    // Volumes added in bulk are called "Series, tome 3" until then.
+    final provisional = book.collectionName != null &&
+        number != null &&
+        book.title.trim().toLowerCase() == '${book.collectionName}, tome $number'.toLowerCase();
+    await apply(book.id, found, {
+      for (final MapEntry(:key, :value) in (await compare(book, found)).entries)
+        if (value.$1 == null || (provisional && key == RecordField.title)) key,
+    });
+  }
+
   /// Fills the empty fields only. Returns whether something was added.
   Future<bool> complete(Book book) async {
     if (!isBookCode(book.isbn)) return false;

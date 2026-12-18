@@ -198,14 +198,26 @@ class VolumesRequest {
 }
 
 /// Adds several volumes of one series at once.
-Future<VolumesRequest?> askVolumes(BuildContext context, {String series = '', String author = '', int from = 1}) =>
-    showDialog<VolumesRequest>(context: context, builder: (_) => _VolumesDialog(series, author, from));
+Future<VolumesRequest?> askVolumes(BuildContext context,
+        {String series = '',
+        String author = '',
+        int from = 1,
+        int? to,
+        VolumeSource source = VolumeSource.borrowed,
+        bool read = true,
+        String? note}) =>
+    showDialog<VolumesRequest>(
+        context: context, builder: (_) => _VolumesDialog(series, author, from, to, source, read, note));
 
 class _VolumesDialog extends StatefulWidget {
   final String series;
   final String author;
   final int from;
-  const _VolumesDialog(this.series, this.author, this.from);
+  final int? to;
+  final VolumeSource source;
+  final bool read;
+  final String? note;
+  const _VolumesDialog(this.series, this.author, this.from, this.to, this.source, this.read, this.note);
 
   @override
   State<_VolumesDialog> createState() => _VolumesDialogState();
@@ -215,10 +227,10 @@ class _VolumesDialogState extends State<_VolumesDialog> {
   late final _series = TextEditingController(text: widget.series);
   late final _author = TextEditingController(text: widget.author);
   late final _from = TextEditingController(text: '${widget.from}');
-  final _to = TextEditingController();
+  late final _to = TextEditingController(text: widget.to?.toString() ?? '');
   final _person = TextEditingController(text: 'Bibliothèque');
-  VolumeSource _source = VolumeSource.borrowed;
-  bool _read = true;
+  late VolumeSource _source = widget.source;
+  late bool _read = widget.read;
   String? _error;
 
   @override
@@ -257,6 +269,7 @@ class _VolumesDialogState extends State<_VolumesDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.note case final note?) Text(note),
             TextField(
                 controller: _series,
                 textCapitalization: TextCapitalization.sentences,

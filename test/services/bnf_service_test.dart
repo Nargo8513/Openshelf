@@ -1,11 +1,16 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:openshelf/services/bnf_service.dart';
 import 'package:openshelf/services/book_search_service.dart';
 import 'package:openshelf/models/book_search_result.dart';
 import 'package:openshelf/models/app_settings.dart';
 import 'package:openshelf/services/database.dart';
+import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/record_refresh_service.dart';
 
 String field(String tag, Map<String, String> subs, {String ind2 = ' '}) =>
@@ -126,5 +131,70 @@ void main() {
     expect(merged.authors, ['Yann']);
     expect(merged.sources, ['Google', 'BnF', 'OL']);
     expect((merged.series, merged.seriesNumber, merged.pageCount, merged.coverUrl), ('Thorgal', 36, 48, 'https://x/c.jpg'));
+  });
+
+  String volume(String isbn, String title, int number, String publisher, int year,
+          {String series = 'One piece', String extent = '1 vol. (200 p.)'}) =>
+      RegExp(r'<mxc:record.*</mxc:record>', dotAll: true)
+          .firstMatch(response([
+            field('010', {'a': isbn}),
+            field('200', {'a': title}),
+            field('210', {'c': publisher, 'd': '$year'}),
+            field('215', {'a': extent}),
+            field('461', {'t': series, 'v': '$number'}),
+          ]))!
+          .group(0)!;
+
+  test('the volumes of a series, page after page', () async {
+    final queries = <Uri>[];
+    final client = MockClient((request) async {
+      queries.add(request.url);
+      final first = request.url.queryParameters['startRecord'] == '1';
+      final page = first
+          ? [
+              volume('2-7234-4153-9', 'L\'instinct', 14, 'Glénat', 2002, extent: 'Non paginé [ca 208] p.'),
+              volume('978-2-344-05834-3', 'Coffret', 14, 'Glénat', 2023, extent: '8 vol.'),
+              volume('978-2-7234-9999-9', 'Autre série', 2, 'Glénat', 2002, series: 'One piece party'),
+            ].join()
+          : volume('978-2-7234-7899-1', 'Tome', 56, 'Glénat', 2011);
+      return http.Response.bytes(utf8.encode('<srw:numberOfRecords>101</srw:numberOfRecords>$page'), 200);
+    });
+    final volumes = await BnfService.getSeries('One Piece', publisher: 'Éditions Glénat', author: 'Oda', client: client);
+    expect(volumes.keys, [14, 56]);
+    expect((volumes[14]!.single.title, volumes[14]!.single.isbn, volumes[14]!.single.pageCount),
+        ('L\'instinct', '9782723441537', 208));
+    expect(queries.length, 2);
+    expect(queries.first.queryParameters['query'], 'bib.title all "One Piece" and bib.publisher all "glenat" and bib.doctype any "a"');
+  });
+
+  test('editions close to the scanned one are preferred', () {
+    BookSearchResult edition(String isbn, int year, {String publisher = 'Glénat'}) =>
+        BookSearchResult(title: 'T', authors: const [], isbn: isbn, source: 'BnF', publisher: publisher, publishYear: year);
+    final volumes = {
+      1: [edition('a', 2000), edition('b', 2013), edition('c', 2011, publisher: 'Autre')],
+      60: [edition('d', 2011), edition('e', 2016)],
+    };
+    Map<int, String?> pick(BookSearchResult? like) =>
+        BnfService.pickEditions(volumes, like: like).map((k, v) => MapEntry(k, v.isbn));
+    expect(pick(edition('x', 2011).copyWith(seriesNumber: 56)), {1: 'a', 60: 'd'});
+    expect(pick(edition('x', 2013).copyWith(seriesNumber: 3)), {1: 'b', 60: 'e'});
+    expect(pick(null), {1: 'b', 60: 'e'});
+  });
+
+  test('a volume added in bulk gets its edition', () async {
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final db = AppDatabase(NativeDatabase.memory());
+    addTearDown(db.close);
+    final library = FamilyLibrary(db);
+    await library.addVolumes('Thorgal', author: '', from: 36, to: 36, read: true);
+    final book = (await library.load()).series.single.volume(36)!.book;
+    await RecordRefreshService(db, const AppSettings()).identify(
+        book,
+        const BookSearchResult(
+            title: 'Aniel', authors: ['Yann'], isbn: '9782803672172', source: 'BnF', series: 'Thorgal', seriesNumber: 36, pageCount: 48));
+    final after = (await db.bookDao.getBook(book.id))!;
+    expect((after.title, after.author, after.isbn, after.totalPages, after.status, after.collectionNumber),
+        ('Aniel', 'Yann', '9782803672172', 48, ReadingStatus.read, 36));
+    expect((await library.load()).series.single.volumes.keys, [36]);
   });
 }

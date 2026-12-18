@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../models/book_search_result.dart';
+import '../utils/text_fold.dart';
 import 'database.dart';
 import 'http_utils.dart';
 
@@ -39,6 +40,118 @@ class BnfService {
     return parse(utf8.decode(response.bodyBytes, allowMalformed: true), clean);
   }
 
+  /// Every known edition of the volumes of [series], by volume number.
+  ///
+  /// Searched by title and publisher rather than author, because long series
+  /// change authors. Throws when the service is unreachable.
+  static Future<Map<int, List<BookSearchResult>>> getSeries(String series,
+      {String? publisher, String? author, http.Client? client}) async {
+    final wanted = foldText(series);
+    final name = series.replaceAll(RegExp(r'["\\]'), ' ').trim();
+    if (wanted.isEmpty) return {};
+    final house = _mainWord(publisher);
+    final writer = _mainWord((author ?? '').split(RegExp('[,;]')).first.trim().split(' ').last);
+    final queries = [
+      if (house != null) 'bib.title all "$name" and bib.publisher all "$house"',
+      if (writer != null) 'bib.title all "$name" and bib.author all "$writer"',
+      'bib.title all "$name"',
+    ];
+    for (final query in queries) {
+      final volumes = <int, List<BookSearchResult>>{};
+      var total = 1;
+      for (var start = 1; start <= total && start <= 600; start += 100) {
+        final uri = Uri.https('catalogue.bnf.fr', '/api/SRU', {
+          'version': '1.2',
+          'operation': 'searchRetrieve',
+          'startRecord': '$start',
+          'maximumRecords': '100',
+          'recordSchema': 'unimarcXchange',
+          'query': '$query and bib.doctype any "a"',
+        });
+        final response =
+            await (client ?? sharedHttpClient).get(uri, headers: kDefaultHeaders).timeout(const Duration(seconds: 40));
+        if (response.statusCode != 200) throw http.ClientException('HTTP ${response.statusCode}', uri);
+        final xml = utf8.decode(response.bodyBytes, allowMalformed: true);
+        total = int.tryParse(RegExp(r'numberOfRecords>\s*(\d+)').firstMatch(xml)?.group(1) ?? '') ?? 0;
+        for (final record in _records(xml)) {
+          final result = _parseRecord(record, null);
+          final number = result?.seriesNumber;
+          if (result == null || number == null || foldText(result.series ?? '') != wanted) continue;
+          // A box of several books is not a volume.
+          final extent = RegExp(r'code="a"[^>]*>\s*(\d+)\s*vol', caseSensitive: false);
+          final field = RegExp(r'tag="215".*?</(?:\w+:)?datafield>', dotAll: true).firstMatch(record)?.group(0) ?? '';
+          if ((int.tryParse(extent.firstMatch(field)?.group(1) ?? '') ?? 1) > 1) continue;
+          volumes.putIfAbsent(number, () => []).add(result);
+        }
+      }
+      if (volumes.length > 1) return volumes;
+    }
+    return {};
+  }
+
+  /// One edition per volume, as close as possible to the one of [like]:
+  /// earlier volumes came out before it, later ones after.
+  static Map<int, BookSearchResult> pickEditions(Map<int, List<BookSearchResult>> volumes, {BookSearchResult? like}) {
+    final house = _mainWord(like?.publisher);
+    final year = like?.publishYear;
+    final number = like?.seriesNumber;
+    return {
+      for (final MapEntry(:key, :value) in volumes.entries)
+        key: value.reduce((a, b) {
+          // Higher is better, compared from left to right.
+          List<int> score(BookSearchResult r) {
+            final y = r.publishYear;
+            final int time;
+            if (y == null) {
+              time = -10000;
+            } else if (year == null || number == null) {
+              time = y;
+            } else if (key <= number) {
+              time = y <= year + 1 ? y - year : -1000 - (y - year);
+            } else {
+              time = y >= year - 1 ? year - y : -1000 - (year - y);
+            }
+            return [
+              r.isbn != null ? 1 : 0,
+              house != null && _mainWord(r.publisher) == house ? 1 : 0,
+              time,
+            ];
+          }
+
+          final (x, y) = (score(a), score(b));
+          for (var i = 0; i < x.length; i++) {
+            if (x[i] != y[i]) return x[i] > y[i] ? a : b;
+          }
+          return a;
+        }),
+    };
+  }
+
+  /// "les Éditions du Lombard" and "le Lombard" are the same house.
+  static String? _mainWord(String? name) {
+    final words = foldText(name ?? '')
+        .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
+        .where((w) => w.length > 1 && !const {'le', 'la', 'les', 'du', 'de', 'des', 'ed', 'editions', 'edition', 'editeur'}.contains(w))
+        .toList();
+    if (words.isEmpty) return null;
+    return words.reduce((a, b) => b.length > a.length ? b : a);
+  }
+
+  /// Old ISBNs in their current 13-digit form, the one printed as a barcode.
+  static String? _toIsbn13(String? isbn) {
+    final clean = _isbn13(isbn ?? '');
+    if (clean == null || clean.length == 13) return clean;
+    final digits = '978${clean.substring(0, 9)}';
+    var sum = 0;
+    for (var i = 0; i < 12; i++) {
+      sum += int.parse(digits[i]) * (i.isEven ? 1 : 3);
+    }
+    return '$digits${(10 - sum % 10) % 10}';
+  }
+
+  static Iterable<String> _records(String xml) =>
+      RegExp(r'<(\w+:)?record\b[^>]*\bformat=.*?</(\w+:)?record>', dotAll: true).allMatches(xml).map((m) => m.group(0)!);
+
   static String _text(String xml) => xml
       .replaceAllMapped(RegExp(r'&#(x?)([0-9a-fA-F]+);'),
           (m) => String.fromCharCode(int.parse(m.group(2)!, radix: m.group(1)!.isEmpty ? 10 : 16)))
@@ -53,14 +166,15 @@ class BnfService {
       .trim();
 
   static BookSearchResult? parse(String xml, String isbn) {
-    for (final record in RegExp(r'<(\w+:)?record\b[^>]*\bformat=.*?</(\w+:)?record>', dotAll: true).allMatches(xml)) {
-      final result = _parseRecord(record.group(0)!, isbn);
+    for (final record in _records(xml)) {
+      final result = _parseRecord(record, isbn);
       if (result != null) return result;
     }
     return null;
   }
 
-  static BookSearchResult? _parseRecord(String xml, String isbn) {
+  /// [isbn] is the one that was asked for; without it, the record's own.
+  static BookSearchResult? _parseRecord(String xml, String? isbn) {
     // Each field: tag, second indicator, then (code, text) pairs.
     final fields = <(String, String, List<(String, String)>)>[];
     for (final m in RegExp(r'<(?:\w+:)?datafield\b([^>]*)>(.*?)</(?:\w+:)?datafield>', dotAll: true).allMatches(xml)) {
@@ -120,7 +234,7 @@ class BnfService {
       date ??= sub(field, 'd');
     }
     final year = RegExp(r'(1[5-9]|20)\d\d').firstMatch(date ?? '')?.group(0);
-    final pages = RegExp(r'(\d+)\s*p(?:\.|ages?\b)').firstMatch(first('215', 'a') ?? '')?.group(1);
+    final pages = RegExp(r'(\d+)\]?\s*p(?:\.|ages?\b)').firstMatch(first('215', 'a') ?? '')?.group(1);
 
     int? number(String? text) => int.tryParse(RegExp(r'\d+').firstMatch(text ?? '')?.group(0) ?? '');
     String? series;
@@ -156,7 +270,7 @@ class BnfService {
       title: title,
       subtitle: _subtitle(first('200', 'e')),
       authors: authors.toList(),
-      isbn: isbn,
+      isbn: isbn ?? _toIsbn13(first('010', 'a')),
       language: _language(first('101', 'a')),
       originalLanguage: _language(first('101', 'c')),
       translator: translator,
