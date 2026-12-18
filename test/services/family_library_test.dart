@@ -177,7 +177,8 @@ void main() {
     expect((await item(id)).home, 'Chez papa');
     await library.setHome(id, 'Chez maman');
     await library.setHome(id, 'Chez grand-maman');
-    expect(((await item(id)).home, (await item(id)).categories), ('Chez grand-maman', {'Chez grand-maman'}));
+    expect((await item(id)).home, 'Chez grand-maman');
+    expect((await item(id)).categories, {'Chez grand-maman'});
     await library.setHome(id, 'Chez papa');
     expect((await item(id)).categories, isEmpty);
     await (db.update(db.books)).write(const BooksCompanion(bookFormat: Value(BookFormat.digital)));
