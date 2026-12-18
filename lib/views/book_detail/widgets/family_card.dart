@@ -47,7 +47,10 @@ class FamilyCard extends ConsumerWidget {
               style: late ? TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold) : null,
             ),
           if (label != null) const SizedBox(height: 8),
-          QuickReadButton(book: book, game: game),
+          QuickReadButton(
+              book: book,
+              game: game,
+              hideTogether: item.isPrivate || (together && book.status == ReadingStatus.read)),
           FamilyActions(item: item),
           Wrap(
             spacing: 8,

@@ -320,6 +320,24 @@ void main() {
     expect(dav.puts, puts);
   });
 
+  test('an earlier reading can be shared afterwards, with its date', () async {
+    final id = await add(dadDb, 'Livre');
+    final library = FamilyLibrary(dadDb);
+    await library.setRead(id, true, at: DateTime(2024, 3, 1));
+    await dad();
+    await son();
+    expect((await all(sonDb)).single.status, ReadingStatus.wantToRead);
+    await library.setReadTogether(id);
+    await dad();
+    await son();
+    final book = (await all(sonDb)).single;
+    expect((book.status, book.finishedAt), (ReadingStatus.read, DateTime(2024, 3, 1)));
+    expect((await all(dadDb)).single.finishedAt, DateTime(2024, 3, 1));
+    await library.clearTogether(id);
+    final item = (await library.load()).items.single;
+    expect((item.together, item.readByMe), (false, true));
+  });
+
   test('a date already recorded is kept when the book was read together', () async {
     final id = await add(dadDb, 'Livre');
     await dad();

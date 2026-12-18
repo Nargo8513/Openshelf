@@ -46,7 +46,10 @@ class FamilyReaders extends ConsumerWidget {
 class QuickReadButton extends ConsumerWidget {
   final Book book;
   final bool game;
-  const QuickReadButton({super.key, required this.book, this.game = false});
+
+  /// Already marked as read together, or not shared at all.
+  final bool hideTogether;
+  const QuickReadButton({super.key, required this.book, this.game = false, this.hideTogether = false});
 
   Future<void> _together(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -98,23 +101,23 @@ class QuickReadButton extends ConsumerWidget {
     final read = book.status == ReadingStatus.read;
     final done = game ? familyText(context, 'Joué', 'Played') : familyText(context, 'Lu', 'Read');
     final todo = game ? familyText(context, 'J\'y ai joué', 'I played it') : familyText(context, 'Je l\'ai lu', 'I read it');
-    return read
-        ? FilledButton.icon(
-            onPressed: () => _toggle(context, ref, false), icon: const Icon(Icons.check), label: Text(done))
-        : Wrap(
-            spacing: 8,
-            children: [
-              OutlinedButton.icon(
-                  onPressed: () => _toggle(context, ref, true), icon: const Icon(Icons.check), label: Text(todo)),
-              if (ref.watch(familySyncProvider.select((s) => s.config != null)))
-                OutlinedButton.icon(
-                  onPressed: () => _together(context, ref),
-                  icon: const Icon(Icons.people_outline),
-                  label: Text(game
-                      ? familyText(context, 'On y a joué ensemble', 'We played it together')
-                      : familyText(context, 'On l\'a lu ensemble', 'We read it together')),
-                ),
-            ],
-          );
+    return Wrap(
+      spacing: 8,
+      children: [
+        read
+            ? FilledButton.icon(
+                onPressed: () => _toggle(context, ref, false), icon: const Icon(Icons.check), label: Text(done))
+            : OutlinedButton.icon(
+                onPressed: () => _toggle(context, ref, true), icon: const Icon(Icons.check), label: Text(todo)),
+        if (!hideTogether && ref.watch(familySyncProvider.select((s) => s.config != null)))
+          OutlinedButton.icon(
+            onPressed: () => _together(context, ref),
+            icon: const Icon(Icons.people_outline),
+            label: Text(game
+                ? familyText(context, 'On y a joué ensemble', 'We played it together')
+                : familyText(context, 'On l\'a lu ensemble', 'We read it together')),
+          ),
+      ],
+    );
   }
 }

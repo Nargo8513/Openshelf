@@ -508,12 +508,15 @@ class FamilyLibrary {
   }
 
   /// Marks a book as read by everyone. The other phones follow at their next
-  /// sync; taking it back there or here only concerns that phone.
+  /// sync; taking it back there or here only concerns that phone. A book
+  /// already read here keeps its own date, which is then the shared one.
   Future<void> setReadTogether(int bookId, {DateTime? at, bool dated = true}) async {
     await createTables(db);
-    final day = dated ? at ?? now() : null;
     await db.transaction(() async {
-      await setRead(bookId, true, at: day, dated: dated);
+      final book = await db.bookDao.getBook(bookId);
+      if (book == null) return;
+      final day = book.status == ReadingStatus.read ? book.finishedAt : (dated ? at ?? now() : null);
+      await setRead(bookId, true, at: day, dated: day != null);
       final previous = await db.customSelect('SELECT marked FROM family_together WHERE book_id = ?',
           variables: [Variable<int>(bookId)]).getSingleOrNull();
       final marked = max(now().millisecondsSinceEpoch, ((previous?.data['marked'] as int?) ?? -1) + 1);
@@ -521,6 +524,12 @@ class FamilyLibrary {
           'INSERT OR REPLACE INTO family_together (book_id, read_at, marked, origin, active) VALUES (?, ?, ?, ?, 1)',
           [bookId, day?.millisecondsSinceEpoch, marked, '']);
     });
+    _refresh();
+  }
+
+  /// Still read by me, but no longer together.
+  Future<void> clearTogether(int bookId) async {
+    await db.customStatement('UPDATE family_together SET active = 0 WHERE book_id = ?', [bookId]);
     _refresh();
   }
 

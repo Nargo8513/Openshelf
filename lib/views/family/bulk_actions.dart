@@ -13,7 +13,7 @@ import '../book_form/bulk_edit_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'family_dialogs.dart';
 
-enum _Bulk { lend, recover, move, read, keep, share, edit }
+enum _Bulk { lend, recover, move, read, together, keep, share, edit }
 
 /// Asks which volumes are concerned, every one by default.
 Future<(int, int)?> askRange(BuildContext context, Set<int> numbers) =>
@@ -130,20 +130,18 @@ class _HomeDialogState extends State<_HomeDialog> {
   }
 }
 
-/// How a past or present reading is recorded: together or not, dated or not.
-Future<(bool, bool)?> _askReading(BuildContext context, int count, {required bool sharing}) => showDialog<(bool, bool)>(
+/// Whether the reading gets today's date, or none.
+Future<bool?> _askDated(BuildContext context, String title) => showDialog<bool>(
       context: context,
       builder: (context) => SimpleDialog(
-        title: Text(familyText(context, 'Marquer $count livre(s) comme lu(s)', 'Mark $count book(s) as read')),
+        title: Text(title),
         children: [
-          for (final (label, together, dated) in [
-            (familyText(context, 'Je les ai lus, aujourd\'hui', 'I read them, today'), false, true),
-            (familyText(context, 'Je les ai lus, sans date', 'I read them, no date'), false, false),
-            if (sharing) (familyText(context, 'On les a lus ensemble, aujourd\'hui', 'We read them together, today'), true, true),
-            if (sharing) (familyText(context, 'On les a lus ensemble, sans date', 'We read them together, no date'), true, false),
+          for (final (label, dated) in [
+            (familyText(context, 'Lus aujourd\'hui', 'Read today'), true),
+            (familyText(context, 'Lus avant, sans date', 'Read earlier, no date'), false),
           ])
             SimpleDialogOption(
-              onPressed: () => Navigator.pop(context, (together, dated)),
+              onPressed: () => Navigator.pop(context, dated),
               child: Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(label)),
             ),
         ],
@@ -188,6 +186,9 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids) async {
   final lent = [for (final i in items) if (i.place == ItemPlace.lent) i];
   final movable = [for (final i in items) if (i.home != null && i.place != ItemPlace.wish && i.place != ItemPlace.returned) i];
   final unread = [for (final i in items) if (!i.readByMe) i];
+  final sharing = container.read(familySyncProvider).config != null;
+  // Including those already read: that is how an earlier reading is shared.
+  final common = [for (final i in items) if (sharing && !i.together && !i.isPrivate) i];
   final open = [for (final i in items) if (!i.isPrivate) i];
   final private = [for (final i in items) if (i.isPrivate) i];
 
@@ -207,6 +208,7 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids) async {
               (_Bulk.recover, Icons.assignment_return_outlined, t('Récupérer', 'Got them back'), lent.length),
               (_Bulk.move, Icons.home_outlined, t('Déplacer', 'Move'), movable.length),
               (_Bulk.read, Icons.check, t('Marquer comme lu', 'Mark as read'), unread.length),
+              (_Bulk.together, Icons.people_outline, t('On les a lus ensemble', 'We read them together'), common.length),
               (_Bulk.keep, Icons.lock_outline, t('Garder pour moi', 'Keep to myself'), open.length),
               (_Bulk.share, Icons.lock_open, t('Partager à nouveau', 'Share again'), private.length),
               (_Bulk.edit, Icons.edit_outlined, t('Autres modifications…', 'Other changes…'), items.length),
@@ -263,15 +265,24 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids) async {
       apply = (i) => library.setHome(i.book.id, home);
       undo = (i) => library.setHome(i.book.id, i.home!);
     case _Bulk.read:
-      final reading = await _askReading(navigator.context, unread.length,
-          sharing: container.read(familySyncProvider).config != null);
-      if (reading == null) return;
+      final dated =
+          await _askDated(navigator.context, t('Marquer ${unread.length} livre(s) comme lu(s)', 'Mark ${unread.length} book(s) as read'));
+      if (dated == null) return;
       done = unread;
       message = t('${done.length} livre(s) marqué(s) comme lu(s)', '${done.length} book(s) marked as read');
-      apply = (i) => reading.$1
-          ? library.setReadTogether(i.book.id, dated: reading.$2)
-          : library.setRead(i.book.id, true, dated: reading.$2);
+      apply = (i) => library.setRead(i.book.id, true, dated: dated);
       undo = (i) => library.setRead(i.book.id, false);
+    case _Bulk.together:
+      // Those already read keep their own date.
+      final fresh = common.where((i) => !i.readByMe).length;
+      final dated = fresh == 0
+          ? true
+          : await _askDated(navigator.context, t('$fresh livre(s) pas encore lu(s)', '$fresh book(s) not read yet'));
+      if (dated == null) return;
+      done = common;
+      message = t('${done.length} livre(s) lu(s) ensemble', '${done.length} book(s) read together');
+      apply = (i) => library.setReadTogether(i.book.id, dated: dated);
+      undo = (i) => i.readByMe ? library.clearTogether(i.book.id) : library.setRead(i.book.id, false);
     case _Bulk.keep:
       if (!await confirmPrivate(navigator.context, open.length)) return;
       done = open;
