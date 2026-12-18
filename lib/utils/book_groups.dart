@@ -26,7 +26,7 @@ List<BookGroup> groupBooks(List<Book> books, {required bool byAuthor}) {
       names.putIfAbsent(key, () => label.trim());
       keys.add(key);
     }
-    for (final key in keys.isEmpty ? <String?>[null] : keys) {
+    for (final key in <String?>[if (keys.isEmpty) null, ...keys]) {
       members.putIfAbsent(key, () => []).add(book);
     }
   }
