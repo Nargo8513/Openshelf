@@ -10,6 +10,9 @@ import '../../controllers/books_controller.dart';
 import '../../controllers/reading_session_controller.dart';
 import '../../controllers/book_operations_controller.dart';
 import '../book_form/book_form_view.dart';
+import '../../controllers/family_library_controller.dart';
+import '../../services/family_library.dart';
+import '../family/games_view.dart';
 import '../../l10n/l10n_extension.dart';
 import '../../utils/pagination_helper.dart';
 import '../../widgets/segmented_page_picker.dart';
@@ -588,7 +591,15 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold>
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (_) => BookFormView(existingBook: book),
+                  builder: (_) {
+                    if (!(ref.read(gameIdsProvider).value ?? const <int>{}).contains(book.id)) {
+                      return BookFormView(existingBook: book);
+                    }
+                    final items = ref.read(familyDataProvider).value?.items ?? const <FamilyItem>[];
+                    return GameFormView(
+                        existing: book,
+                        game: items.where((i) => i.book.id == book.id).firstOrNull?.game ?? const GameDetails());
+                  },
                 ),
               );
             },

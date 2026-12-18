@@ -17,7 +17,7 @@ class AvgPagesTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final live = liveStatConfig(ref, config);
     final period = StatsPeriod.fromConfig(live.config);
-    final books = ref.watch(allBooksProvider).value;
+    final books = ref.watch(statsBooksProvider).value;
     final history = period == StatsPeriod.allTime ? const <ReadHistoryData>[] : ref.watch(allReadHistoryProvider).value;
 
     int? avg;

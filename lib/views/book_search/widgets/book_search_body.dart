@@ -32,7 +32,13 @@ class BookSearchBody extends ConsumerWidget {
         ? result.editionCount! > 1
         : hasWorkKey;
 
-    if (hasMultipleEditions) {
+    // A scanned ISBN already names one exact edition: choosing another one
+    // would lose its details.
+    String digits(String? s) => (s ?? '').replaceAll(RegExp(r'[^0-9X]'), '');
+    final wanted = digits(controller.isbnController.text);
+    final exact = wanted.isNotEmpty && digits(result.isbn) == wanted;
+
+    if (hasMultipleEditions && !exact) {
       Navigator.push(
         context,
         MaterialPageRoute(

@@ -27,7 +27,7 @@ class _LastAddedTileState extends ConsumerState<LastAddedTile> {
 
   @override
   Widget build(BuildContext context) {
-    final booksAsync = ref.watch(allBooksProvider);
+    final booksAsync = ref.watch(statsBooksProvider);
 
     return booksAsync.maybeWhen(
       data: (books) {

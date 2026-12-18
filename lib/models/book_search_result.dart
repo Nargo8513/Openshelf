@@ -38,6 +38,13 @@ class BookSearchResult {
   /// Physical book format if specified (paperback, hardcover, digital, etc.).
   final BookFormat? format;
 
+  /// Numbered series this volume belongs to (e.g. "Thorgal", 36).
+  final String? series;
+  final int? seriesNumber;
+
+  /// Every provider merged into this result.
+  final List<String> sources;
+
   const BookSearchResult({
     required this.title,
     this.subtitle,
@@ -59,6 +66,9 @@ class BookSearchResult {
     this.openLibraryEditionKey,
     this.editionCount,
     this.format,
+    this.series,
+    this.seriesNumber,
+    this.sources = const [],
   });
 
   BookSearchResult copyWith({
@@ -82,6 +92,9 @@ class BookSearchResult {
     String? openLibraryEditionKey,
     int? editionCount,
     BookFormat? format,
+    String? series,
+    int? seriesNumber,
+    List<String>? sources,
   }) {
     return BookSearchResult(
       title: title ?? this.title,
@@ -104,6 +117,9 @@ class BookSearchResult {
       openLibraryEditionKey: openLibraryEditionKey ?? this.openLibraryEditionKey,
       editionCount: editionCount ?? this.editionCount,
       format: format ?? this.format,
+      series: series ?? this.series,
+      seriesNumber: seriesNumber ?? this.seriesNumber,
+      sources: sources ?? this.sources,
     );
   }
 

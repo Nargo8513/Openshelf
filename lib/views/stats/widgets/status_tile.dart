@@ -11,7 +11,7 @@ class StatusDistributionTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final booksAsync = ref.watch(allBooksProvider);
+    final booksAsync = ref.watch(statsBooksProvider);
     
     return LayoutBuilder(
       builder: (context, constraints) {

@@ -11,6 +11,9 @@ class GoogleBooksService {
   static const _path = '/books/v1/volumes';
   static const _timeout = Duration(seconds: 10);
 
+  /// Why the last ISBN lookup got no answer (e.g. "HTTP 429"), or null.
+  static String? lastProblem;
+
   /// Searches for books using structured query parameters.
   static Future<List<BookSearchResult>> searchStructured(
     BookSearchQuery query, {
@@ -259,6 +262,7 @@ class GoogleBooksService {
     http.Client? client,
   }) async {
     try {
+      lastProblem = null;
       final cleanIsbn = isbn.replaceAll(RegExp(r'[^0-9X]'), '');
       if (cleanIsbn.isEmpty) return null;
 
@@ -283,16 +287,48 @@ class GoogleBooksService {
         final data = json.decode(response.body);
         final items = data['items'] as List?;
         if (items != null && items.isNotEmpty) {
-          return _parseItem(items.first);
+          // The first answer is not always the edition that was asked for.
+          final results = items.map(_parseItem).toList();
+          var index = results.indexWhere((r) => r.isbn?.replaceAll(RegExp(r'[^0-9X]'), '') == cleanIsbn);
+          if (index < 0) index = 0;
+          final result = results[index];
+          if ((result.pageCount ?? 0) > 0) return result;
+          return await _withDetails(result, items[index]['id']?.toString(), apiKey: apiKey, client: httpClient);
         }
         debugPrint('Google Books: ISBN not found');
       } else {
+        lastProblem = 'HTTP ${response.statusCode}';
         debugPrint('Google Books Error: HTTP ${response.statusCode} - ${response.body}');
       }
     } catch (e) {
       debugPrint('Google Books ISBN Error: $e');
     }
     return null;
+  }
+
+  /// Search answers are abridged: the page count may only be in the full
+  /// record of the volume.
+  static Future<BookSearchResult> _withDetails(BookSearchResult result, String? id,
+      {String? apiKey, required http.Client client}) async {
+    if (id == null || id.isEmpty) return result;
+    try {
+      final uri = Uri.https(_host, '$_path/$id', apiKey == null || apiKey.isEmpty ? null : {'key': apiKey});
+      final response = await _getWithRetry(uri, client: client);
+      if (response == null || response.statusCode != 200) return result;
+      final item = json.decode(response.body);
+      final full = _parseItem(item);
+      final printed = item['volumeInfo']?['printedPageCount'];
+      final pages = (full.pageCount ?? 0) > 0 ? full.pageCount : (printed is int && printed > 0 ? printed : null);
+      return result.copyWith(
+        pageCount: pages,
+        publisher: result.publisher ?? full.publisher,
+        description: result.description ?? full.description,
+        coverUrl: result.coverUrl ?? full.coverUrl,
+      );
+    } catch (e) {
+      debugPrint('Google Books details error: $e');
+      return result;
+    }
   }
 
   static String _cleanTerm(String text) {

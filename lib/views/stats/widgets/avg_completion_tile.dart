@@ -10,7 +10,7 @@ class AvgCompletionTimeTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final booksAsync = ref.watch(allBooksProvider);
+    final booksAsync = ref.watch(statsBooksProvider);
 
     return Padding(
       padding: const EdgeInsets.all(12),

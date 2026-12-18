@@ -5,14 +5,18 @@ import '../../../controllers/books_controller.dart';
 import '../../../controllers/ownership_controller.dart';
 import '../../../services/database.dart';
 import '../../../services/family_library.dart';
+import '../../family/complete_records.dart';
 import '../../family/family_actions.dart';
 import '../../family/family_dialogs.dart';
+import '../../../services/record_refresh_service.dart';
 import '../../settings/sections/family_section.dart' show familyText;
+import 'family_readers.dart';
 
 /// Loan and wish-list state of a book, with the matching actions.
 class FamilyCard extends ConsumerWidget {
   final Book book;
-  const FamilyCard({super.key, required this.book});
+  final bool game;
+  const FamilyCard({super.key, required this.book, this.game = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -28,6 +32,7 @@ class FamilyCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          FamilyReaders(book: book, game: game),
           if (label != null) Text(label, style: Theme.of(context).textTheme.titleMedium),
           if (due != null)
             Text(
@@ -37,7 +42,9 @@ class FamilyCard extends ConsumerWidget {
               style: late ? TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.bold) : null,
             ),
           if (label != null) const SizedBox(height: 8),
+          QuickReadButton(book: book, game: game),
           FamilyActions(item: item),
+          if (!game && RecordRefreshService.isBookCode(book.isbn)) RefreshRecordButton(book: book),
         ],
       ),
     );

@@ -48,7 +48,7 @@ class _CurrentBookTileState extends ConsumerState<CurrentBookTile> {
 
   @override
   Widget build(BuildContext context) {
-    final booksAsync = ref.watch(allBooksProvider);
+    final booksAsync = ref.watch(statsBooksProvider);
     
     return LayoutBuilder(
       builder: (context, constraints) {

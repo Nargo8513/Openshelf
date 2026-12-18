@@ -20,7 +20,7 @@ class ReadListTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final booksAsync = ref.watch(allBooksProvider);
+    final booksAsync = ref.watch(statsBooksProvider);
     final configAsync = ref.watch(statWidgetConfigProvider(config.id));
     
     // Use the live config from the database, fall back to the initial one

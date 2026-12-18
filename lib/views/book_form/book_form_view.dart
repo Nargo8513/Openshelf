@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../services/database.dart';
 import '../../controllers/family_library_controller.dart';
+import '../../services/bnf_service.dart';
 import '../../controllers/database_provider.dart';
 import '../../controllers/book_form_controller.dart';
 import '../../models/book_search_result.dart';
@@ -137,6 +138,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
       if (pre.coverUrl != null) {
         _prefillCoverFromUrl(pre.coverUrl!);
       }
+      if (pre.series case final series?) _prefillSeries(series, pre.seriesNumber);
     }
     
     _currentPageCtrl.addListener(_updateStatusFromPages);
@@ -145,6 +147,12 @@ class _BookFormViewState extends ConsumerState<BookFormView>
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _isInitializing = false;
     });
+  }
+
+  Future<void> _prefillSeries(String name, int? number) async {
+    final known = await BnfService.knownSeries(ref.read(databaseProvider), name);
+    if (!mounted || _selectedCollections.isNotEmpty) return;
+    setState(() => _selectedCollections = [(Tag(id: -1, name: known ?? name, type: TagType.collection), number)]);
   }
 
   @override

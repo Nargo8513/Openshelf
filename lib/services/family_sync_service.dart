@@ -89,6 +89,7 @@ class FamilySyncService {
     'collection_number', 'description', 'publish_year', 'copies', 'pagination_config',
     'open_library_edition_key', 'media_type',
   ];
+  static const gameColumns = ['min_players', 'max_players', 'minutes', 'age'];
   static const _intColumns = {'total_pages', 'collection_number', 'publish_year', 'copies'};
 
   static final _coverName = RegExp(r'^[\w-]+\.(jpg|jpeg|png|webp)$', caseSensitive: false);
@@ -455,6 +456,11 @@ class FamilySyncService {
         'event': r['event_type'], 'person': r['person_name'], 'date': r['date'], 'notes': r['notes'],
       });
     }
+    final games = {
+      for (final r in await _rows(
+          'SELECT * FROM family_games${bookId == null ? '' : ' WHERE book_id = ?'}', args))
+        r['book_id'] as int: r,
+    };
     final result = <int, Map<String, Object?>>{};
     for (final r in await _rows(
         'SELECT b.id, ${columns.map((c) => 'b.$c').join(', ')}, b.cover_path, b.created_at, '
@@ -472,6 +478,8 @@ class FamilySyncService {
         'imprint': r['imprint'],
         'tags': tags[id] ?? const [],
         'log': log[id] ?? const [],
+        // Only present on games, so older entries keep the same fingerprint.
+        if (games[id] case final game?) 'game': {for (final c in gameColumns) c: game[c]},
       };
     }
     return result;
@@ -533,6 +541,12 @@ class FamilySyncService {
           'UPDATE books SET ${values.keys.map((k) => '$k = ?').join(', ')} WHERE id = ?', [...values.values, id]);
       await db.customStatement('DELETE FROM book_tags WHERE book_id = ?', [id]);
       await db.customStatement('DELETE FROM ownership_log WHERE book_id = ?', [id]);
+    }
+    // Absent when written by an older version: the details are then kept.
+    if (shared['game'] case final Map<String, Object?> game) {
+      await db.customStatement(
+          'INSERT OR REPLACE INTO family_games (book_id, ${gameColumns.join(', ')}) VALUES (?, ?, ?, ?, ?)',
+          [id, for (final c in gameColumns) game[c]]);
     }
     for (final tag in (shared['tags'] as List).cast<Map<String, Object?>>()) {
       final tagId = await _tagId(tag['name'] as String, tag['type'] as String, tag['color'] as String?);
@@ -604,6 +618,9 @@ class FamilySyncService {
           },
       ],
     };
+    if (raw['game'] case final Map<String, Object?> game) {
+      shared['game'] = <String, Object?>{for (final c in gameColumns) c: game[c] as int?};
+    }
     if (shared['title'] == null || shared['author'] == null || shared['copies'] == null ||
         shared['media_type'] == null || shared['created_at'] == null) {
       throw const FormatException('missing value');

@@ -1,17 +1,23 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../controllers/app_settings_controller.dart';
+import '../../controllers/database_provider.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
 import '../../models/book_search_result.dart';
 import '../../services/family_library.dart';
 import '../../services/game_lookup_service.dart';
+import '../../services/record_refresh_service.dart';
 import '../barcode_scanner/barcode_scanner_view.dart';
 import '../book_detail/book_detail_view.dart';
 import '../book_form/book_form_view.dart';
-import '../book_search/book_search_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import 'complete_records.dart';
 import 'family_dialogs.dart';
+import 'games_view.dart';
 
 /// Scans a book or a game, says whether the family already has it, then adds
 /// it to the library, the loans or the wish list.
@@ -47,24 +53,54 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
     if (loan == null || !navigator.mounted) return;
   }
 
-  final digits = FamilyLibrary.normalizeCode(code);
-  final isBook = digits.length == 13 && (digits.startsWith('978') || digits.startsWith('979'));
+  final isBook = RecordRefreshService.isBookCode(code);
   Widget page;
   if (isBook) {
-    page = BookSearchView(initialQuery: code);
+    final found = await _lookup(navigator, container, code);
+    if (!navigator.mounted) return;
+    ScaffoldMessenger.of(navigator.context)
+        .showSnackBar(SnackBar(content: Text(sourcesText(navigator.context, found))));
+    // Unknown everywhere: the scanned number is kept, the rest is typed in.
+    page = BookFormView(prefill: found ?? BookSearchResult(title: '', authors: const [], isbn: code, source: ''));
   } else {
     final game = await navigator.push<BookSearchResult>(MaterialPageRoute(builder: (_) => GamePickerView(code: code)));
     if (game == null || !navigator.mounted) return;
-    page = BookFormView(prefill: game);
+    page = GameFormView(prefill: game);
   }
 
   final pending = container.read(pendingAddProvider.notifier);
-  pending.set(PendingAdd(target, person: loan?.$1, due: loan?.$2, game: !isBook));
+  pending.set(PendingAdd(target, person: loan?.$1, due: loan?.$2));
   try {
     await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
   } finally {
     // Nothing was saved: the choice must not affect a later book.
     pending.set(null);
+  }
+}
+
+/// Asks every source for this exact edition, behind a waiting dialog.
+Future<BookSearchResult?> _lookup(NavigatorState navigator, ProviderContainer container, String code) async {
+  final waiting = DialogRoute<void>(
+    context: navigator.context,
+    barrierDismissible: false,
+    builder: (context) => AlertDialog(
+      content: Row(
+        children: [
+          const CircularProgressIndicator(),
+          const SizedBox(width: 24),
+          Expanded(child: Text(familyText(context, 'Recherche du livre…', 'Looking for the book…'))),
+        ],
+      ),
+    ),
+  );
+  unawaited(navigator.push(waiting));
+  try {
+    return await RecordRefreshService(container.read(databaseProvider), container.read(appSettingsProvider)).lookup(code);
+  } catch (e) {
+    debugPrint('Book lookup failed: $e');
+    return null;
+  } finally {
+    if (waiting.isActive) navigator.removeRoute(waiting);
   }
 }
 

@@ -7,6 +7,8 @@ import '../models/book_search_result.dart';
 import '../services/database.dart';
 import 'google_books_service.dart';
 import 'open_library_service.dart';
+import '../utils/text_fold.dart';
+import 'bnf_service.dart';
 import 'inventaire_service.dart';
 
 export '../models/book_search_query.dart';
@@ -198,22 +200,28 @@ class BookSearchService {
 
     final List<BookSearchResult> accumulatedRaw = [];
     final controller = StreamController<List<BookSearchResult>>();
-    int remaining = servers.length;
-
-    if (remaining == 0) {
+    if (servers.isEmpty) {
       yield [];
       return;
     }
 
-    for (final server in servers) {
-      _performServerSearch(server, query, googleApiKey, preferredLanguage).then((serverResults) {
+    // The BnF is always asked for a precise ISBN, next to the chosen servers.
+    final searches = <(String, Future<List<BookSearchResult>>)>[
+      if (query.hasIsbn) ('bnf', BnfService.getByIsbn(query.isbn!).then((r) => [?r])),
+      for (final server in servers)
+        (server.name, _performServerSearch(server, query, googleApiKey, preferredLanguage)),
+    ];
+    int remaining = searches.length;
+
+    for (final (name, search) in searches) {
+      search.then((serverResults) {
         accumulatedRaw.addAll(serverResults);
         final processed = _processCandidates(accumulatedRaw, query, preferredLanguage);
         if (!controller.isClosed) {
           controller.add(processed);
         }
       }).catchError((e) {
-        debugPrint('BookSearchService Stream: Error from ${server.name}: $e');
+        debugPrint('BookSearchService Stream: Error from $name: $e');
       }).whenComplete(() {
         remaining--;
         if (remaining == 0 && !controller.isClosed) {
@@ -477,7 +485,10 @@ class BookSearchService {
     for (final res in results) {
       titles.add(res.title);
       if (res.authors.isNotEmpty && res.authors.first != 'Unknown Author') {
-        authors.addAll(res.authors);
+        // The same person is often spelled with and without accents.
+        for (final author in res.authors) {
+          if (!authors.any((a) => foldText(a) == foldText(author))) authors.add(author);
+        }
       }
       if (res.publisher != null) {
         publishers[res.publisher!] = (publishers[res.publisher!] ?? 0) + 1;
@@ -485,7 +496,8 @@ class BookSearchService {
       if (res.publishYear != null) {
         years[res.publishYear!] = (years[res.publishYear!] ?? 0) + 1;
       }
-      if (res.pageCount != null) {
+      // Some providers answer 0 when they do not know.
+      if ((res.pageCount ?? 0) > 0) {
         pages[res.pageCount!] = (pages[res.pageCount!] ?? 0) + 1;
       }
       if (res.language != null) {
@@ -564,9 +576,11 @@ class BookSearchService {
           .key;
     }
 
-    final bestPublisher = mostFrequent(publishers);
+    // A national library describes the physical book: it settles disagreements.
+    final bnf = results.firstWhereOrNull((r) => r.source == 'BnF');
+    final bestPublisher = bnf?.publisher ?? mostFrequent(publishers);
     final bestYear = mostFrequent(years);
-    final bestPageCount = mostFrequent(pages);
+    final bestPageCount = bnf?.pageCount ?? mostFrequent(pages);
     // Prefer the user's language only if one of the merged editions is in it
     // (the title is chosen the same way); never assign it blindly.
     final prefLanguageMatch = prefLang == null
@@ -580,6 +594,7 @@ class BookSearchService {
     );
 
     final bestCover = covers.firstOrNull;
+    final withSeries = results.firstWhereOrNull((r) => r.series != null);
     final bestTranslator = translators.firstOrNull;
 
     return BookSearchResult(
@@ -604,6 +619,9 @@ class BookSearchService {
       inventaireWorkUri: inventaireWorkUri,
       editionCount: maxEditionCount,
       format: bestFormat,
+      series: withSeries?.series,
+      seriesNumber: withSeries?.seriesNumber,
+      sources: {for (final r in results) r.source}.toList(),
     );
   }
 }

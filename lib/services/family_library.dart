@@ -7,6 +7,23 @@ import 'database.dart';
 /// Where a book or game stands for the family.
 enum ItemPlace { owned, lent, borrowed, returned, wish, gone }
 
+/// What is printed on the box of a board game.
+class GameDetails {
+  final int? minPlayers;
+  final int? maxPlayers;
+  final int? minutes;
+  final int? age;
+  const GameDetails({this.minPlayers, this.maxPlayers, this.minutes, this.age});
+
+  bool get isEmpty => minPlayers == null && maxPlayers == null && minutes == null && age == null;
+
+  bool playableBy(int players) {
+    final low = minPlayers ?? maxPlayers;
+    if (low == null) return false;
+    return players >= low && players <= (maxPlayers ?? low);
+  }
+}
+
 /// A book or game with everything the family screens need.
 class FamilyItem {
   final Book book;
@@ -17,7 +34,14 @@ class FamilyItem {
   final String? person;
   final DateTime? since;
   final DateTime? due;
-  const FamilyItem(this.book, this.categories, this.place, {this.person, this.since, this.due});
+
+  /// Other members who have read or played it.
+  final Set<String> readByOthers;
+  final GameDetails game;
+  const FamilyItem(this.book, this.categories, this.place,
+      {this.person, this.since, this.due, this.readByOthers = const {}, this.game = const GameDetails()});
+
+  bool get readByMe => book.status == ReadingStatus.read;
 
   bool get isGame => categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.gameCategory));
 
@@ -120,18 +144,28 @@ class FamilyLibrary {
   static Future<void> createTables(AppDatabase db) async {
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_series '
         '(name TEXT PRIMARY KEY, total INTEGER, finished INTEGER NOT NULL DEFAULT 0, modified INTEGER NOT NULL)');
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_games '
+        '(book_id INTEGER PRIMARY KEY, min_players INTEGER, max_players INTEGER, minutes INTEGER, age INTEGER)');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_opinions '
         '(uid TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, rating REAL, PRIMARY KEY (uid, name))');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_books '
         '(book_id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, hash TEXT NOT NULL)');
   }
 
+  /// Books in the board game category.
+  static const gameIdsSql = 'SELECT bt.book_id AS id FROM book_tags bt JOIN tags t ON t.id = bt.tag_id '
+      "WHERE t.type = 'tag' AND LOWER(TRIM(t.name)) = 'jeux de société'";
+
+  Future<Set<int>> gameIds() async =>
+      {for (final row in await db.customSelect(gameIdsSql).get()) row.data['id'] as int};
+
   static bool sameLabel(String a, String b) => a.trim().toLowerCase() == b.trim().toLowerCase();
 
   // ------------------------------------------------------------ Reading
 
   /// [log] holds every ownership entry of the book, in any order.
-  static FamilyItem describe(Book book, Iterable<String> categories, Iterable<OwnershipLogData> log) {
+  static FamilyItem describe(Book book, Iterable<String> categories, Iterable<OwnershipLogData> log,
+      {Set<String> readByOthers = const {}, GameDetails game = const GameDetails()}) {
     final labels = categories.toSet();
     final entries = log.toList()
       ..sort((a, b) {
@@ -166,6 +200,8 @@ class FamilyLibrary {
       person: onLoan && hasPerson ? person : null,
       since: onLoan ? latest?.date : null,
       due: place == ItemPlace.returned || !onLoan ? null : parseDue(latest?.notes),
+      readByOthers: readByOthers,
+      game: game,
     );
   }
 
@@ -207,6 +243,16 @@ class FamilyLibrary {
         row.data['name'] as String: (row.data['total'] as int?, row.data['finished'] == 1),
     };
 
+    final games = {
+      for (final row in await db.customSelect('SELECT * FROM family_games').get())
+        row.data['book_id'] as int: GameDetails(
+          minPlayers: row.data['min_players'] as int?,
+          maxPlayers: row.data['max_players'] as int?,
+          minutes: row.data['minutes'] as int?,
+          age: row.data['age'] as int?,
+        ),
+    };
+
     final items = <FamilyItem>[];
     final volumes = <String, Map<int, List<FamilyItem>>>{};
     for (final book in books) {
@@ -218,6 +264,8 @@ class FamilyLibrary {
             if (tags[l.tagId] case final tag? when tag.type == TagType.tag) tag.name,
         ],
         log[book.id] ?? const [],
+        readByOthers: readBy[book.id] ?? const {},
+        game: games[book.id] ?? const GameDetails(),
       );
       items.add(item);
       for (final l in bookLinks) {
@@ -374,6 +422,50 @@ class FamilyLibrary {
     await _removeWish(bookId);
     _refresh();
   }
+
+  Future<void> setGame(int bookId, GameDetails game) async {
+    await createTables(db);
+    await db.customStatement(
+        'INSERT OR REPLACE INTO family_games (book_id, min_players, max_players, minutes, age) VALUES (?, ?, ?, ?, ?)',
+        [bookId, game.minPlayers, game.maxPlayers, game.minutes, game.age]);
+    _refresh();
+  }
+
+  /// Marks a book as read today, or takes it back. Only concerns the person
+  /// using this phone.
+  Future<void> setRead(int bookId, bool read) => db.transaction(() async {
+        final book = await db.bookDao.getBook(bookId);
+        if (book == null || (book.status == ReadingStatus.read) == read) return;
+        final history = await db.readHistoryDao.getHistoryForBook(bookId);
+        final update = db.update(db.books)..where((b) => b.id.equals(bookId));
+        if (read) {
+          final at = now();
+          final pages = book.totalPages ?? 0;
+          final current = history.where((h) => h.finishedAt == null).lastOrNull;
+          if (current != null) {
+            await db.readHistoryDao.updateRead(
+                current.copyWith(finishedAt: Value(at), progress: pages > 0 ? pages : current.progress));
+          } else {
+            await db.readHistoryDao.insertRead(ReadHistoryCompanion.insert(
+              bookId: bookId,
+              readNumber: history.fold(0, (n, h) => max(n, h.readNumber)) + 1,
+              startedAt: Value(book.startedAt),
+              finishedAt: Value(at),
+              progress: Value(pages),
+            ));
+          }
+          await update.write(BooksCompanion(
+            status: const Value(ReadingStatus.read),
+            finishedAt: Value(at),
+            currentPage: pages > 0 ? Value(pages) : const Value.absent(),
+          ));
+        } else {
+          final last = history.where((h) => h.finishedAt != null).lastOrNull;
+          if (last != null) await db.readHistoryDao.deleteReadByNumber(bookId, last.readNumber);
+          await update.write(const BooksCompanion(
+              status: Value(ReadingStatus.wantToRead), finishedAt: Value(null), currentPage: Value(0)));
+        }
+      });
 
   Future<void> markBought(int bookId) async {
     await db.transaction(() async {

@@ -4,7 +4,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../controllers/app_settings_controller.dart';
 import '../../../models/app_settings.dart';
 import '../../../l10n/l10n_extension.dart';
+import '../../family/complete_records.dart';
 import '../widgets/section_header.dart';
+import 'family_section.dart' show familyText;
 
 class SearchSection extends ConsumerWidget {
   const SearchSection({super.key});
@@ -48,6 +50,10 @@ class SearchSection extends ConsumerWidget {
                     color: colorScheme.outline,
                   ),
                 ),
+                const SizedBox(height: 12),
+                Text(familyText(context, 'La BnF est toujours consultée pour les ISBN.', 'The BnF is always asked for ISBNs.')),
+                const SizedBox(height: 8),
+                const CompleteRecordsButton(),
                 const SizedBox(height: 12),
                 ReorderableListView(
                   buildDefaultDragHandles: false,

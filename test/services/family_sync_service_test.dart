@@ -271,6 +271,31 @@ void main() {
     expect((back.total, back.finished), (13, true));
   });
 
+  test('game details are shared and survive an older version', () async {
+    final id = await add(dadDb, 'Catane');
+    await FamilyLibrary(dadDb).addCategory(id, FamilyLibrary.gameCategory);
+    await FamilyLibrary(dadDb).setGame(id, const GameDetails(minPlayers: 3, maxPlayers: 4, minutes: 75));
+    await dad();
+    await son();
+    expect((await FamilyLibrary(sonDb).load()).items.single.game.maxPlayers, 4);
+    await dad();
+    final puts = dav.puts;
+    await dad();
+    await son();
+    expect(dav.puts, puts);
+    // An older app sends the same game, edited, without its details.
+    final json = jsonDecode(utf8.decode(dav.files['openshelf-fils.json']!)) as Map<String, dynamic>;
+    final entry = (json['books'] as List).single as Map<String, dynamic>;
+    entry['modified'] = DateTime(2100).millisecondsSinceEpoch;
+    (entry['shared'] as Map<String, dynamic>)
+      ..remove('game')
+      ..['title'] = 'Catan';
+    dav.files['openshelf-fils.json'] = utf8.encode(jsonEncode(json));
+    await dad();
+    final item = (await FamilyLibrary(dadDb).load()).items.single;
+    expect((item.book.title, item.game.minutes), ('Catan', 75));
+  });
+
   test('a file written by the first version is still read', () async {
     await add(dadDb, 'A');
     await dad();

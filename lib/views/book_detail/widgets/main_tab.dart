@@ -20,7 +20,7 @@ import '../../../controllers/audiobook_info_provider.dart';
 import '../../../controllers/reading_log_controller.dart';
 import '../../../widgets/mixed_progress_bars.dart';
 import 'family_card.dart';
-import 'family_opinions.dart';
+import '../../family/games_view.dart';
 
 class MainTab extends StatelessWidget {
   final Book book;
@@ -79,7 +79,12 @@ class MainTab extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => Consumer(
+        builder: (context, ref, _) =>
+            (ref.watch(gameIdsProvider).value ?? const <int>{}).contains(book.id) ? GameTab(book: book) : _buildBook(context),
+      );
+
+  Widget _buildBook(BuildContext context) {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -92,7 +97,6 @@ class MainTab extends StatelessWidget {
         ReadOnlyField(label: context.l10n.fieldAuthor, value: book.author),
         const SizedBox(height: 20),
         FamilyCard(book: book),
-        FamilyOpinions(bookId: book.id),
         ReadOnlyField(label: context.l10n.fieldPublisher, value: book.publisher ?? '—'),
         const SizedBox(height: 20),
         

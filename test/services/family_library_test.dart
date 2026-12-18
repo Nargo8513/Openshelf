@@ -10,6 +10,7 @@ import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/game_lookup_service.dart';
 import 'package:openshelf/services/supabase_store.dart';
 import 'package:openshelf/services/webdav_client.dart';
+import 'package:openshelf/utils/book_groups.dart';
 
 void main() {
   late AppDatabase db;
@@ -99,6 +100,45 @@ void main() {
     expect(series.volume(8)!.place, ItemPlace.owned);
     expect((await library.hiddenBookIds()).length, 7);
     await expectLater(library.addVolumes('X', author: '', from: 3, to: 1, read: true), throwsArgumentError);
+  });
+
+  test('one tap marks as read, another takes it back', () async {
+    final id = await add('Livre');
+    await library.setRead(id, true);
+    var book = (await db.bookDao.getBook(id))!;
+    expect((book.status, book.finishedAt != null), (ReadingStatus.read, true));
+    expect((await db.readHistoryDao.getHistoryForBook(id)).single.finishedAt, isNotNull);
+    await library.setRead(id, true);
+    expect((await db.readHistoryDao.getHistoryForBook(id)).length, 1);
+    await library.setRead(id, false);
+    book = (await db.bookDao.getBook(id))!;
+    expect((book.status, book.finishedAt), (ReadingStatus.wantToRead, null));
+    expect(await db.readHistoryDao.getHistoryForBook(id), isEmpty);
+  });
+
+  test('games have their own details and list', () async {
+    final id = await add('Catane');
+    await add('Livre');
+    await library.addCategory(id, FamilyLibrary.gameCategory);
+    await library.setGame(id, const GameDetails(minPlayers: 3, maxPlayers: 4, minutes: 75, age: 10));
+    expect(await library.gameIds(), {id});
+    final game = (await item(id)).game;
+    expect((game.minutes, game.age, game.playableBy(2), game.playableBy(4), game.playableBy(5)), (75, 10, false, true, false));
+    expect(const GameDetails().playableBy(2), isFalse);
+  });
+
+  test('books are grouped by author and by collection', () async {
+    Future<void> insert(String title, String author, {String? collection, int? number}) => db.bookDao.insertBook(
+        BooksCompanion.insert(title: title, author: author, status: ReadingStatus.read,
+            collectionName: Value(collection), collectionNumber: Value(number)));
+    await insert('B', 'Ragnar Jónasson', collection: 'Série', number: 10);
+    await insert('A', 'Ragnar Jonasson, Yann', collection: 'série', number: 2);
+    await insert('C', '');
+    final books = await db.select(db.books).get();
+    expect(groupBooks(books, byAuthor: true).map((g) => '${g.name}:${g.books.length}'), ['Ragnar Jónasson:2', 'Yann:1', ':1']);
+    final series = groupBooks(books, byAuthor: false);
+    expect(series.map((g) => g.name), ['Série', '']);
+    expect(series.first.books.map((b) => b.title), ['A', 'B']);
   });
 
   test('codes are compared whatever their form', () async {

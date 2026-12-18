@@ -19,6 +19,8 @@ import '../../widgets/library_app_bar.dart';
 import '../../controllers/search_filters_controller.dart';
 import '../../controllers/shelf_creation_buffer_controller.dart';
 import '../../widgets/shelves_settings_menu.dart';
+import '../../controllers/library_navigation_controller.dart';
+import '../family/read_by_shelves.dart';
 
 enum _ShelvesTab { shelves, categories, imprints, collections }
 
@@ -272,6 +274,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
             },
             onSortTap: () => _showSortOptions(context, ref),
           ),
+          if (_activeTab == _ShelvesTab.shelves && ref.watch(libraryNavigationProvider) == 1) const ReadByShelves(),
           Expanded(
             child: _TabContent(
               activeTab: _activeTab,

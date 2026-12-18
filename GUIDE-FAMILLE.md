@@ -26,12 +26,12 @@ git am ~/Téléchargements/openshelf-famille.patch
 
 ## 2. Mettre à jour l'app
 
-Avec le nouveau fichier `.patch` dans Téléchargements, depuis le dossier `Openshelf` sur Ubuntu :
+Avec le nouveau fichier `.patch` dans Téléchargements (adapte le numéro de version), depuis le dossier `Openshelf` sur Ubuntu :
 
 ```bash
 git checkout famille
 git pull
-git am ~/Téléchargements/openshelf-famille-v2.patch
+git am ~/Téléchargements/openshelf-famille-v3.patch
 git push
 ```
 
@@ -59,18 +59,24 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 
 ## 5. Utilisation
 
-- **Scanner** (bouton +) : livre ou jeu de société. L'app dit si vous l'avez déjà, sinon elle demande : à nous, prêté ou à acheter.
-- **Suivi** (en bas à droite) : Mes séries, À rendre, À acheter, Prêtés.
-- **Fiche d'un livre :** Prêter, C'est un emprunt, Rendu, À acheter, Acheté.
-- **Séries :** remplis la collection et le numéro du tome, ou utilise « Ajouter des tomes ». L'icône de réglage indique le nombre de tomes parus et si la série est terminée.
-- Les livres rendus et à acheter n'apparaissent pas dans la liste principale, mais la recherche les trouve.
+- **Scanner** (bouton +) : livre ou jeu. L'app dit si vous l'avez déjà, sinon elle demande : à nous, prêté ou à acheter. Pour un livre, la fiche de l'édition scannée s'ouvre directement.
+- **Bibliothèque :** affichage par livres, auteurs ou collections.
+- **Ludothèque :** les jeux de société, avec filtres par nombre de joueurs et durée. Joueurs, durée et âge se saisissent à la main.
+- **Étagères :** « Lu par » chacun et « Lu par les deux » se remplissent seules.
+- **Suivi :** Mes séries, À rendre, À acheter, Prêtés.
+- **Fiche :** « Je l'ai lu » (un appui pour l'annuler), Prêter, C'est un emprunt, À acheter.
+- **Actualiser la fiche :** compare avec les sources en ligne. Les champs vides sont cochés, le reste est à choisir.
+- **Compléter toutes les fiches** (Réglages > Recherche) : remplit seulement ce qui manque. Laisse l'écran ouvert jusqu'à la fin.
+- « Lu » et la note ne concernent que la personne qui utilise ce téléphone.
+- Les livres rendus et à acheter ne sont pas dans la liste principale, mais la recherche les trouve.
 - « Récupéré » efface le prêt de l'historique.
 
 ## 6. Ce qui est partagé
 
-- **Commun :** fiche, couverture, catégories, collection, emprunts, prêts, liste d'achats, nombre de tomes.
+- **Commun :** fiche, couverture, catégories, collection, emprunts, prêts, liste d'achats, nombre de tomes, joueurs, durée et âge des jeux.
 - **Visible par l'autre :** statut de lecture et note.
 - **Privé :** commentaires, pages lues, statistiques, étagères.
 - La modification la plus récente l'emporte. Supprimer un livre le supprime aussi chez l'autre, avec ses commentaires et son historique. Au-delà de 5 livres et de 20 % de la bibliothèque, une confirmation est demandée.
 - Le mot de passe est enregistré sur le téléphone, dans l'espace privé de l'app, hors des sauvegardes Android.
+- Un scan de livre envoie son ISBN à la BnF et aux sources activées dans les réglages (Google Books, Open Library, Inventaire).
 - Le scan des jeux envoie le code-barres à GameUPC, par son accès de test public.

@@ -19,6 +19,20 @@ final allBooksProvider = StreamProvider<List<Book>>((ref) {
   return db.bookDao.watchAllBooks();
 });
 
+final gameIdsProvider = StreamProvider<Set<int>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db
+      .customSelect(FamilyLibrary.gameIdsSql, readsFrom: {db.bookTags, db.tags})
+      .watch()
+      .map((rows) => {for (final row in rows) row.data['id'] as int});
+});
+
+/// Books without the board games, for the reading statistics.
+final statsBooksProvider = Provider<AsyncValue<List<Book>>>((ref) {
+  final games = ref.watch(gameIdsProvider).value ?? const <int>{};
+  return ref.watch(allBooksProvider).whenData((books) => books.where((b) => !games.contains(b.id)).toList());
+});
+
 final allShelvesProvider = StreamProvider<List<Shelf>>((ref) {
   final db = ref.watch(databaseProvider);
   // Reaccionamos al toggle para que el stream sepa que puede haber cambios externos (automation)
@@ -279,7 +293,9 @@ final filteredBooksProvider = StreamProvider<List<Book>>((ref) {
   final hideAway = filters.isEmpty;
 
   return stream.asyncMap((allBooks) async {
-    final hidden = hideAway ? await FamilyLibrary(db).hiddenBookIds() : const <int>{};
+    final family = FamilyLibrary(db);
+    // Games have their own screen.
+    final hidden = {...await family.gameIds(), if (hideAway) ...await family.hiddenBookIds()};
     var filtered = allBooks.where((b) => !hidden.contains(b.id)).toList();
 
     // Sort

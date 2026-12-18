@@ -15,7 +15,7 @@ class AddedOverTimeTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final booksAsync = ref.watch(allBooksProvider);
+    final booksAsync = ref.watch(statsBooksProvider);
     final showLabels = size != StatWidgetSize.s1x1;
 
     return Padding(
@@ -174,7 +174,7 @@ class PublishYearTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final booksAsync = ref.watch(allBooksProvider);
+    final booksAsync = ref.watch(statsBooksProvider);
     final showLabels = size != StatWidgetSize.s1x1;
 
     return Padding(
@@ -256,7 +256,7 @@ class ReadByYearTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final booksAsync = ref.watch(allBooksProvider);
+    final booksAsync = ref.watch(statsBooksProvider);
     final showLabels = size != StatWidgetSize.s1x1;
 
     return Padding(

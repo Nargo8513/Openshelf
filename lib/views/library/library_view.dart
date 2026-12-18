@@ -1,3 +1,5 @@
+import 'dart:math' show max;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../book_form/add_book_modal.dart';
@@ -23,6 +25,9 @@ import '../../controllers/book_selection_controller.dart';
 import '../../widgets/selection_app_bar.dart';
 import '../stats/stats_view.dart';
 import '../family/family_view.dart';
+import '../family/games_view.dart';
+import '../family/grouped_library.dart';
+import '../../controllers/library_grouping_controller.dart';
 import '../settings/sections/family_section.dart' show familyText;
 
 /// Main container for the library, featuring a navigation bar for the three main sections.
@@ -39,6 +44,9 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
     ShelvesScreen(),
     StatsView(),
   ];
+
+  /// Order on screen. Screens keep their number, which other parts use.
+  static const _order = [0, 4, 1, 2, 3];
 
   @override
   Widget build(BuildContext context) {
@@ -61,12 +69,18 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
           children: [
             ..._screens,
             // Built only when opened: it watches several tables.
-            if (currentIndex == _screens.length) const FamilyView() else const SizedBox.shrink(),
+            if (currentIndex == 3) const FamilyView() else const SizedBox.shrink(),
+            if (currentIndex == 4) const GamesView() else const SizedBox.shrink(),
           ],
         ),
-        bottomNavigationBar: NavigationBar(
-          selectedIndex: currentIndex,
-          onDestinationSelected: (index) {
+        bottomNavigationBar: NavigationBarTheme(
+          // Five labels have to fit on a narrow phone.
+          data: NavigationBarTheme.of(context)
+              .copyWith(labelTextStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 11))),
+          child: NavigationBar(
+          selectedIndex: max(0, _order.indexOf(currentIndex)),
+          onDestinationSelected: (position) {
+            final index = _order[position];
             HapticFeedback.selectionClick();
             ref.read(bookSelectionProvider.notifier).clear();
             ref.read(libraryNavigationProvider.notifier).setIndex(index);
@@ -76,6 +90,11 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
               icon: const Icon(Icons.menu_book_outlined),
               selectedIcon: const Icon(Icons.menu_book),
               label: context.l10n.navLibrary,
+            ),
+            NavigationDestination(
+              icon: const Icon(Icons.casino_outlined),
+              selectedIcon: const Icon(Icons.casino),
+              label: familyText(context, 'Ludothèque', 'Games'),
             ),
             NavigationDestination(
               icon: const Icon(Icons.bookmarks_outlined),
@@ -93,7 +112,7 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
               label: familyText(context, 'Suivi', 'Tracking'),
             ),
           ],
-        ),
+        )),
       ),
     );
   }
@@ -140,6 +159,10 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
     final isFabVisible = ref.watch(fabVisibilityProvider);
     final filters = ref.watch(searchFiltersProvider);
     final booksAsync = ref.watch(filteredBooksProvider);
+    final grouping = ref.watch(libraryGroupingProvider);
+    // The plain view also handles loading, errors and the empty library.
+    final loaded = booksAsync.value;
+    final grouped = grouping == LibraryGrouping.books || loaded == null || loaded.isEmpty ? null : loaded;
     final selectedIds = ref.watch(bookSelectionProvider);
     final isSelecting = selectedIds.isNotEmpty;
 
@@ -221,6 +244,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
                 );
               },
             ),
+            const LibraryGroupingBar(),
             if (_searchVisible)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -234,12 +258,18 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
             Expanded(
               child: Container(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: BooksListOrGrid(
-                  booksAsync: booksAsync,
-                  scrollController: _scrollController,
-                  filters: filters,
-                  onAddPressed: () => AddBookModal.show(context),
-                ),
+                child: grouped != null
+                    ? GroupedLibrary(
+                        books: grouped,
+                        byAuthor: grouping == LibraryGrouping.authors,
+                        scrollController: _scrollController,
+                      )
+                    : BooksListOrGrid(
+                        booksAsync: booksAsync,
+                        scrollController: _scrollController,
+                        filters: filters,
+                        onAddPressed: () => AddBookModal.show(context),
+                      ),
               ),
             ),
           ],
