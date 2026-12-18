@@ -596,12 +596,14 @@ class BookSearchService {
     final bestCover = covers.firstOrNull;
     final withSeries = results.firstWhereOrNull((r) => r.series != null);
     final bestTranslator = translators.firstOrNull;
+    // Some providers list the translator among the authors.
+    final realAuthors = authorsOnly(authors, translators.join(', '));
 
     return BookSearchResult(
       title: bestTitle,
       subtitle: results.firstWhereOrNull((r) => r.subtitle != null)?.subtitle,
       originalTitle: originalTitle,
-      authors: authors.toList(),
+      authors: realAuthors,
       isbn: bestIsbn,
       language: bestLanguage,
       translator: bestTranslator,

@@ -1,0 +1,230 @@
+import 'dart:io';
+
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+
+import '../utils/text_fold.dart';
+import 'bnf_service.dart';
+import 'database.dart';
+import 'family_library.dart';
+
+/// One book of a Kobo e-reader.
+class KoboBook {
+  final String title;
+  final String author;
+  final String? description;
+  final String? publisher;
+  final String? series;
+  final int? seriesNumber;
+  final String? isbn;
+  final String? language;
+  final ReadingStatus status;
+  final DateTime? readAt;
+  const KoboBook(
+      {required this.title,
+      required this.author,
+      this.description,
+      this.publisher,
+      this.series,
+      this.seriesNumber,
+      this.isbn,
+      this.language,
+      required this.status,
+      this.readAt});
+}
+
+/// What importing a book would do.
+enum KoboAction {
+  /// Adds an electronic book.
+  add,
+
+  /// The family has it on paper: only the reading is recorded there.
+  paper,
+
+  /// Already imported, and read since.
+  update,
+}
+
+class KoboCandidate {
+  final KoboBook book;
+  final KoboAction action;
+
+  /// The stored book, unless it is new.
+  final int? bookId;
+  const KoboCandidate(this.book, this.action, {this.bookId});
+}
+
+class _NoMigration implements QueryExecutorUser {
+  @override
+  int get schemaVersion => 1;
+  @override
+  Future<void> beforeOpen(QueryExecutor executor, OpeningDetails details) async {}
+}
+
+/// Reads `KoboReader.sqlite`, copied from the hidden `.kobo` folder of the
+/// e-reader. Only the list of books is read: the file also holds the account's
+/// access keys and the annotations, which are left alone.
+class KoboImportService {
+  final AppDatabase db;
+  final FamilyLibrary library;
+  KoboImportService(this.db) : library = FamilyLibrary(db);
+
+  static const _columns = [
+    'Title', 'Attribution', 'Description', 'Publisher', 'Series', 'SeriesNumber', 'ISBN', 'Language', 'ReadStatus',
+    'DateLastRead', 'LastTimeFinishedReading',
+  ];
+
+  /// Throws when the file is not a Kobo database.
+  static Future<List<KoboBook>> read(File file) async {
+    // Opening the file could write to it: a temporary copy is used.
+    final folder = await Directory.systemTemp.createTemp('kobo');
+    final copy = await file.copy('${folder.path}/kobo.sqlite');
+    final executor = NativeDatabase(copy);
+    try {
+      await executor.ensureOpen(_NoMigration());
+      final known = {
+        for (final row in await executor.runSelect('PRAGMA table_info(content)', const [])) row['name'] as String,
+      };
+      if (!known.containsAll(const ['ContentID', 'ContentType', 'Title', 'ReadStatus'])) {
+        throw const FormatException('not a Kobo database');
+      }
+      // The reader also lists shop suggestions and extracts. Its own books
+      // are those of the account, and the files copied by hand.
+      final own = known.contains('Accessibility') ? "(Accessibility = 1 OR ContentID LIKE 'file:%')" : '1 = 1';
+      final rows = await executor.runSelect(
+          "SELECT ${_columns.where(known.contains).join(', ')} FROM content "
+          "WHERE CAST(ContentType AS INTEGER) = 6 AND $own ORDER BY Title",
+          const []);
+      return [for (final row in rows) ?_parse(row)];
+    } finally {
+      await executor.close();
+      await folder.delete(recursive: true);
+    }
+  }
+
+  static KoboBook? _parse(Map<String, Object?> row) {
+    String? text(String column) {
+      final value = row[column]?.toString().trim();
+      return value == null || value.isEmpty ? null : value;
+    }
+
+    final title = text('Title');
+    if (title == null) return null;
+    final status = switch (row['ReadStatus']) {
+      1 => ReadingStatus.reading,
+      2 => ReadingStatus.read,
+      _ => ReadingStatus.wantToRead,
+    };
+    final isbn = text('ISBN')?.replaceAll(RegExp(r'\D'), '');
+    // "Tome 7, partie 2" is not a volume number. Without one, the name is
+    // usually a publisher's collection.
+    final number = int.tryParse(text('SeriesNumber') ?? '');
+    return KoboBook(
+      title: title,
+      author: (text('Attribution') ?? '').split(',').map((a) => a.trim()).where((a) => a.isNotEmpty).join(', '),
+      description: _plain(text('Description')),
+      publisher: text('Publisher'),
+      series: number == null || number < 1 ? null : text('Series'),
+      seriesNumber: number == null || number < 1 ? null : number,
+      // Kobo also uses internal numbers starting with 1230.
+      isbn: isbn != null && RegExp(r'^97[89]\d{10}$').hasMatch(isbn) ? isbn : null,
+      language: text('Language'),
+      status: status,
+      readAt: status == ReadingStatus.read ? _date(text('LastTimeFinishedReading')) ?? _date(text('DateLastRead')) : null,
+    );
+  }
+
+  static DateTime? _date(String? text) {
+    final date = text == null ? null : DateTime.tryParse(text)?.toLocal();
+    return date == null || date.year < 2000 ? null : date;
+  }
+
+  /// Descriptions are written in HTML.
+  static String? _plain(String? html) {
+    if (html == null) return null;
+    const entities = {
+      '&nbsp;': ' ', '&quot;': '"', '&#39;': "'", '&apos;': "'", '&rsquo;': '’', '&laquo;': '«', '&raquo;': '»',
+      '&hellip;': '…', '&lt;': '<', '&gt;': '>', '&amp;': '&',
+    };
+    var text = html
+        .replaceAll(RegExp(r'<\s*(br|/p|/div|/li)\s*/?>', caseSensitive: false), '\n')
+        .replaceAll(RegExp(r'<[^>]*>'), '');
+    for (final MapEntry(:key, :value) in entities.entries) {
+      text = text.replaceAll(key, value);
+    }
+    text = text.replaceAll(RegExp(r'[ \t]+'), ' ').replaceAll(RegExp(r' ?\n ?'), '\n').replaceAll(RegExp(r'\n{3,}'), '\n\n').trim();
+    return text.isEmpty ? null : text;
+  }
+
+  static bool _sameAuthor(String a, String b) {
+    Set<String> names(String s) => {for (final n in s.split(RegExp('[,;]'))) foldText(n)}..remove('');
+    final (x, y) = (names(a), names(b));
+    return x.isEmpty || y.isEmpty || x.any(y.contains);
+  }
+
+  /// Leaves out what is already there and up to date.
+  Future<List<KoboCandidate>> candidates(List<KoboBook> books) async {
+    final items = [
+      for (final i in (await library.load()).items)
+        if (!i.isGame) (i, foldText(i.book.title), FamilyLibrary.normalizeCode(i.book.isbn)),
+    ];
+    final result = <KoboCandidate>[];
+    final seen = <String>{};
+    for (final book in books) {
+      // The same classic is often there twice, in two free editions.
+      final title = foldText(book.title);
+      if (!seen.add('$title|${foldText(book.author)}|${book.isbn}')) continue;
+      FamilyItem? digital, paper;
+      for (final (item, storedTitle, code) in items) {
+        final stored = item.book;
+        final isDigital = stored.bookFormat == BookFormat.digital;
+        final sameIsbn = book.isbn != null && code == book.isbn;
+        final sameTitle = storedTitle == title && _sameAuthor(stored.author, book.author);
+        if (!sameIsbn && !sameTitle) continue;
+        if (isDigital) {
+          digital ??= item;
+        } else {
+          paper ??= item;
+        }
+      }
+      final stored = digital ?? paper;
+      if (stored == null) {
+        result.add(KoboCandidate(book, KoboAction.add));
+      } else if (book.status == ReadingStatus.read && !stored.readByMe) {
+        result.add(KoboCandidate(book, digital == null ? KoboAction.paper : KoboAction.update, bookId: stored.book.id));
+      }
+    }
+    return result;
+  }
+
+  /// Everything or nothing. [private] holds the books kept on this phone.
+  Future<void> import(Iterable<KoboCandidate> chosen, {Set<KoboCandidate> private = const {}}) async {
+    await FamilyLibrary.createTables(db);
+    await db.transaction(() async {
+      for (final candidate in chosen) {
+        final book = candidate.book;
+        final read = book.status == ReadingStatus.read;
+        if (candidate.bookId case final id?) {
+          if (read) await library.setRead(id, true, at: book.readAt, dated: book.readAt != null);
+          continue;
+        }
+        final id = await db.bookDao.insertBook(BooksCompanion.insert(
+          title: book.title,
+          author: book.author,
+          // Reading adds the history below.
+          status: read ? ReadingStatus.wantToRead : book.status,
+          isbn: Value(book.isbn),
+          description: Value(book.description),
+          publisher: Value(book.publisher),
+          language: Value(book.language),
+          bookFormat: const Value(BookFormat.digital),
+        ));
+        if (private.contains(candidate)) await library.setPrivate(id, true);
+        if (book.series case final series?) {
+          await library.setVolume(id, await BnfService.knownSeries(db, series) ?? series, book.seriesNumber!);
+        }
+        if (read) await library.setRead(id, true, at: book.readAt, dated: book.readAt != null);
+      }
+    });
+  }
+}

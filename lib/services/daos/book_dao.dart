@@ -606,7 +606,9 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
           candidateTagIds.addAll(oldTags.map((t) => t.id));
 
           final List<int> newTagIds = data.updateTags && data.tagIds != null
-              ? data.tagIds!
+              // Added to the existing ones: replacing would drop the wish list,
+              // the house and the games of this family edition.
+              ? {...(await db.tagDao.watchTagsForBook(id).first).where((t) => t.type == TagType.tag).map((t) => t.id), ...data.tagIds!}.toList()
               : (await db.tagDao.watchTagsForBook(id).first).map((t) => t.id).toList();
 
           final List<(int, int?)> newCollections = data.updateCollections && data.collections != null

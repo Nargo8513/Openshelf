@@ -38,8 +38,26 @@ class FamilyItem {
   /// Other members who have read or played it.
   final Set<String> readByOthers;
   final GameDetails game;
+
+  /// Read together with the others, whoever marked it.
+  final bool together;
   const FamilyItem(this.book, this.categories, this.place,
-      {this.person, this.since, this.due, this.readByOthers = const {}, this.game = const GameDetails()});
+      {this.person,
+      this.since,
+      this.due,
+      this.readByOthers = const {},
+      this.game = const GameDetails(),
+      this.together = false});
+
+  /// The house where it is kept. An electronic book has none.
+  String? get home => book.bookFormat == BookFormat.digital
+      ? null
+      : categories.where(FamilyLibrary.isHome).firstOrNull?.trim() ?? FamilyLibrary.mainHome;
+
+  /// Never leaves this phone.
+  bool get isPrivate => categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.privateCategory));
+
+  bool get canBeLent => place == ItemPlace.owned && book.bookFormat != BookFormat.digital;
 
   bool get readByMe => book.status == ReadingStatus.read;
 
@@ -131,11 +149,30 @@ class FamilyData {
 ///
 /// - borrowed / returned: something that belongs to someone else;
 /// - "other" with a person: our own book, lent to that person;
-/// - category "À acheter": wish list.
+/// - category "À acheter": wish list;
+/// - category "Chez …": the house where the book is, the main one when absent;
+/// - category "Garder pour moi": never shared.
+///
+/// Categories are used because backups contain them.
 class FamilyLibrary {
   static const wishCategory = 'À acheter';
   static const gameCategory = 'Jeux de société';
   static const wantedPrefix = 'Envie : ';
+  static const privateCategory = 'Garder pour moi';
+  static const mainHome = 'Chez papa';
+  static const otherHome = 'Chez maman';
+
+  static bool isHome(String category) => category.trim().toLowerCase().startsWith('chez ');
+
+  /// "grand-maman" and "chez grand-maman" both give "Chez grand-maman".
+  static String? homeName(String text) {
+    final name = text.trim().replaceFirst(RegExp(r'^chez\s+', caseSensitive: false), '').trim();
+    return name.isEmpty ? null : 'Chez $name';
+  }
+
+  /// SQL condition on `books.id`, aliased [alias].
+  static String notPrivateSql(String alias) => 'NOT EXISTS (SELECT 1 FROM book_tags pbt JOIN tags pt ON pt.id = pbt.tag_id '
+      "WHERE pbt.book_id = $alias.id AND pt.type = 'tag' AND LOWER(TRIM(pt.name)) = 'garder pour moi')";
 
   final AppDatabase db;
   final DateTime Function() now;
@@ -150,6 +187,11 @@ class FamilyLibrary {
         '(uid TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, rating REAL, PRIMARY KEY (uid, name))');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_books '
         '(book_id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, hash TEXT NOT NULL)');
+    // Books read together. [origin] is empty when marked on this phone,
+    // [read_at] is null without a date, [active] is 0 once taken back here.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_together '
+        '(book_id INTEGER PRIMARY KEY, read_at INTEGER, marked INTEGER NOT NULL, origin TEXT NOT NULL, '
+        'active INTEGER NOT NULL)');
   }
 
   /// Books in the board game category.
@@ -165,7 +207,7 @@ class FamilyLibrary {
 
   /// [log] holds every ownership entry of the book, in any order.
   static FamilyItem describe(Book book, Iterable<String> categories, Iterable<OwnershipLogData> log,
-      {Set<String> readByOthers = const {}, GameDetails game = const GameDetails()}) {
+      {Set<String> readByOthers = const {}, GameDetails game = const GameDetails(), bool together = false}) {
     final labels = categories.toSet();
     final entries = log.toList()
       ..sort((a, b) {
@@ -202,6 +244,7 @@ class FamilyLibrary {
       due: place == ItemPlace.returned || !onLoan ? null : parseDue(latest?.notes),
       readByOthers: readByOthers,
       game: game,
+      together: together && book.status == ReadingStatus.read,
     );
   }
 
@@ -253,6 +296,11 @@ class FamilyLibrary {
         ),
     };
 
+    final together = {
+      for (final row in await db.customSelect('SELECT book_id FROM family_together WHERE active = 1').get())
+        row.data['book_id'] as int,
+    };
+
     final items = <FamilyItem>[];
     final volumes = <String, Map<int, List<FamilyItem>>>{};
     for (final book in books) {
@@ -266,6 +314,7 @@ class FamilyLibrary {
         log[book.id] ?? const [],
         readByOthers: readBy[book.id] ?? const {},
         game: games[book.id] ?? const GameDetails(),
+        together: together.contains(book.id),
       );
       items.add(item);
       for (final l in bookLinks) {
@@ -341,13 +390,13 @@ class FamilyLibrary {
 
   // ------------------------------------------------------------ Changes
 
-  Future<void> _event(int bookId, OwnershipStatus type, {String? person, DateTime? due}) async {
+  Future<void> _event(int bookId, OwnershipStatus type, {String? person, DateTime? due, DateTime? date}) async {
     final name = person?.trim();
     await db.ownershipDao.insertEvent(OwnershipLogCompanion.insert(
       bookId: bookId,
       eventType: type,
       personName: Value(name == null || name.isEmpty ? null : name),
-      date: now(),
+      date: date ?? now(),
       notes: Value(dueNote(due)),
     ));
     await (db.update(db.books)..where((b) => b.id.equals(bookId))).write(BooksCompanion(ownershipStatus: Value(type)));
@@ -373,9 +422,10 @@ class FamilyLibrary {
         await _event(bookId, OwnershipStatus.returned, person: latest?.personName);
       });
 
-  Future<void> lend(int bookId, {required String person, DateTime? due}) => db.transaction(() async {
+  /// [date] restores an earlier loan.
+  Future<void> lend(int bookId, {required String person, DateTime? due, DateTime? date}) => db.transaction(() async {
         if (person.trim().isEmpty) throw ArgumentError.value(person, 'person');
-        await _event(bookId, OwnershipStatus.other, person: person, due: due);
+        await _event(bookId, OwnershipStatus.other, person: person, due: due, date: date);
       });
 
   /// A lent book came back: the loan is removed and the book gets its
@@ -423,6 +473,32 @@ class FamilyLibrary {
     _refresh();
   }
 
+  /// Moves a book to another house.
+  Future<void> setHome(int bookId, String home) async {
+    await db.transaction(() async {
+      await _removeCategories(bookId, isHome);
+      if (!sameLabel(home, mainHome)) await _link(bookId, await db.tagDao.getOrCreateCategory(home));
+    });
+    _refresh();
+  }
+
+  /// A private book is withdrawn from the shared folder at the next sync.
+  Future<void> setPrivate(int bookId, bool private) async {
+    if (private) {
+      await addCategory(bookId, privateCategory);
+    } else {
+      await _removeCategories(bookId, (c) => sameLabel(c, privateCategory));
+      _refresh();
+    }
+  }
+
+  Future<void> setVolume(int bookId, String series, int number) async {
+    final id = await db.tagDao.getOrCreateCollection(series);
+    await _link(bookId, id, number: number);
+    await (db.update(db.books)..where((b) => b.id.equals(bookId))).write(BooksCompanion(
+        collectionId: Value(id), collectionName: Value(series), collectionNumber: Value(number)));
+  }
+
   Future<void> setGame(int bookId, GameDetails game) async {
     await createTables(db);
     await db.customStatement(
@@ -431,32 +507,52 @@ class FamilyLibrary {
     _refresh();
   }
 
+  /// Marks a book as read by everyone. The other phones follow at their next
+  /// sync; taking it back there or here only concerns that phone.
+  Future<void> setReadTogether(int bookId, {DateTime? at, bool dated = true}) async {
+    await createTables(db);
+    final day = dated ? at ?? now() : null;
+    await db.transaction(() async {
+      await setRead(bookId, true, at: day, dated: dated);
+      final previous = await db.customSelect('SELECT marked FROM family_together WHERE book_id = ?',
+          variables: [Variable<int>(bookId)]).getSingleOrNull();
+      final marked = max(now().millisecondsSinceEpoch, ((previous?.data['marked'] as int?) ?? -1) + 1);
+      await db.customStatement(
+          'INSERT OR REPLACE INTO family_together (book_id, read_at, marked, origin, active) VALUES (?, ?, ?, ?, 1)',
+          [bookId, day?.millisecondsSinceEpoch, marked, '']);
+    });
+    _refresh();
+  }
+
   /// Marks a book as read today, or takes it back. Only concerns the person
-  /// using this phone.
-  Future<void> setRead(int bookId, bool read) => db.transaction(() async {
+  /// using this phone. Without [dated], no date is invented.
+  Future<void> setRead(int bookId, bool read, {DateTime? at, bool dated = true}) => db.transaction(() async {
+        await createTables(db);
         final book = await db.bookDao.getBook(bookId);
         if (book == null || (book.status == ReadingStatus.read) == read) return;
         final history = await db.readHistoryDao.getHistoryForBook(bookId);
         final update = db.update(db.books)..where((b) => b.id.equals(bookId));
-        if (read) {
-          final at = now();
+        if (read && !dated) {
+          await update.write(const BooksCompanion(status: Value(ReadingStatus.read), finishedAt: Value(null)));
+        } else if (read) {
+          final day = at ?? now();
           final pages = book.totalPages ?? 0;
           final current = history.where((h) => h.finishedAt == null).lastOrNull;
           if (current != null) {
             await db.readHistoryDao.updateRead(
-                current.copyWith(finishedAt: Value(at), progress: pages > 0 ? pages : current.progress));
+                current.copyWith(finishedAt: Value(day), progress: pages > 0 ? pages : current.progress));
           } else {
             await db.readHistoryDao.insertRead(ReadHistoryCompanion.insert(
               bookId: bookId,
               readNumber: history.fold(0, (n, h) => max(n, h.readNumber)) + 1,
               startedAt: Value(book.startedAt),
-              finishedAt: Value(at),
+              finishedAt: Value(day),
               progress: Value(pages),
             ));
           }
           await update.write(BooksCompanion(
             status: const Value(ReadingStatus.read),
-            finishedAt: Value(at),
+            finishedAt: Value(day),
             currentPage: pages > 0 ? Value(pages) : const Value.absent(),
           ));
         } else {
@@ -464,6 +560,7 @@ class FamilyLibrary {
           if (last != null) await db.readHistoryDao.deleteReadByNumber(bookId, last.readNumber);
           await update.write(const BooksCompanion(
               status: Value(ReadingStatus.wantToRead), finishedAt: Value(null), currentPage: Value(0)));
+          await db.customStatement('UPDATE family_together SET active = 0 WHERE book_id = ?', [bookId]);
         }
       });
 
@@ -498,6 +595,7 @@ class FamilyLibrary {
     String? borrowedFrom,
     bool wish = false,
     String? member,
+    String? home,
   }) async {
     if (from < 1 || to < from || to - from >= 200) throw ArgumentError('from $from to $to');
     final name = series.trim();
@@ -521,6 +619,7 @@ class FamilyLibrary {
           await _event(id, OwnershipStatus.returned, person: borrowedFrom);
         }
         if (wish) await addWish(id, member: member);
+        if (home != null && borrowedFrom == null && !wish) await setHome(id, home);
         created++;
       }
     });

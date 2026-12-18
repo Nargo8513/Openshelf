@@ -12,6 +12,7 @@ import 'package:openshelf/models/app_settings.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/record_refresh_service.dart';
+import 'package:openshelf/utils/text_fold.dart';
 
 String field(String tag, Map<String, String> subs, {String ind2 = ' '}) =>
     '<mxc:datafield tag="$tag" ind1=" " ind2="$ind2">'
@@ -83,7 +84,8 @@ void main() {
     final db = AppDatabase(NativeDatabase.memory());
     addTearDown(db.close);
     final found = BnfService.parse(essay, '9782213736440')!.copyWith(series: 'One piece', seriesNumber: 3);
-    final service = RecordRefreshService(db, const AppSettings(), search: (isbn) async {
+    final service = RecordRefreshService(db, const AppSettings(), saveCover: (_) async => null, searchTitle: (_) async => const [],
+        search: (isbn) async {
       expect(isbn, '9782213736440');
       return [
         const BookSearchResult(title: 'Autre édition', authors: [], isbn: '9782757869536', source: 'X'),
@@ -196,5 +198,22 @@ void main() {
     expect((after.title, after.author, after.isbn, after.totalPages, after.status, after.collectionNumber),
         ('Aniel', 'Yann', '9782803672172', 48, ReadingStatus.read, 36));
     expect((await library.load()).series.single.volumes.keys, [36]);
+  });
+
+  test('a cover found by name must be the right volume', () {
+    BookSearchResult result(String title, {String? subtitle, String? language}) =>
+        BookSearchResult(title: title, subtitle: subtitle, authors: const [], source: 'Google', language: language);
+    bool ok(BookSearchResult r) => RecordRefreshService.isVolume(r, 'Dr. Stone', 12);
+    expect(ok(result('Dr. Stone - Tome 12')), isTrue);
+    expect(ok(result('Dr Stone', subtitle: 'Vol. 12', language: 'fr')), isTrue);
+    expect(ok(result('Dr. Stone, Vol. 12', language: 'en')), isFalse);
+    expect(ok(result('Dr. Stone - Tome 2')), isFalse);
+    expect(ok(result('One Piece 12')), isFalse);
+  });
+
+  test('a translator is not an author', () {
+    expect(authorsOnly(['Arnaldur Indridason', 'Eric Boury'], 'Éric Boury'), ['Arnaldur Indridason']);
+    expect(authorsOnly(['Éric Boury'], 'Éric Boury'), ['Éric Boury']);
+    expect(authorsOnly(['A', 'B'], null), ['A', 'B']);
   });
 }

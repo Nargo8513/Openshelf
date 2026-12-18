@@ -250,9 +250,9 @@ class BulkMainTab extends ConsumerWidget {
 
         // Unalterable Property Notice: Pages
         const UnalterablePropertyCard(
-          title: "Progreso de lectura",
+          title: "Avancement",
           icon: Icons.menu_book_outlined,
-          message: "Las páginas y el progreso de lectura son específicos de cada libro y no se alteran en masa.",
+          message: "Les pages et l'avancement sont propres à chaque livre et ne se modifient pas en lot.",
         ),
         const SizedBox(height: 24),
 
@@ -284,9 +284,9 @@ class BulkMainTab extends ConsumerWidget {
 
         // Unalterable Property Notice: Rating
         const UnalterablePropertyCard(
-          title: "Puntuación",
+          title: "Note",
           icon: Icons.star_outline,
-          message: "La puntuación es individual para cada libro y no se altera en masa.",
+          message: "La note est propre à chaque livre et ne se modifie pas en lot.",
         ),
         const SizedBox(height: 32),
       ],

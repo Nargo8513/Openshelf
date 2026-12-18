@@ -26,7 +26,10 @@ import '../../widgets/selection_app_bar.dart';
 import '../stats/stats_view.dart';
 import '../family/family_view.dart';
 import '../family/games_view.dart';
-import '../family/grouped_library.dart';
+import '../family/library_browser.dart';
+import '../family/library_filters.dart';
+import '../../services/family_library.dart';
+import '../../utils/book_groups.dart';
 import '../../controllers/library_grouping_controller.dart';
 import '../settings/sections/family_section.dart' show familyText;
 
@@ -160,16 +163,43 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
     final filters = ref.watch(searchFiltersProvider);
     final booksAsync = ref.watch(filteredBooksProvider);
     final grouping = ref.watch(libraryGroupingProvider);
-    // The plain view also handles loading, errors and the empty library.
+    final home = ref.watch(homeFilterProvider);
+    final homes = ref.watch(bookMarksProvider).value?.homes ?? const <int, String>{};
+    final sorting = ref.watch(displayPreferencesProvider.select((p) => (p.sortOrder.first, p.sortDirections['title'])));
+    final complete = ref.watch(libraryBooksProvider).value;
+    // The plain view also handles loading, errors and the empty library. A
+    // search shows every single book it finds.
     final loaded = booksAsync.value;
-    final grouped = grouping == LibraryGrouping.books || loaded == null || loaded.isEmpty ? null : loaded;
+    final List<Book>? shown = loaded == null || loaded.isEmpty || !filters.isEmpty
+        ? null
+        : [
+            for (final b in loaded)
+              if (home == null ||
+                  (b.bookFormat != BookFormat.digital &&
+                      FamilyLibrary.sameLabel(homes[b.id] ?? FamilyLibrary.mainHome, home)))
+                b,
+          ];
+    final shownIds = {for (final b in shown ?? const <Book>[]) b.id};
+    final byTitle = sorting.$1 == 'title' && (sorting.$2 ?? true);
+    final groups = shown == null
+        ? null
+        : switch (grouping) {
+            LibraryGrouping.books => mixedEntries(shown, all: complete),
+            LibraryGrouping.collections => seriesEntries(shown, all: complete),
+            // Built from every book, so that a filter does not change the cards.
+            LibraryGrouping.authors => authorEntries(complete ?? shown)
+              ..removeWhere((g) => !g.books.any(shownIds.contains)),
+          };
+    if (grouping == LibraryGrouping.books && byTitle) groups?.sort((a, b) => a.key.compareTo(b.key));
     final selectedIds = ref.watch(bookSelectionProvider);
     final isSelecting = selectedIds.isNotEmpty;
 
-    final visibleBookIds = booksAsync.maybeWhen(
-      data: (list) => list.map((b) => b.id).toList(),
-      orElse: () => <int>[],
-    );
+    final visibleBookIds = [
+      if (groups == null)
+        for (final b in loaded ?? const <Book>[]) b.id
+      else
+        ...{for (final g in groups) for (final b in g.books) b.id},
+    ];
 
     final isEmpty = booksAsync.maybeWhen(
       data: (list) => list.isEmpty && filters.isEmpty && filters.status == null,
@@ -258,12 +288,19 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
             Expanded(
               child: Container(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: grouped != null
-                    ? GroupedLibrary(
-                        books: grouped,
-                        byAuthor: grouping == LibraryGrouping.authors,
-                        scrollController: _scrollController,
-                      )
+                child: groups != null
+                    ? groups.isEmpty
+                        ? Center(
+                            child: Text(grouping == LibraryGrouping.collections
+                                ? familyText(context, 'Aucune série ici.', 'No series here.')
+                                : familyText(context, 'Aucun livre ici.', 'No books here.')))
+                        : LibraryBrowser(
+                            key: ValueKey(grouping),
+                            groups: groups,
+                            letters: grouping != LibraryGrouping.books || byTitle,
+                            byAuthor: grouping == LibraryGrouping.authors,
+                            scrollController: _scrollController,
+                          )
                     : BooksListOrGrid(
                         booksAsync: booksAsync,
                         scrollController: _scrollController,

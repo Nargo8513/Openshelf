@@ -3,8 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/book_selection_controller.dart';
 import '../controllers/database_provider.dart';
 import '../l10n/l10n_extension.dart';
-import '../views/book_form/book_form_view.dart';
-import '../views/book_form/bulk_edit_view.dart';
+import '../views/family/bulk_actions.dart';
 import 'library_app_bar.dart';
 import '../controllers/app_settings_controller.dart';
 
@@ -52,32 +51,10 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
         ),
         const SizedBox(width: 8),
 
-        // Bulk Edit Action
+        // Lend, move, mark as read, or edit the records
         BoxedIconButton(
-          icon: Icons.edit_outlined,
-          onPressed: () async {
-            if (selectedIds.isEmpty) return;
-            if (selectedIds.length == 1) {
-              final bookId = selectedIds.first;
-              final book = await ref.read(databaseProvider).bookDao.getBook(bookId);
-              selectionController.clear();
-              if (book != null && context.mounted) {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => BookFormView(existingBook: book),
-                  ),
-                );
-              }
-            } else {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => BulkEditView(selectedBookIds: selectedIds.toList()),
-                ),
-              );
-            }
-          },
+          icon: Icons.checklist,
+          onPressed: () => showBulkActions(context, selectedIds),
         ),
         const SizedBox(width: 8),
 

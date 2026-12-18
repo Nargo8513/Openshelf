@@ -27,6 +27,33 @@ final gameIdsProvider = StreamProvider<Set<int>>((ref) {
       .map((rows) => {for (final row in rows) row.data['id'] as int});
 });
 
+/// What is drawn on the covers: the house, when it is not the main one, and
+/// the books kept private.
+typedef BookMarks = ({Map<int, String> homes, Set<int> private});
+
+final bookMarksProvider = StreamProvider<BookMarks>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db
+      .customSelect(
+          "SELECT bt.book_id AS id, t.name AS name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.type = 'tag' "
+          "AND (LOWER(t.name) LIKE 'chez %' OR LOWER(TRIM(t.name)) = 'garder pour moi')",
+          readsFrom: {db.bookTags, db.tags})
+      .watch()
+      .map((rows) {
+    final homes = <int, String>{};
+    final private = <int>{};
+    for (final row in rows) {
+      final (id, name) = (row.data['id'] as int, (row.data['name'] as String).trim());
+      if (!FamilyLibrary.isHome(name)) {
+        private.add(id);
+      } else if (!FamilyLibrary.sameLabel(name, FamilyLibrary.mainHome)) {
+        homes[id] = name;
+      }
+    }
+    return (homes: homes, private: private);
+  });
+});
+
 /// Books without the board games, for the reading statistics.
 final statsBooksProvider = Provider<AsyncValue<List<Book>>>((ref) {
   final games = ref.watch(gameIdsProvider).value ?? const <int>{};
@@ -306,6 +333,16 @@ final filteredBooksProvider = StreamProvider<List<Book>>((ref) {
     );
 
     return filtered;
+  });
+});
+
+/// The whole main list, without any filter: gives the series their full size.
+final libraryBooksProvider = StreamProvider<List<Book>>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db.bookDao.watchAllBooks().asyncMap((books) async {
+    final family = FamilyLibrary(db);
+    final hidden = {...await family.gameIds(), ...await family.hiddenBookIds()};
+    return [for (final b in books) if (!hidden.contains(b.id)) b];
   });
 });
 

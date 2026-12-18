@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:openshelf/controllers/undated_reads_controller.dart';
+import 'package:openshelf/services/daos/book_dao.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/game_lookup_service.dart';
@@ -140,18 +141,68 @@ void main() {
     expect(const GameDetails().playableBy(2), isFalse);
   });
 
-  test('books are grouped by author and by collection', () async {
-    Future<void> insert(String title, String author, {String? collection, int? number}) => db.bookDao.insertBook(
-        BooksCompanion.insert(title: title, author: author, status: ReadingStatus.read,
+  test('books are grouped by series and by author', () async {
+    Future<void> insert(String title, String author, {String? collection, int? number, String? translator}) =>
+        db.bookDao.insertBook(BooksCompanion.insert(
+            title: title, author: author, status: ReadingStatus.read, translator: Value(translator),
             collectionName: Value(collection), collectionNumber: Value(number)));
-    await insert('B', 'Ragnar Jónasson', collection: 'Série', number: 10);
-    await insert('A', 'Ragnar Jonasson, Yann', collection: 'série', number: 2);
-    await insert('C', '');
+    await insert('Deux millions d\'années', 'Riichirō Inagaki, Boichi', collection: 'Dr. Stone', number: 10);
+    await insert('Dr. Stone', 'Riichiro Inagaki, Boichi', collection: 'dr. stone', number: 2);
+    await insert('Final battle', 'Riichirō Inagaki', collection: 'Dr. Stone', number: 9);
+    await insert('Origin', 'Boichi');
+    await insert('La cité des jarres', 'Arnaldur Indridason, Éric Boury', collection: 'Points', translator: 'Éric Boury');
+    await insert('Mörk', 'Ragnar Jonasson');
+    await insert('Sótt', 'Ragnar Jónasson');
+    await insert('1984', '');
     final books = await db.select(db.books).get();
-    expect(groupBooks(books, byAuthor: true).map((g) => '${g.name}:${g.books.length}'), ['Ragnar Jónasson:2', 'Yann:1', ':1']);
-    final series = groupBooks(books, byAuthor: false);
-    expect(series.map((g) => g.name), ['Série', '']);
-    expect(series.first.books.map((b) => b.title), ['A', 'B']);
+
+    final mixed = mixedEntries(books)..sort((a, b) => a.key.compareTo(b.key));
+    expect(mixed.map((g) => '${g.letter} ${g.name} ${g.books.length}'),
+        ['# 1984 1', 'C La cité des jarres 1', 'D Dr. Stone 3', 'M Mörk 1', 'O Origin 1', 'S Sótt 1']);
+    expect(mixed[2].books.map((b) => b.collectionNumber), [2, 9, 10]);
+    // A filter that leaves one volume still shows the whole series.
+    final one = mixedEntries([books.first], all: books);
+    expect((one.single.isSeries, one.single.books.length), (true, 3));
+    expect(seriesEntries(books).map((g) => g.name), ['Dr. Stone', 'Points']);
+
+    expect(authorEntries(books).map((g) => '${g.name}:${g.books.length}'),
+        ['Boichi:1', 'Riichirō Inagaki, Boichi:3', 'Arnaldur Indridason:1', 'Ragnar Jónasson:2', ':1']);
+    expect(authorKey('Jean Van Hamme'), 'van hamme jean');
+    expect(titleKey('L\'Anomalie'), 'anomalie');
+    expect(numberRanges([1, 2, 3, 5, 7, 8]), '1 à 3, 5, 7, 8');
+  });
+
+  test('each book is in one house, and an e-book in none', () async {
+    final id = await add('Livre');
+    expect((await item(id)).home, 'Chez papa');
+    await library.setHome(id, 'Chez maman');
+    await library.setHome(id, 'Chez grand-maman');
+    expect(((await item(id)).home, (await item(id)).categories), ('Chez grand-maman', {'Chez grand-maman'}));
+    await library.setHome(id, 'Chez papa');
+    expect((await item(id)).categories, isEmpty);
+    await (db.update(db.books)).write(const BooksCompanion(bookFormat: Value(BookFormat.digital)));
+    expect(((await item(id)).home, (await item(id)).canBeLent), (null, false));
+    expect(FamilyLibrary.homeName('chez  Paul'), 'Chez Paul');
+    expect(FamilyLibrary.homeName(' '), isNull);
+  });
+
+  test('a reading without a date does not invent one', () async {
+    final id = await add('Livre');
+    await library.setRead(id, true, dated: false);
+    final book = (await db.bookDao.getBook(id))!;
+    expect((book.status, book.finishedAt), (ReadingStatus.read, null));
+    expect(await db.readHistoryDao.getHistoryForBook(id), isEmpty);
+    await library.setRead(id, false);
+    await library.setRead(id, true, at: DateTime(2024, 5, 6));
+    expect((await db.bookDao.getBook(id))!.finishedAt, DateTime(2024, 5, 6));
+  });
+
+  test('several records edited at once keep their own categories', () async {
+    final id = await add('Livre');
+    await library.setHome(id, 'Chez maman');
+    final tag = await db.tagDao.getOrCreateCategory('Polar');
+    await db.bookDao.bulkUpdateBooks([id], BulkEditData(updateTags: true, tagIds: [tag]), pruneEnabled: false);
+    expect((await item(id)).categories, {'Chez maman', 'Polar'});
   });
 
   test('codes are compared whatever their form', () async {

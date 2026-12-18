@@ -7,6 +7,7 @@ import '../../controllers/app_settings_controller.dart';
 import '../../controllers/database_provider.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
+import '../../controllers/library_grouping_controller.dart';
 import '../../models/book_search_result.dart';
 import '../../services/family_library.dart';
 import '../../services/bnf_service.dart';
@@ -34,8 +35,12 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
   final known = await library.findByCode(code);
   if (!navigator.mounted) return;
   if (known != null) {
-    final open = await _showKnown(navigator.context, known);
-    if (open == false && navigator.mounted) {
+    // A copy kept in the other house does not prevent having one here.
+    final here = container.read(hereProvider);
+    final elsewhere =
+        known.place == ItemPlace.owned && known.home != null && !FamilyLibrary.sameLabel(known.home!, here);
+    final open = await _showKnown(navigator.context, known, copyFor: elsewhere ? here : null);
+    if (open == _Known.series && navigator.mounted) {
       final book = known.book;
       await _addSeries(
           navigator,
@@ -49,10 +54,10 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
               publishYear: book.publishYear,
               series: book.collectionName,
               seriesNumber: book.collectionNumber));
-    } else if (open == true && navigator.mounted) {
+    } else if (open == _Known.record && navigator.mounted) {
       await navigator.push(MaterialPageRoute<void>(builder: (_) => BookDetailView(book: known.book)));
     }
-    return;
+    if (open != _Known.copy || !navigator.mounted) return;
   }
 
   final isBook = RecordRefreshService.isBookCode(code);
@@ -232,6 +237,7 @@ Future<void> _createVolumes(NavigatorState navigator, ProviderContainer containe
           borrowedFrom: request.person,
           wish: request.source == VolumeSource.wish,
           member: container.read(familySyncProvider).config?.name,
+          home: container.read(hereProvider),
         );
     if (!context.mounted) return;
     added = true;
@@ -361,8 +367,10 @@ Future<void> completeSeries(NavigatorState navigator, String name, {Map<int, Boo
               'Volumes not in the catalogue: ${unknown.join(', ')}'))));
 }
 
-/// True opens the record, false adds the rest of its series.
-Future<bool?> _showKnown(BuildContext context, FamilyItem item) => showDialog<bool>(
+enum _Known { record, series, copy }
+
+/// [copyFor] is the house where another copy could be added.
+Future<_Known?> _showKnown(BuildContext context, FamilyItem item, {String? copyFor}) => showDialog<_Known>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(switch (item.place) {
@@ -373,15 +381,24 @@ Future<bool?> _showKnown(BuildContext context, FamilyItem item) => showDialog<bo
           ItemPlace.wish => familyText(context, 'Déjà dans À acheter', 'Already on the wish list'),
           ItemPlace.gone => familyText(context, 'Vous l\'aviez, il est vendu', 'You had it, it was sold'),
         }),
-        content: Text([item.book.title, ?placeLabel(context, item)].join('\n')),
+        content: Text([
+          item.book.title,
+          ?placeLabel(context, item),
+          if (item.place == ItemPlace.owned) item.home ?? familyText(context, 'En numérique', 'As an e-book'),
+        ].join('\n')),
         actions: [
           TextButton(onPressed: () => Navigator.pop(context), child: Text(familyText(context, 'Fermer', 'Close'))),
           if (item.book.collectionName != null && item.book.collectionNumber != null)
             TextButton(
-                onPressed: () => Navigator.pop(context, false),
+                onPressed: () => Navigator.pop(context, _Known.series),
                 child: Text(familyText(context, 'Ajouter toute la série', 'Add the whole series'))),
+          if (copyFor != null)
+            TextButton(
+                onPressed: () => Navigator.pop(context, _Known.copy),
+                child: Text(familyText(context, 'Ajouter le nôtre, ${copyFor.toLowerCase()}', 'Add ours, $copyFor'))),
           FilledButton(
-              onPressed: () => Navigator.pop(context, true), child: Text(familyText(context, 'Voir la fiche', 'Open'))),
+              onPressed: () => Navigator.pop(context, _Known.record),
+              child: Text(familyText(context, 'Voir la fiche', 'Open'))),
         ],
       ),
     );

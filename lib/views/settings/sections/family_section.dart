@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../controllers/books_controller.dart';
 import '../../../controllers/family_sync_controller.dart';
+import '../../../controllers/library_grouping_controller.dart';
 import '../../../services/webdav_client.dart';
+import '../../family/bulk_actions.dart' show askHome;
 import '../widgets/section_header.dart';
 
 /// Texts are kept here, in French and English, so this family edition never
@@ -67,6 +70,23 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: state.config == null ? _setup() : _status(state),
+          ),
+        ),
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: ListTile(
+            leading: const Icon(Icons.home_outlined),
+            title: Text(_t('Ce téléphone est : ${ref.watch(hereProvider).toLowerCase()}', 'This phone is: ${ref.watch(hereProvider)}')),
+            subtitle: Text(_t('Les livres scannés y sont rangés. À changer quand tu es dans l\'autre maison.',
+                'Scanned books are put there. Change it when you are in the other house.')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final here = ref.read(hereProvider);
+              final chosen = await askHome(context,
+                  known: [...?ref.read(bookMarksProvider).value?.homes.values, here], current: here);
+              if (chosen != null && mounted) ref.read(hereProvider.notifier).set(chosen);
+            },
           ),
         ),
       ],

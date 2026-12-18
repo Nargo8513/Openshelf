@@ -10,7 +10,8 @@ import '../../settings/sections/family_section.dart' show familyText;
 class FamilyReaders extends ConsumerWidget {
   final Book book;
   final bool game;
-  const FamilyReaders({super.key, required this.book, this.game = false});
+  final bool together;
+  const FamilyReaders({super.key, required this.book, this.game = false, this.together = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -25,7 +26,15 @@ class FamilyReaders extends ConsumerWidget {
         if (o.status == ReadingStatus.read) entry(o.name, o.rating),
     ];
     if (readers.isEmpty) return const SizedBox.shrink();
-    final label = game ? familyText(context, 'Joué par', 'Played by') : familyText(context, 'Lu par', 'Read by');
+    // Only true while the other one has not taken it back.
+    final both = together && readers.length > 1;
+    final label = game
+        ? both
+            ? familyText(context, 'Joué ensemble par', 'Played together by')
+            : familyText(context, 'Joué par', 'Played by')
+        : both
+            ? familyText(context, 'Lu ensemble par', 'Read together by')
+            : familyText(context, 'Lu par', 'Read by');
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Text('$label : ${readers.join(', ')}', style: Theme.of(context).textTheme.titleMedium),
@@ -38,6 +47,17 @@ class QuickReadButton extends ConsumerWidget {
   final Book book;
   final bool game;
   const QuickReadButton({super.key, required this.book, this.game = false});
+
+  Future<void> _together(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final failed = familyText(context, 'La modification a échoué.', 'The change failed.');
+    try {
+      await ref.read(familyLibraryProvider).setReadTogether(book.id);
+    } catch (e) {
+      debugPrint('Marking as read together failed: $e');
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }
+  }
 
   Future<void> _toggle(BuildContext context, WidgetRef ref, bool read) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -81,7 +101,20 @@ class QuickReadButton extends ConsumerWidget {
     return read
         ? FilledButton.icon(
             onPressed: () => _toggle(context, ref, false), icon: const Icon(Icons.check), label: Text(done))
-        : OutlinedButton.icon(
-            onPressed: () => _toggle(context, ref, true), icon: const Icon(Icons.check), label: Text(todo));
+        : Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton.icon(
+                  onPressed: () => _toggle(context, ref, true), icon: const Icon(Icons.check), label: Text(todo)),
+              if (ref.watch(familySyncProvider.select((s) => s.config != null)))
+                OutlinedButton.icon(
+                  onPressed: () => _together(context, ref),
+                  icon: const Icon(Icons.people_outline),
+                  label: Text(game
+                      ? familyText(context, 'On y a joué ensemble', 'We played it together')
+                      : familyText(context, 'On l\'a lu ensemble', 'We read it together')),
+                ),
+            ],
+          );
   }
 }

@@ -6,6 +6,8 @@ import 'bnf_service.dart';
 import 'book_search_service.dart';
 import 'cover_service.dart';
 import 'database.dart';
+import 'google_books_service.dart';
+import '../utils/text_fold.dart';
 
 enum RecordField { title, subtitle, author, publisher, pages, year, language, translator, series, description, format, cover }
 
@@ -17,7 +19,8 @@ class RecordRefreshService {
   /// Replaceable in tests.
   final Future<List<BookSearchResult>> Function(String isbn)? search;
   final Future<String?> Function(String url)? saveCover;
-  const RecordRefreshService(this.db, this.settings, {this.search, this.saveCover});
+  final Future<List<BookSearchResult>> Function(String title)? searchTitle;
+  const RecordRefreshService(this.db, this.settings, {this.search, this.saveCover, this.searchTitle});
 
   static String _digits(String? isbn) => (isbn ?? '').replaceAll(RegExp(r'[^0-9Xx]'), '').toUpperCase();
   static bool _blank(String? text) => text == null || text.trim().isEmpty;
@@ -149,15 +152,69 @@ class RecordRefreshService {
   Future<bool> complete(Book book) async {
     if (!isBookCode(book.isbn)) return false;
     final found = await lookup(book.isbn!);
-    if (found == null) return false;
     // Read again: it may have been edited during the request.
-    final current = await db.bookDao.getBook(book.id);
+    var current = await db.bookDao.getBook(book.id);
     if (current == null) return false;
-    final missing = {
-      for (final MapEntry(:key, :value) in (await compare(current, found)).entries)
-        if (value.$1 == null) key,
-    };
-    await apply(book.id, found, missing);
-    return missing.isNotEmpty;
+    var changed = false;
+    if (found != null) {
+      final missing = {
+        for (final MapEntry(:key, :value) in (await compare(current, found)).entries)
+          if (value.$1 == null) key,
+      };
+      await apply(book.id, found, missing);
+      changed = missing.isNotEmpty;
+      current = await db.bookDao.getBook(book.id);
+      if (current == null) return changed;
+    }
+    // A translator listed as an author is a mistake, not a choice.
+    final authors = authorsOnly(current.author.split(RegExp(r'\s*[,;]\s*')), current.translator).join(', ');
+    if (current.translator != null && authors.length < current.author.length) {
+      await (db.update(db.books)..where((b) => b.id.equals(book.id))).write(BooksCompanion(author: Value(authors)));
+      changed = true;
+    }
+    if (current.coverPath == null && await _findCover(current)) changed = true;
+    return changed;
+  }
+
+  /// Looks further for a cover: by ISBN at Open Library, then for a numbered
+  /// volume by its series at Google Books.
+  Future<bool> _findCover(Book book) async {
+    final save = saveCover ?? (String url) => CoverService.saveCoverFromUrl(url, shouldCrop: false);
+    final urls = <String>[
+      if (settings.searchServers.contains(BookSearchServer.openLibrary))
+        'https://covers.openlibrary.org/b/isbn/${_digits(book.isbn)}-L.jpg?default=false',
+    ];
+    final (name, number) = (book.collectionName, book.collectionNumber);
+    if (name != null && number != null && settings.searchServers.contains(BookSearchServer.googleBooks)) {
+      final find = searchTitle ??
+          (String title) => GoogleBooksService.search(title,
+              title: title, apiKey: settings.googleBooksApiKey, preferredLanguage: settings.locale?.languageCode ?? 'fr');
+      try {
+        urls.addAll([
+          for (final result in await find('$name tome $number'))
+            if (result.coverUrl != null && isVolume(result, name, number)) result.coverUrl!,
+        ].take(1));
+      } catch (_) {
+        // Only a second chance: the book is complete without it.
+      }
+    }
+    for (final url in urls) {
+      final path = await save(url);
+      if (path == null) continue;
+      await (db.update(db.books)..where((b) => b.id.equals(book.id)))
+          .write(BooksCompanion(coverPath: Value(path), coverUrl: Value(url)));
+      return true;
+    }
+    return false;
+  }
+
+  /// Whether a title found by name really is this volume, in French.
+  static bool isVolume(BookSearchResult result, String series, int number) {
+    final title = foldText('${result.title} ${result.subtitle ?? ''}');
+    if (result.language != null && !result.language!.toLowerCase().startsWith('fr')) return false;
+    final rest = title.replaceFirst(foldText(series), '');
+    if (rest.length == title.length) return false;
+    final first = RegExp(r'\d+').firstMatch(rest)?.group(0);
+    return first != null && int.parse(first) == number;
   }
 }

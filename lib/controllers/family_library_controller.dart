@@ -5,6 +5,7 @@ import 'package:rxdart/rxdart.dart';
 import '../services/family_library.dart';
 import 'database_provider.dart';
 import 'family_sync_controller.dart';
+import 'library_grouping_controller.dart';
 
 final familyLibraryProvider = Provider<FamilyLibrary>((ref) => FamilyLibrary(ref.watch(databaseProvider)));
 
@@ -18,6 +19,16 @@ final familyDataProvider = StreamProvider<FamilyData>((ref) {
       .debounceTime(const Duration(milliseconds: 200))
       .startWith(const <TableUpdate>{})
       .switchMap((_) => Stream.fromFuture(library.load()));
+});
+
+/// Books marked as read together, here or on another phone.
+final readTogetherProvider = StreamProvider.autoDispose<Set<int>>((ref) async* {
+  final db = ref.watch(databaseProvider);
+  await FamilyLibrary.createTables(db);
+  yield* db
+      .customSelect('SELECT book_id FROM family_together WHERE active = 1', readsFrom: {db.books})
+      .watch()
+      .map((rows) => {for (final row in rows) row.data['book_id'] as int});
 });
 
 enum AddTarget { library, borrowed, wish }
@@ -39,10 +50,16 @@ class PendingAddController extends Notifier<PendingAdd?> {
 
   Future<void> applyTo(int bookId) async {
     final pending = state;
+    final library = ref.read(familyLibraryProvider);
+    // A loan or a wish is in no house yet.
+    final here = ref.read(hereProvider);
+    if ((pending == null || pending.target == AddTarget.library) &&
+        !FamilyLibrary.sameLabel(here, FamilyLibrary.mainHome)) {
+      await library.setHome(bookId, here);
+    }
     if (pending == null) return;
     // Only the first book saved is concerned.
     state = null;
-    final library = ref.read(familyLibraryProvider);
     if (pending.game) await library.addCategory(bookId, FamilyLibrary.gameCategory);
     switch (pending.target) {
       case AddTarget.library:

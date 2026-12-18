@@ -5,7 +5,9 @@ import '../../../controllers/import_controller.dart';
 import '../../../controllers/export_controller.dart';
 import '../../../controllers/ui_tweaks_controller.dart';
 import '../../../l10n/l10n_extension.dart';
+import '../../family/kobo_import_view.dart';
 import '../widgets/section_header.dart';
+import 'family_section.dart' show familyText;
 
 class DataSection extends ConsumerWidget {
   final void Function(bool, [String?]) onLoading;
@@ -55,6 +57,13 @@ class DataSection extends ConsumerWidget {
                   exportHint: l10n.dataManagementExportHint(l10n.dataManagementBookshelf),
                   onExport: () => ExportController.exportToBookshelf(context, ref, onLoading),
                 ),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.tablet_android),
+                title: Text(familyText(context, 'Liseuse Kobo', 'Kobo e-reader')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const KoboImportView())),
               ),
               const Divider(height: 1, indent: 56),
               ListTile(

@@ -139,7 +139,7 @@ class BulkDetailsTab extends ConsumerWidget {
         const UnalterablePropertyCard(
           title: "ISBN",
           icon: Icons.barcode_reader,
-          message: "El código ISBN es único para cada libro y no se altera en masa.",
+          message: "L'ISBN est propre à chaque livre et ne se modifie pas en lot.",
         ),
         const SizedBox(height: 16),
 

@@ -4,11 +4,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
 import '../../services/family_library.dart';
+import '../../utils/book_groups.dart';
 import '../../widgets/book_cover.dart';
 import '../book_detail/book_detail_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'family_add_flow.dart';
 import 'family_dialogs.dart';
+import 'group_books_view.dart';
 
 /// Series in progress, loans both ways and the wish list.
 class FamilyView extends ConsumerWidget {
@@ -95,6 +97,17 @@ class _ItemList extends ConsumerWidget {
   final String empty;
   const _ItemList(this.items, {required this.empty});
 
+  /// Volumes of one series lent together, with the same return date.
+  static List<List<FamilyItem>> _series(List<FamilyItem> items) {
+    final groups = <(String, DateTime?), List<FamilyItem>>{};
+    for (final item in items) {
+      final name = item.book.collectionName;
+      if (name == null || item.book.collectionNumber == null) continue;
+      groups.putIfAbsent((name, item.due), () => []).add(item);
+    }
+    return [for (final g in groups.values) if (g.length > 1) g];
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (items.isEmpty) return _Empty(empty);
@@ -121,7 +134,37 @@ class _ItemList extends ConsumerWidget {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
             child: Text('$person (${groups[person]!.length})', style: Theme.of(context).textTheme.titleMedium),
           ),
-          for (final item in groups[person]!)
+          for (final series in _series(groups[person]!))
+            ListTile(
+              leading: BookCover(
+                  coverPath: series.first.book.coverPath,
+                  coverUrl: series.first.book.coverUrl,
+                  width: 40,
+                  height: 56,
+                  borderRadius: BorderRadius.circular(4)),
+              title: Text(series.first.book.collectionName!),
+              subtitle: Text([
+                familyText(context, 'Tomes ', 'Volumes ') +
+                    numberRanges([for (final i in series) i.book.collectionNumber!], to: familyText(context, ' à ', ' to ')),
+                if (series.first.due case final due?)
+                  series.first.isLate(now)
+                      ? familyText(context, 'En retard : ${formatDay(context, due)}', 'Overdue: ${formatDay(context, due)}')
+                      : familyText(context, 'Retour le ${formatDay(context, due)}', 'Due on ${formatDay(context, due)}'),
+              ].join('\n'), style: series.first.isLate(now) ? TextStyle(color: error, fontWeight: FontWeight.bold) : null),
+              trailing: TextButton(
+                onPressed: () async {
+                  for (final i in series) {
+                    await (i.place == ItemPlace.borrowed ? library.giveBack(i.book.id) : library.recover(i.book.id));
+                  }
+                },
+                child: Text(series.first.place == ItemPlace.borrowed
+                    ? familyText(context, 'Rendus', 'Returned')
+                    : familyText(context, 'Récupérés', 'Got them back')),
+              ),
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute<void>(builder: (_) => SeriesBooksView(name: series.first.book.collectionName!))),
+            ),
+          for (final item in groups[person]!.where((i) => !_series(groups[person]!).any((s) => s.contains(i))))
             _ItemTile(
               item,
               subtitle: item.due == null
@@ -318,7 +361,7 @@ class _NextVolume extends ConsumerWidget {
     final where = missing
         ? t('à trouver', 'to find')
         : item.place == ItemPlace.owned
-            ? t('à la maison', 'at home')
+            ? item.home?.replaceFirst('C', 'c') ?? t('en numérique', 'as an e-book')
             : placeLabel(context, item)!;
     return Padding(
       padding: const EdgeInsets.only(top: 4),

@@ -296,6 +296,78 @@ void main() {
     expect((item.book.title, item.game.minutes), ('Catan', 75));
   });
 
+  test('a book read together is read on both phones, once', () async {
+    final id = await add(dadDb, 'Livre');
+    await dad();
+    await son();
+    await FamilyLibrary(dadDb).setReadTogether(id, at: DateTime(2026, 1, 2));
+    await dad();
+    await son();
+    var book = (await all(sonDb)).single;
+    expect((book.status, book.finishedAt, book.rating), (ReadingStatus.read, DateTime(2026, 1, 2), null));
+    expect((await FamilyLibrary(sonDb).load()).items.single.together, isTrue);
+    // Taken back by the son: neither imposed again, nor taken back by dad.
+    await FamilyLibrary(sonDb).setRead(book.id, false);
+    await son();
+    await dad();
+    await son();
+    book = (await all(sonDb)).single;
+    expect(book.status, ReadingStatus.wantToRead);
+    expect((await all(dadDb)).single.status, ReadingStatus.read);
+    final puts = dav.puts;
+    await dad();
+    await son();
+    expect(dav.puts, puts);
+  });
+
+  test('a date already recorded is kept when the book was read together', () async {
+    final id = await add(dadDb, 'Livre');
+    await dad();
+    await son();
+    final sonBook = (await all(sonDb)).single;
+    await FamilyLibrary(sonDb).setRead(sonBook.id, true, at: DateTime(2020));
+    await FamilyLibrary(dadDb).setReadTogether(id, dated: false);
+    await dad();
+    await son();
+    expect((await all(sonDb)).single.finishedAt, DateTime(2020));
+    expect((await all(dadDb)).single.finishedAt, isNull);
+  });
+
+  test('a private book never leaves the phone, and leaves the other one', () async {
+    final library = FamilyLibrary(dadDb);
+    final secret = await add(dadDb, 'Secret');
+    final shared = await add(dadDb, 'Partagé');
+    await library.setPrivate(secret, true);
+    await dad();
+    await son();
+    expect((await all(sonDb)).map((b) => b.title), ['Partagé']);
+    expect(utf8.decode(dav.files['openshelf-papa.json']!), isNot(contains('Secret')));
+
+    await library.setPrivate(shared, true);
+    await dad();
+    await son();
+    expect(await all(sonDb), isEmpty);
+    expect((await all(dadDb)).length, 2);
+
+    await library.setPrivate(shared, false);
+    await dad();
+    await son();
+    await dad();
+    expect((await all(sonDb)).map((b) => b.title), ['Partagé']);
+    expect((await all(dadDb)).length, 2);
+  });
+
+  test('one copy in each house makes two books', () async {
+    await add(dadDb, 'Livre', isbn: '9782070612758');
+    final other = await add(sonDb, 'Livre', isbn: '9782070612758');
+    await FamilyLibrary(sonDb).setHome(other, 'Chez maman');
+    await dad();
+    await son();
+    await dad();
+    expect((await FamilyLibrary(dadDb).load()).items.map((i) => i.home).toSet(), {'Chez papa', 'Chez maman'});
+    expect((await all(sonDb)).length, 2);
+  });
+
   test('a file written by the first version is still read', () async {
     await add(dadDb, 'A');
     await dad();

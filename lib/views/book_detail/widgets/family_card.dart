@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../controllers/books_controller.dart';
+import '../../../controllers/family_library_controller.dart';
+import '../../../controllers/library_grouping_controller.dart';
 import '../../../controllers/ownership_controller.dart';
 import '../../../services/database.dart';
 import '../../../services/family_library.dart';
+import '../../family/bulk_actions.dart';
 import '../../family/complete_records.dart';
 import '../../family/family_actions.dart';
 import '../../family/family_add_flow.dart';
@@ -24,6 +27,7 @@ class FamilyCard extends ConsumerWidget {
     final tags = ref.watch(bookTagsProvider(book.id)).value;
     final log = ref.watch(ownershipLogProvider(book.id)).value;
     if (tags == null || log == null) return const SizedBox.shrink();
+    final together = ref.watch(readTogetherProvider).value?.contains(book.id) ?? false;
     final item = FamilyLibrary.describe(book, tags.map((t) => t.name), log);
     final label = placeLabel(context, item);
     final late = item.isLate(DateTime.now());
@@ -33,7 +37,7 @@ class FamilyCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          FamilyReaders(book: book, game: game),
+          FamilyReaders(book: book, game: game, together: together),
           if (label != null) Text(label, style: Theme.of(context).textTheme.titleMedium),
           if (due != null)
             Text(
@@ -45,6 +49,35 @@ class FamilyCard extends ConsumerWidget {
           if (label != null) const SizedBox(height: 8),
           QuickReadButton(book: book, game: game),
           FamilyActions(item: item),
+          Wrap(
+            spacing: 8,
+            children: [
+              if (item.home case final home?)
+                ActionChip(
+                  avatar: const Icon(Icons.home_outlined, size: 18),
+                  label: Text(home),
+                  onPressed: () async {
+                    final library = ref.read(familyLibraryProvider);
+                    final homes = {for (final i in (await library.load()).items) ?i.home};
+                    if (!context.mounted) return;
+                    final chosen =
+                        await askHome(context, known: [...homes, ref.read(hereProvider)], current: home);
+                    if (chosen != null) await library.setHome(book.id, chosen);
+                  },
+                ),
+              ActionChip(
+                avatar: Icon(item.isPrivate ? Icons.lock : Icons.lock_open, size: 18),
+                label: Text(item.isPrivate
+                    ? familyText(context, 'Gardé pour moi', 'Kept to myself')
+                    : familyText(context, 'Partagé', 'Shared')),
+                onPressed: () async {
+                  final library = ref.read(familyLibraryProvider);
+                  if (!item.isPrivate && !await confirmPrivate(context, 1)) return;
+                  await library.setPrivate(book.id, !item.isPrivate);
+                },
+              ),
+            ],
+          ),
           if (!game && RecordRefreshService.isBookCode(book.isbn)) RefreshRecordButton(book: book),
           // Without ISBN, the volume number is enough to find the book.
           if (!game && !RecordRefreshService.isBookCode(book.isbn) && book.collectionName != null && book.collectionNumber != null)

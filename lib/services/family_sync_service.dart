@@ -47,7 +47,11 @@ class _Remote {
   final Map<String, Object?> shared;
   final String status;
   final num? rating;
-  const _Remote(this.uid, this.modified, this.shared, this.status, this.rating);
+
+  /// Set when this member marked it as read together: the reading date, if
+  /// any, and when it was marked.
+  final (int?, int)? together;
+  const _Remote(this.uid, this.modified, this.shared, this.status, this.rating, this.together);
 }
 
 class _RemoteSeries {
@@ -225,6 +229,7 @@ class FamilySyncService {
       }
 
       final opinions = <(String, String), (String, num?)>{};
+      final together = <int, (int?, int, String)>{};
       for (final remote in remotes) {
         final isOwn = fileNameFor(remote.name) == ownFile;
         final liveUids = {for (final b in remote.books) b.uid};
@@ -274,6 +279,9 @@ class FamilySyncService {
             received++;
           }
           if (!isOwn) opinions[(local.uid, remote.name)] = (book.status, book.rating);
+          if (book.together case (final at, final marked)? when marked > (together[local.bookId]?.$2 ?? -1)) {
+            together[local.bookId] = (at, marked, isOwn ? '' : remote.name);
+          }
         }
 
         for (final entry in remote.deleted.entries) {
@@ -300,6 +308,7 @@ class FamilySyncService {
               [key.$1, key.$2, value.$1, value.$2]);
         }
       }
+      await _readTogether({...together}..removeWhere((id, _) => removedIds.contains(id)));
       for (final id in removedIds) {
         await db.bookDao.deleteBook(id, pruneEnabled: false);
       }
@@ -319,10 +328,33 @@ class FamilySyncService {
     return FamilySyncResult(received, removedIds.length, postponed);
   }
 
+  /// Marks here what was read together, once per mark: taking it back on this
+  /// phone is respected.
+  Future<void> _readTogether(Map<int, (int?, int, String)> marks) async {
+    final known = {
+      for (final r in await _rows('SELECT book_id, marked FROM family_together')) r['book_id'] as int: r['marked'] as int,
+    };
+    final library = FamilyLibrary(db, now: now);
+    for (final MapEntry(key: bookId, value: (at, marked, origin)) in marks.entries) {
+      if (marked <= (known[bookId] ?? -1)) continue;
+      await library.setRead(bookId, true,
+          at: at == null ? null : DateTime.fromMillisecondsSinceEpoch(at), dated: at != null);
+      await db.customStatement(
+          'INSERT OR REPLACE INTO family_together (book_id, read_at, marked, origin, active) VALUES (?, ?, ?, ?, 1)',
+          [bookId, at, marked, origin]);
+    }
+  }
+
   Future<void> _publish(Set<String> files, String ownFile, String? publishedHash) async {
     final locals = await db.transaction(_scan);
     final me = {
       for (final r in await _rows('SELECT id, status, rating, cover_path FROM books')) r['id'] as int: r,
+    };
+
+    final together = {
+      for (final r in await _rows(
+          "SELECT book_id, read_at, marked FROM family_together WHERE active = 1 AND origin = ''"))
+        r['book_id'] as int: {'at': r['read_at'], 'marked': r['marked']},
     };
 
     // Covers first: a published book must never point to a missing cover.
@@ -348,6 +380,7 @@ class FamilySyncService {
               'modified': local.modified,
               'shared': local.shared,
               'me': {'status': mine['status'], 'rating': mine['rating']},
+              'together': ?together[local.bookId],
             },
       ],
       'series': [
@@ -466,7 +499,7 @@ class FamilySyncService {
         'SELECT b.id, ${columns.map((c) => 'b.$c').join(', ')}, b.cover_path, b.created_at, '
         'c.name AS collection, i.name AS imprint FROM books b '
         'LEFT JOIN tags c ON c.id = b.collection_id LEFT JOIN tags i ON i.id = b.imprint_id'
-        '${bookId == null ? '' : ' WHERE b.id = ?'}',
+        ' WHERE ${FamilyLibrary.notPrivateSql('b')}${bookId == null ? '' : ' AND b.id = ?'}',
         args)) {
       final id = r['id'] as int;
       final cover = r['cover_path'] == null ? null : p.basename(r['cover_path'] as String);
@@ -488,6 +521,12 @@ class FamilySyncService {
   static String _isbn(Object? value) => '${value ?? ''}'.replaceAll(RegExp(r'[^0-9Xx]'), '').toUpperCase();
 
   static bool _sameBook(Map<String, Object?> a, Map<String, Object?> b) {
+    // One copy in each house, or on paper and on the e-reader, are two books.
+    String home(Map<String, Object?> m) => (m['tags'] as List)
+        .map((t) => '${(t as Map<String, Object?>)['name']}'.trim().toLowerCase())
+        .firstWhere(FamilyLibrary.isHome, orElse: () => FamilyLibrary.mainHome.toLowerCase());
+    bool digital(Map<String, Object?> m) => m['book_format'] == BookFormat.digital.name;
+    if (home(a) != home(b) || digital(a) != digital(b)) return false;
     final isbnA = _isbn(a['isbn']), isbnB = _isbn(b['isbn']);
     if (isbnA.isNotEmpty && isbnB.isNotEmpty) return isbnA == isbnB;
     String key(Map<String, Object?> m) => '${m['title']}\n${m['author']}'.toLowerCase().trim();
@@ -629,7 +668,10 @@ class FamilySyncService {
     oneOf(shared['ownership_status'], OwnershipStatus.values);
     final cover = shared['cover'] as String?;
     if (cover != null && !_coverName.hasMatch(cover)) throw const FormatException('cover name');
+    // Absent unless marked, and from files written by older versions.
+    final together = json['together'] as Map<String, Object?>?;
     return _Remote(json['uid'] as String, json['modified'] as int, shared,
-        oneOf(me['status'] as String, ReadingStatus.values), me['rating'] as num?);
+        oneOf(me['status'] as String, ReadingStatus.values), me['rating'] as num?,
+        together == null ? null : (together['at'] as int?, together['marked'] as int));
   }
 }

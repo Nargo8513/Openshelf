@@ -1,6 +1,17 @@
 const _from = 'àáâãäåāăçćčèéêëēėěìíîïīñńòóôõöøōőùúûüūůýÿžźżšśłðđ';
 const _to = 'aaaaaaaaccceeeeeeeiiiiinnoooooooouuuuuuyyzzzssldd';
 
+/// "Arnaldur Indridason, Éric Boury" translated by "Éric Boury" keeps only
+/// its author.
+List<String> authorsOnly(Iterable<String> authors, String? translator) {
+  final translators = {
+    for (final name in (translator ?? '').split(RegExp(r'[,;&/]|\set\s')))
+      if (foldText(name) case final key when key.isNotEmpty) key,
+  };
+  final kept = [for (final a in authors) if (!translators.contains(foldText(a))) a];
+  return kept.isEmpty ? authors.toList() : kept;
+}
+
 /// Lower case, without accents or punctuation, to compare names written in
 /// slightly different ways: "Ragnar Jónasson" and "Ragnar Jonasson".
 String foldText(String text) {
