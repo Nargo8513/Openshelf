@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same colours as AppPalette, behind the same drawing. -->
+<resources>
+    <color name="ic_launcher_color0">#E53935</color>
+    <color name="ic_launcher_color1">#D81B60</color>
+    <color name="ic_launcher_color2">#8E24AA</color>
+    <color name="ic_launcher_color3">#3949AB</color>
+    <color name="ic_launcher_color4">#1E88E5</color>
+    <color name="ic_launcher_color5">#00ACC1</color>
+    <color name="ic_launcher_color6">#00897B</color>
+    <color name="ic_launcher_color7">#43A047</color>
+    <color name="ic_launcher_color8">#C0CA33</color>
+    <color name="ic_launcher_color9">#FB8C00</color>
+    <color name="ic_launcher_color10">#6D4C41</color>
+    <color name="ic_launcher_color11">#757575</color>
+    <color name="ic_launcher_color12">#F4511E</color>
+    <color name="ic_launcher_color13">#5E35B1</color>
+    <color name="ic_launcher_color14">#039BE5</color>
+    <color name="ic_launcher_color15">#7CB342</color>
+    <color name="ic_launcher_color16">#FDD835</color>
+    <color name="ic_launcher_color17">#546E7A</color>
+    <color name="ic_launcher_color18">#B71C1C</color>
+    <color name="ic_launcher_color19">#1B5E20</color>
+    <color name="ic_launcher_color20">#0D47A1</color>
+    <color name="ic_launcher_color21">#4A148C</color>
+    <color name="ic_launcher_color22">#E65100</color>
+    <color name="ic_launcher_color23">#263238</color>
+</resources>
