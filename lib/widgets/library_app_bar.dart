@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/display_preferences_controller.dart';
 import '../models/display_preferences.dart';
 import '../l10n/l10n_extension.dart';
+import '../views/family/here_switch.dart';
 import 'display_settings_menu.dart';
 
 class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
@@ -23,14 +24,26 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
 
     return AppBar(
       scrolledUnderElevation: 0,
-      title: Text(
-        context.l10n.libraryTitle,
-        style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-          fontWeight: FontWeight.bold,
-          fontFamily: 'Serif',
+      title: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              context.l10n.libraryTitle,
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                fontFamily: 'Serif',
+              ),
+            ),
+            const SizedBox(height: 4),
+            const HereSwitch(),
+          ],
         ),
       ),
-      toolbarHeight: 64,
+      toolbarHeight: 88,
       actions: [
         BoxedIconButton(
           icon: searchVisible ? Icons.close : Icons.search,
@@ -55,7 +68,7 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(64);
+  Size get preferredSize => const Size.fromHeight(88);
 }
 
 class BoxedIconButton extends StatelessWidget {

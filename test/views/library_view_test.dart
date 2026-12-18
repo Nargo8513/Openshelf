@@ -123,4 +123,37 @@ void main() {
     
     await db.close();
   });
+
+  testWidgets('One tap changes the house of the phone', (WidgetTester tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          sharedPrefsProvider.overrideWithValue(prefs),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: [Locale('en')],
+          home: LibraryView(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(find.text('Chez papa'), findsOneWidget);
+    await tester.tap(find.text('Chez papa'));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.text('Chez maman'), findsOneWidget);
+    expect(prefs.getString('family_here'), 'Chez maman');
+
+    await db.close();
+  });
 }

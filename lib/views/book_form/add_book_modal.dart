@@ -6,6 +6,7 @@ import '../book_search/book_search_view.dart';
 import '../barcode_scanner/barcode_scanner_view.dart';
 import '../search_history/search_history_view.dart';
 import '../family/family_add_flow.dart';
+import '../family/here_switch.dart';
 import '../settings/sections/family_section.dart' show familyText;
 
 class AddBookModal extends ConsumerWidget {
@@ -58,7 +59,14 @@ class AddBookModal extends ConsumerWidget {
                       color: Theme.of(context).colorScheme.outline,
                     ),
               ),
-              const SizedBox(height: 24),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Text(familyText(context, 'Rangé : ', 'Kept: ')),
+                  const Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: HereSwitch())),
+                ],
+              ),
+              const SizedBox(height: 16),
 
               // Opciones
               _AddOption(

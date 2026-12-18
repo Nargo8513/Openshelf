@@ -71,7 +71,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Série complète :** scanne un tome puis choisis « On a toute la série, ou plusieurs tomes ». Les titres, pages et couvertures arrivent ensuite, tome par tome. Pour une série déjà ajoutée : Suivi > Mes séries > flèches circulaires.
 - **Bibliothèque :** une carte par série (dès 2 tomes) et par livre seul, de A à Z, avec les lettres à droite. Onglets Tout, Séries et Auteurs. Une recherche montre chaque tome séparément.
 - **Plusieurs livres d'un coup :** appui long sur une carte, coche les autres, puis l'icône de liste en haut : prêter, récupérer, déplacer, marquer comme lu. Dans une série, « Plusieurs tomes » choisit du tome … au tome ….
-- **Maisons :** chaque fiche indique où est le livre (Chez papa, Chez maman, ou ailleurs). Réglages > Partage en famille > « Ce téléphone est… » range les livres scannés au bon endroit.
+- **Maisons :** chaque fiche indique où est le livre (Chez papa, Chez maman, ou ailleurs). Le bouton sous le titre « Bibliothèque » dit dans quelle maison est ce téléphone : les livres scannés y sont rangés. Un appui passe à l'autre maison, un appui long en propose d'autres.
 - **Lu ensemble :** le livre est marqué lu sur les deux téléphones à la synchronisation suivante. L'annuler ne concerne que son propre téléphone.
 - **Garder pour moi :** le livre reste sur ce téléphone et quitte le dossier partagé. Il faut alors une sauvegarde exportée pour ne pas le perdre.
 - **Liseuse Kobo :** Réglages > Données > Liseuse Kobo, avec une copie de `.kobo/KoboReader.sqlite`. Ce fichier contient les clés du compte Kobo : ne pas le mettre dans le dossier partagé, et le supprimer ensuite.
