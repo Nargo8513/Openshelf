@@ -182,6 +182,7 @@ class AppearanceSection extends ConsumerWidget {
                 const SizedBox(height: 16),
                 AppColorPicker(
                   selectedColor: seedColor,
+                  withDefault: true,
                   onColorSelected: (color) {
                     if (color != null) {
                       controller.setSeedColor(color);

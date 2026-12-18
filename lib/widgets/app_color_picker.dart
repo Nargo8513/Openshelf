@@ -10,6 +10,9 @@ class AppColorPicker extends StatelessWidget {
   final double spacing;
   final bool allowNoColor;
 
+  /// Also offers the original colour of the app, with its own icon.
+  final bool withDefault;
+
   const AppColorPicker({
     super.key,
     required this.selectedColor,
@@ -17,6 +20,7 @@ class AppColorPicker extends StatelessWidget {
     this.circleSize = 40.0,
     this.spacing = 12.0,
     this.allowNoColor = false,
+    this.withDefault = false,
   });
 
   @override
@@ -35,7 +39,7 @@ class AppColorPicker extends StatelessWidget {
               onColorSelected(null);
             },
           ),
-        ...AppPalette.colors.map((color) => _ColorCircle(
+        ...[if (withDefault) AppPalette.defaultColor, ...AppPalette.colors].map((color) => _ColorCircle(
               color: color,
               isSelected: selectedColor?.toARGB32() == color.toARGB32(),
               size: circleSize,
