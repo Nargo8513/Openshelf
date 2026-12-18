@@ -37,7 +37,15 @@ git push
 
 Si `git am` affiche une erreur, tape `git am --abort` : rien n'est modifié.
 
-Quand la ligne est verte dans l'onglet **Actions**, télécharge l'APK et installe-le **par-dessus** l'app. Ne la désinstalle pas. Exporte une sauvegarde avant.
+Quand les deux étapes sont vertes dans l'onglet **Actions**, la version est publiée dans **Releases** et Obtainium la propose. Exporte une sauvegarde avant d'installer et ne désinstalle pas l'ancienne app.
+
+### Obtainium (une fois par téléphone)
+
+1. Installe Obtainium depuis https://github.com/ImranR98/Obtainium/releases ou F-Droid.
+2. **Ajouter une application** : colle l'adresse de ton dépôt GitHub, puis **Ajouter**.
+3. Installe la version proposée par-dessus l'app actuelle et autorise Obtainium à installer des apps.
+
+Le dépôt doit être public. Il ne contient ni vos livres, ni vos mots de passe.
 
 ## 3. Téléphones
 

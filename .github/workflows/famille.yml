@@ -52,10 +52,40 @@ jobs:
           printf 'storePassword=%s\nkeyPassword=%s\nkeyAlias=openshelf\nstoreFile=famille.p12\n' "$PASSWORD" "$PASSWORD" > android/key.properties
 
       - name: Build APK
-        run: flutter build apk --release --split-per-abi --target-platform android-arm64 --build-number=$((100 + GITHUB_RUN_NUMBER))
+        run: flutter build apk --release --split-per-abi --target-platform android-arm64 --build-name=3.0.$GITHUB_RUN_NUMBER --build-number=$((100 + GITHUB_RUN_NUMBER))
 
       - uses: actions/upload-artifact@v4
         with:
           name: openshelf-famille
           path: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
           if-no-files-found: error
+
+  # À part, pour que seul ce job puisse écrire dans le dépôt.
+  # La version publiée doit être celle de l'APK : Obtainium les compare.
+  # Pas de « v » devant, car release.yml réagit aux tags v*.
+  publish:
+    needs: apk
+    if: github.ref == 'refs/heads/famille'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: openshelf-famille
+
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: 3.0.${{ github.run_number }}
+          NOTES: ${{ github.event.head_commit.message }}
+        run: |
+          apk="openshelf-famille-$VERSION.apk"
+          mv app-arm64-v8a-release.apk "$apk"
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            gh release upload "$VERSION" "$apk" --clobber
+          else
+            gh release create "$VERSION" "$apk" --target "$GITHUB_SHA" --latest \
+              --title "Openshelf Famille $VERSION" --notes "${NOTES:-Nouvelle version}"
+          fi
