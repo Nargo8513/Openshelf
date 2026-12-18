@@ -80,5 +80,6 @@ flutter:
   generate: true
 
   assets:
+    - assets/images/powered_by_bgg.png
     - assets/tessdata/
     - assets/tessdata_config.json

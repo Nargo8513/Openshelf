@@ -19,17 +19,29 @@ String bggProblem(BuildContext context, Object error) => error is BggTokenExcept
     : familyText(context, 'BoardGameGeek ne répond pas. Réessaie plus tard.',
         'BoardGameGeek is not responding. Try again later.');
 
-/// The credit that BoardGameGeek asks for, with its link.
+/// The logo that BoardGameGeek asks for, with its link. Its dark letters need
+/// a white background, whatever the theme.
 class BggCredit extends StatelessWidget {
   const BggCredit({super.key});
 
   @override
   Widget build(BuildContext context) => Align(
         alignment: Alignment.centerLeft,
-        child: TextButton.icon(
-          onPressed: () => PermissionService.openWebPage('https://boardgamegeek.com/'),
-          icon: const Icon(Icons.open_in_new, size: 16),
-          label: const Text('Powered by BoardGameGeek'),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Material(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () => PermissionService.openWebPage('https://boardgamegeek.com/'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Image.asset('assets/images/powered_by_bgg.png',
+                    height: 36, semanticLabel: 'Powered by BoardGameGeek'),
+              ),
+            ),
+          ),
         ),
       );
 }
