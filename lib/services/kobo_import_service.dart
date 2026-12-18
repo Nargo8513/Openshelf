@@ -20,6 +20,9 @@ class KoboBook {
   final String? language;
   final ReadingStatus status;
   final DateTime? readAt;
+
+  /// From the shop, or worked out from the number of words.
+  final int? pages;
   const KoboBook(
       {required this.title,
       required this.author,
@@ -30,7 +33,8 @@ class KoboBook {
       this.isbn,
       this.language,
       required this.status,
-      this.readAt});
+      this.readAt,
+      this.pages});
 }
 
 /// What importing a book would do.
@@ -41,7 +45,7 @@ enum KoboAction {
   /// The family has it on paper: only the reading is recorded there.
   paper,
 
-  /// Already imported, and read since.
+  /// Already imported: read since, or its pages are now known.
   update,
 }
 
@@ -71,7 +75,7 @@ class KoboImportService {
 
   static const _columns = [
     'Title', 'Attribution', 'Description', 'Publisher', 'Series', 'SeriesNumber', 'ISBN', 'Language', 'ReadStatus',
-    'DateLastRead', 'LastTimeFinishedReading',
+    'DateLastRead', 'LastTimeFinishedReading', 'StorePages',
   ];
 
   /// Throws when the file is not a Kobo database.
@@ -92,17 +96,30 @@ class KoboImportService {
       // are those of the account, and the files copied by hand.
       final own = known.contains('Accessibility') ? "(Accessibility = 1 OR ContentID LIKE 'file:%')" : '1 = 1';
       final rows = await executor.runSelect(
-          "SELECT ${_columns.where(known.contains).join(', ')} FROM content "
+          "SELECT ContentID, ${_columns.where(known.contains).join(', ')} FROM content "
           "WHERE CAST(ContentType AS INTEGER) = 6 AND $own ORDER BY Title",
           const []);
-      return [for (final row in rows) ?_parse(row)];
+      // Words are counted for the chapters that were opened at least once.
+      final words = {
+        if (known.containsAll(const ['BookID', 'WordCount']))
+          for (final row in await executor.runSelect(
+              'SELECT BookID, SUM(WordCount) AS words, '
+              'SUM(CASE WHEN WordCount > 0 THEN 0 ELSE 1 END) AS unknown FROM content '
+              'WHERE CAST(ContentType AS INTEGER) = 9 GROUP BY BookID',
+              const []))
+            if (row['unknown'] == 0) row['BookID']: row['words'] as int,
+      };
+      return [for (final row in rows) ?_parse(row, words[row['ContentID']])];
     } finally {
       await executor.close();
       await folder.delete(recursive: true);
     }
   }
 
-  static KoboBook? _parse(Map<String, Object?> row) {
+  /// About what the Kobo shop uses.
+  static const _wordsPerPage = 272;
+
+  static KoboBook? _parse(Map<String, Object?> row, int? words) {
     String? text(String column) {
       final value = row[column]?.toString().trim();
       return value == null || value.isEmpty ? null : value;
@@ -119,8 +136,14 @@ class KoboImportService {
     // "Tome 7, partie 2" is not a volume number. Without one, the name is
     // usually a publisher's collection.
     final number = int.tryParse(text('SeriesNumber') ?? '');
+    final store = row['StorePages'];
     return KoboBook(
       title: title,
+      pages: store is int && store > 0
+          ? store
+          : words != null && words > _wordsPerPage
+              ? (words / _wordsPerPage).round()
+              : null,
       author: (text('Attribution') ?? '').split(',').map((a) => a.trim()).where((a) => a.isNotEmpty).join(', '),
       description: _plain(text('Description')),
       publisher: text('Publisher'),
@@ -190,7 +213,8 @@ class KoboImportService {
       final stored = digital ?? paper;
       if (stored == null) {
         result.add(KoboCandidate(book, KoboAction.add));
-      } else if (book.status == ReadingStatus.read && !stored.readByMe) {
+      } else if ((book.status == ReadingStatus.read && !stored.readByMe) ||
+          (digital != null && book.pages != null && (digital.book.totalPages ?? 0) == 0)) {
         result.add(KoboCandidate(book, digital == null ? KoboAction.paper : KoboAction.update, bookId: stored.book.id));
       }
     }
@@ -205,6 +229,10 @@ class KoboImportService {
         final book = candidate.book;
         final read = book.status == ReadingStatus.read;
         if (candidate.bookId case final id?) {
+          if (candidate.action == KoboAction.update && book.pages != null) {
+            await (db.update(db.books)..where((b) => b.id.equals(id) & (b.totalPages.isNull() | b.totalPages.equals(0))))
+                .write(BooksCompanion(totalPages: Value(book.pages)));
+          }
           if (read) await library.setRead(id, true, at: book.readAt, dated: book.readAt != null);
           continue;
         }
@@ -217,6 +245,7 @@ class KoboImportService {
           description: Value(book.description),
           publisher: Value(book.publisher),
           language: Value(book.language),
+          totalPages: Value(book.pages),
           bookFormat: const Value(BookFormat.digital),
         ));
         if (private.contains(candidate)) await library.setPrivate(id, true);

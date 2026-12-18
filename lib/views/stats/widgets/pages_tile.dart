@@ -18,19 +18,17 @@ class PagesTile extends ConsumerWidget {
     final live = liveStatConfig(ref, config);
     final period = StatsPeriod.fromConfig(live.config);
 
+    final games = ref.watch(gameIdsProvider).value ?? const <int>{};
+    final books = ref.watch(statsBooksProvider).value;
+    final history = ref.watch(allReadHistoryProvider).value;
     final int? pages;
-    if (period == StatsPeriod.allTime) {
-      final games = ref.watch(gameIdsProvider).value ?? const <int>{};
-      final history = ref.watch(allReadHistoryProvider).value;
-      final undated = ref.watch(undatedReadsProvider);
-      pages = history == null || undated == null
-          ? null
-          : history.where((h) => !games.contains(h.bookId)).fold<int>(0, (sum, h) => sum + h.progress) +
-              undatedPages(undated, history);
+    if (books == null || history == null) {
+      pages = null;
+    } else if (period == StatsPeriod.allTime) {
+      pages = allPagesRead(books, history, games: games);
     } else {
-      pages = ref.watch(allReadingLogsProvider).value
-          ?.where((l) => l.medium == ReadingMedium.text && period.contains(l.date))
-          .fold<int>(0, (sum, l) => sum + l.pagesRead);
+      final logs = ref.watch(allReadingLogsProvider).value;
+      pages = logs == null ? null : periodPagesRead(books, history, logs, period.contains, games: games);
     }
 
     return PeriodNumberTile(

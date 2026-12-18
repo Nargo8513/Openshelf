@@ -116,6 +116,19 @@ void main() {
     expect(undatedPages(undated, history), 600);
   });
 
+  test('pages found after the reading still count', () async {
+    final id = await add('Kobo');
+    await library.setRead(id, true, at: DateTime(2024, 5, 6));
+    final game = await add('Jeu');
+    await library.setRead(game, true, at: DateTime(2024, 5, 6));
+    await (db.update(db.books)).write(const BooksCompanion(totalPages: Value(300)));
+    final books = await db.select(db.books).get();
+    final history = await db.readHistoryDao.watchAllHistory().first;
+    expect(allPagesRead(books, history, games: {game}), 300);
+    expect(periodPagesRead(books, history, const [], (d) => d.year == 2024, games: {game}), 300);
+    expect(periodPagesRead(books, history, const [], (d) => d.year == 2026, games: {game}), 0);
+  });
+
   test('one tap marks as read, another takes it back', () async {
     final id = await add('Livre');
     await library.setRead(id, true);

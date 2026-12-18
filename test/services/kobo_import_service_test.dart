@@ -36,13 +36,17 @@ void main() {
     await executor.runCustom(
         'CREATE TABLE content (ContentID TEXT, ContentType TEXT, Title TEXT, Attribution TEXT, Description TEXT, '
         'Publisher TEXT, Series TEXT, SeriesNumber TEXT, ISBN TEXT, Language TEXT, ReadStatus INTEGER, '
-        'DateLastRead TEXT, LastTimeFinishedReading TEXT, Accessibility INTEGER)', const []);
+        'DateLastRead TEXT, LastTimeFinishedReading TEXT, Accessibility INTEGER, BookID TEXT, WordCount INTEGER, '
+        'StorePages INTEGER)', const []);
+    await executor.runCustom("INSERT INTO content (ContentID, ContentType, BookID, WordCount) VALUES "
+        "('2!a', '9', '2', 27200), ('2!b', '9', '2', 27200), ('4!a', '9', '4', 900), ('4!b', '9', '4', 0)", const []);
     for (final row in rows) {
       await executor.runInsert(
           'INSERT INTO content (ContentID, ContentType, Title, Attribution, Description, Series, SeriesNumber, ISBN, '
           'ReadStatus, DateLastRead, LastTimeFinishedReading, Accessibility) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           row);
     }
+    await executor.runCustom("UPDATE content SET StorePages = 310 WHERE ContentID = '1'", const []);
     await executor.close();
     return file;
   }
@@ -61,6 +65,8 @@ void main() {
   test('only the own books of the e-reader are read', () async {
     final books = await KoboImportService.read(await kobo(rows));
     expect(books.map((b) => b.title), ['Copié', 'Le Dernier Voeu', 'Mansfield Park', 'Mörk']);
+    // From the shop, from the words, then unknown: a chapter was not counted.
+    expect(books.map((b) => b.pages), [null, 310, 200, null]);
     final wish = books[1];
     expect((wish.author, wish.description, wish.series, wish.seriesNumber, wish.isbn, wish.status, wish.readAt?.toUtc()),
         ('Andrzej Sapkowski, Laurence Dyèvre', 'Un résumé & plus', 'Sorceleur', 1, '9782811205065', ReadingStatus.read,
@@ -93,5 +99,13 @@ void main() {
     expect(items['Mansfield Park']!.isPrivate, isFalse);
 
     expect((await service.candidates(books)).map((c) => c.book.title), ['Copié']);
+
+    // Imported by an earlier version, without its pages.
+    await (db.update(db.books)).write(const BooksCompanion(totalPages: Value(null)));
+    final again = await service.candidates(books);
+    expect(again.map((c) => (c.book.title, c.action)),
+        [('Copié', KoboAction.add), ('Le Dernier Voeu', KoboAction.update), ('Mansfield Park', KoboAction.update)]);
+    await service.import(again.skip(1));
+    expect((await db.bookDao.getBook(wish.book.id))!.totalPages, 310);
   });
 }

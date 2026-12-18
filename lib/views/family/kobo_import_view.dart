@@ -227,7 +227,7 @@ class _KoboImportViewState extends ConsumerState<KoboImportView> {
         if (day != null) _t('Lu le ${formatDay(context, day)}', 'Read on ${formatDay(context, day)}'),
         if (candidate.action == KoboAction.paper)
           _t('Vous l\'avez sur papier : la lecture y sera notée.', 'You have it on paper: the reading is recorded there.'),
-        if (candidate.action == KoboAction.update) _t('Déjà importé, lu depuis.', 'Already imported, read since.'),
+        if (candidate.action == KoboAction.update) _t('Déjà importé, à mettre à jour.', 'Already imported, to be updated.'),
       ].join('\n')),
       secondary: !_canBePrivate(candidate)
           ? null
