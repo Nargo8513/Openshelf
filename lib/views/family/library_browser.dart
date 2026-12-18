@@ -11,6 +11,7 @@ import '../../controllers/display_preferences_controller.dart';
 import '../../models/display_preferences.dart';
 import '../../services/database.dart';
 import '../../utils/book_groups.dart';
+import '../../utils/text_fold.dart';
 import '../../widgets/book_cover.dart';
 import '../book_detail/book_detail_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
@@ -253,7 +254,8 @@ class _GroupCard extends ConsumerWidget {
       final home = marks?.homes[book.id];
       if (numbered) return home ?? '';
       return [
-        if (series != null && number != null) t('$series, tome $number', '$series, volume $number') else book.author,
+        if (series != null && number != null) t('$series, tome $number', '$series, volume $number')
+        else authorsOnly(book.author.split(RegExp(r'\s*[,;]\s*')), book.translator).join(', '),
         ?home,
       ].where((s) => s.isNotEmpty).join(' · ');
     }
@@ -361,7 +363,13 @@ class _GroupCard extends ConsumerWidget {
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Expanded(child: cover), const SizedBox(height: 6), title, details],
+                  children: [
+                    Expanded(child: cover),
+                    const SizedBox(height: 6),
+                    // Always two lines high, so that the covers of a row match.
+                    SizedBox(height: MediaQuery.textScalerOf(context).scale(13) * 2.6, child: title),
+                    details,
+                  ],
                 ),
         ),
       ),
