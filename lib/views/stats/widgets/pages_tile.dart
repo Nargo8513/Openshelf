@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../controllers/books_controller.dart';
 import '../../../controllers/reading_log_controller.dart';
+import '../../../controllers/undated_reads_controller.dart';
 import '../../../services/database.dart';
 import '../../../l10n/l10n_extension.dart';
 import 'stats_period.dart';
@@ -18,7 +20,13 @@ class PagesTile extends ConsumerWidget {
 
     final int? pages;
     if (period == StatsPeriod.allTime) {
-      pages = ref.watch(totalPagesReadProvider).value;
+      final games = ref.watch(gameIdsProvider).value ?? const <int>{};
+      final history = ref.watch(allReadHistoryProvider).value;
+      final undated = ref.watch(undatedReadsProvider);
+      pages = history == null || undated == null
+          ? null
+          : history.where((h) => !games.contains(h.bookId)).fold<int>(0, (sum, h) => sum + h.progress) +
+              undatedPages(undated, history);
     } else {
       pages = ref.watch(allReadingLogsProvider).value
           ?.where((l) => l.medium == ReadingMedium.text && period.contains(l.date))

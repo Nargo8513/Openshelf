@@ -5,6 +5,7 @@ import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:openshelf/controllers/undated_reads_controller.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/game_lookup_service.dart';
@@ -100,6 +101,18 @@ void main() {
     expect(series.volume(8)!.place, ItemPlace.owned);
     expect((await library.hiddenBookIds()).length, 7);
     await expectLater(library.addVolumes('X', author: '', from: 3, to: 1, read: true), throwsArgumentError);
+  });
+
+  test('volumes read without a date count in the statistics', () async {
+    await library.addVolumes('One Piece', author: 'Oda', from: 1, to: 3, read: true);
+    await library.addVolumes('Naruto', author: 'Kishimoto', from: 1, to: 2, read: false);
+    await (db.update(db.books)).write(const BooksCompanion(totalPages: Value(200)));
+    await library.setRead(await add('Daté'), true);
+    final books = await db.select(db.books).get();
+    final history = await db.readHistoryDao.watchAllHistory().first;
+    final undated = undatedReads(books, history);
+    expect(undated.length, 3);
+    expect(undatedPages(undated, history), 600);
   });
 
   test('one tap marks as read, another takes it back', () async {

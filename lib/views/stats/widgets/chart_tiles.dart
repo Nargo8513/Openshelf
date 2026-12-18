@@ -7,6 +7,7 @@ import '../../../controllers/books_controller.dart';
 import '../../../models/stats_widget.dart';
 import '../../../services/database.dart';
 import '../../../l10n/l10n_extension.dart';
+import '../../settings/sections/family_section.dart' show familyText;
 import 'widget_header.dart';
 
 class AddedOverTimeTile extends ConsumerWidget {
@@ -269,12 +270,13 @@ class ReadByYearTile extends ConsumerWidget {
           Expanded(
             child: booksAsync.maybeWhen(
               data: (books) {
-                final readBooks = books.where((b) => b.status == ReadingStatus.read && b.finishedAt != null).toList();
+                // Undated reads get their own bar, before the years.
+                final readBooks = books.where((b) => b.status == ReadingStatus.read).toList();
                 if (readBooks.isEmpty) return Center(child: Text(context.l10n.statsAddedNoData, style: const TextStyle(fontSize: 10)));
                 
                 final grouped = <int, int>{};
                 for (var b in readBooks) {
-                  final year = b.finishedAt!.year;
+                  final year = b.finishedAt?.year ?? 0;
                   grouped[year] = (grouped[year] ?? 0) + 1;
                 }
                 
@@ -319,7 +321,9 @@ class ReadByYearTile extends ConsumerWidget {
                             return SideTitleWidget(
                               meta: meta,
                               child: Text(
-                                sortedYears[idx].toString(), 
+                                sortedYears[idx] == 0
+                                    ? familyText(context, 'sans date', 'undated')
+                                    : sortedYears[idx].toString(),
                                 style: const TextStyle(fontSize: 9, color: Colors.grey, fontWeight: FontWeight.bold),
                               ),
                             );
