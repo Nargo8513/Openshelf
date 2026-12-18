@@ -17,6 +17,17 @@ class GameDetails {
 
   bool get isEmpty => minPlayers == null && maxPlayers == null && minutes == null && age == null;
 
+  /// Keeps what is known and takes the rest from [other]. Both numbers of
+  /// players go together.
+  GameDetails completedBy(GameDetails other) {
+    final players = minPlayers == null && maxPlayers == null;
+    return GameDetails(
+        minPlayers: players ? other.minPlayers : minPlayers,
+        maxPlayers: players ? other.maxPlayers : maxPlayers,
+        minutes: minutes ?? other.minutes,
+        age: age ?? other.age);
+  }
+
   bool playableBy(int players) {
     final low = minPlayers ?? maxPlayers;
     if (low == null) return false;

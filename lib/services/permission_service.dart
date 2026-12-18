@@ -81,6 +81,16 @@ class PermissionService {
     }
   }
 
+  /// Opens a page in the browser of the phone.
+  static Future<void> openWebPage(String url) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _systemChannel.invokeMethod('openWebPage', {'url': url});
+    } catch (e) {
+      debugPrint('Opening a web page failed: $e');
+    }
+  }
+
   static Future<void> restartApp([String? activeIconName]) async {
     debugPrint('PermissionService: Triggering app restart (Icon: $activeIconName)...');
     if (Platform.isAndroid) {

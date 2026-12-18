@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../controllers/app_settings_controller.dart';
 import '../../../models/app_settings.dart';
 import '../../../l10n/l10n_extension.dart';
+import '../../family/bgg_widgets.dart';
 import '../../family/complete_records.dart';
 import '../widgets/section_header.dart';
 import 'family_section.dart' show familyText;
@@ -113,6 +114,8 @@ class SearchSection extends ConsumerWidget {
           currentKey: googleBooksApiKey,
           onSave: (key) => controller.setGoogleBooksApiKey(key),
         ),
+        const SizedBox(height: 12),
+        const BggTokenCard(),
       ],
     );
   }

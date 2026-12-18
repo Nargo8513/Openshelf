@@ -20,6 +20,7 @@ import '../book_form/book_form_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'complete_records.dart';
 import 'family_dialogs.dart';
+import 'game_picker_view.dart';
 import 'games_view.dart';
 
 /// Scans a book or a game, says whether the family already has it, then adds
@@ -105,9 +106,16 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
     // Unknown everywhere: the scanned number is kept, the rest is typed in.
     page = BookFormView(prefill: found ?? BookSearchResult(title: '', authors: const [], isbn: code, source: ''));
   } else {
-    final game = await navigator.push<BookSearchResult>(MaterialPageRoute(builder: (_) => GamePickerView(code: code)));
+    final game = await navigator.push<GameMatch>(MaterialPageRoute(builder: (_) => GamePickerView(code: code)));
     if (game == null || !navigator.mounted) return;
-    page = GameFormView(prefill: game);
+    page = GameFormView(
+        game: game.details,
+        prefill: BookSearchResult(
+            title: game.name,
+            authors: [if (game.designers.isNotEmpty) game.designers],
+            isbn: code,
+            coverUrl: game.imageUrl,
+            source: 'GameUPC'));
   }
 
   final pending = container.read(pendingAddProvider.notifier);
@@ -430,114 +438,3 @@ Future<(AddTarget?,)?> _askTarget(BuildContext context, BookSearchResult? found)
         ),
       ),
     );
-
-/// Lists the games matching a barcode. Returns a pre-filled form.
-class GamePickerView extends StatefulWidget {
-  final String code;
-  final GameLookupService? service;
-  const GamePickerView({super.key, required this.code, this.service});
-
-  @override
-  State<GamePickerView> createState() => _GamePickerViewState();
-}
-
-class _GamePickerViewState extends State<GamePickerView> {
-  final _title = TextEditingController();
-  List<GameMatch>? _matches;
-  bool _failed = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _search();
-  }
-
-  @override
-  void dispose() {
-    _title.dispose();
-    super.dispose();
-  }
-
-  Future<void> _search() async {
-    setState(() {
-      _matches = null;
-      _failed = false;
-    });
-    try {
-      final found = await (widget.service ?? GameLookupService()).find(widget.code, title: _title.text);
-      if (mounted) setState(() => _matches = found);
-    } catch (e) {
-      debugPrint('Game lookup failed: $e');
-      if (!mounted) return;
-      setState(() {
-        _matches = const [];
-        _failed = true;
-      });
-    }
-  }
-
-  void _choose(String title, String? imageUrl) => Navigator.pop(
-      context, BookSearchResult(title: title, authors: const [], isbn: widget.code, coverUrl: imageUrl, source: 'GameUPC'));
-
-  @override
-  Widget build(BuildContext context) {
-    final matches = _matches;
-    return Scaffold(
-      appBar: AppBar(title: Text(familyText(context, 'Jeu de société', 'Board game'))),
-      body: ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          if (matches == null)
-            const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
-          else ...[
-            if (matches.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(_failed
-                    ? familyText(context, 'La base de jeux ne répond pas. Tape le nom et ajoute-le à la main.',
-                        'The game database is not responding. Type the name and add it by hand.')
-                    : familyText(context, 'Jeu inconnu. Tape son nom pour le chercher ou l\'ajouter.',
-                        'Unknown game. Type its name to search or add it.')),
-              ),
-            for (final match in matches)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: SizedBox(
-                  width: 56,
-                  height: 56,
-                  child: match.imageUrl == null
-                      ? const Icon(Icons.casino_outlined)
-                      : Image.network(match.imageUrl!,
-                          fit: BoxFit.cover, cacheWidth: 168, errorBuilder: (_, _, _) => const Icon(Icons.casino_outlined)),
-                ),
-                title: Text(match.name),
-                onTap: () => _choose(match.name, match.imageUrl),
-              ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _title,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _search(),
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(labelText: familyText(context, 'Nom du jeu', 'Game name')),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                FilledButton.tonal(
-                    onPressed: _title.text.trim().isEmpty ? null : _search,
-                    child: Text(familyText(context, 'Chercher ce nom', 'Search this name'))),
-                OutlinedButton(
-                    onPressed: _title.text.trim().isEmpty ? null : () => _choose(_title.text.trim(), null),
-                    child: Text(familyText(context, 'Ajouter à la main', 'Add by hand'))),
-              ],
-            ),
-            const SizedBox(height: 24),
-            Text('GameUPC, BoardGameGeek', style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ],
-      ),
-    );
-  }
-}

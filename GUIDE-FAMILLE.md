@@ -75,7 +75,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Lu ensemble :** le livre est marqué lu sur les deux téléphones à la synchronisation suivante. L'annuler ne concerne que son propre téléphone.
 - **Garder pour moi :** le livre reste sur ce téléphone et quitte le dossier partagé. Il faut alors une sauvegarde exportée pour ne pas le perdre.
 - **Liseuse Kobo :** Réglages > Données > Liseuse Kobo, avec une copie de `.kobo/KoboReader.sqlite`. Ce fichier contient les clés du compte Kobo : ne pas le mettre dans le dossier partagé, et le supprimer ensuite.
-- **Ludothèque :** les jeux de société, avec filtres par nombre de joueurs et durée. Joueurs, durée et âge se saisissent à la main.
+- **Ludothèque :** les jeux de société, avec filtres par nombre de joueurs et durée. Avec un token BoardGameGeek (Réglages > Recherche, sur chaque téléphone), joueurs, durée, âge et image arrivent au scan, et « Compléter tous les jeux » remplit ceux déjà enregistrés. Sans token, ils se saisissent à la main. Le token est personnel : jamais sur GitHub ni dans le dossier partagé.
 - **Étagères :** « Lu par » chacun et « Lu par les deux » se remplissent seules.
 - **Suivi :** Mes séries, À rendre, À acheter, Prêtés.
 - **Fiche :** « Je l'ai lu » (un appui pour l'annuler), Prêter, C'est un emprunt, À acheter.
@@ -93,4 +93,4 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - La modification la plus récente l'emporte. Supprimer un livre le supprime aussi chez l'autre, avec ses commentaires et son historique. Au-delà de 5 livres et de 20 % de la bibliothèque, une confirmation est demandée.
 - Le mot de passe est enregistré sur le téléphone, dans l'espace privé de l'app, hors des sauvegardes Android.
 - Un scan de livre envoie son ISBN à la BnF et aux sources activées dans les réglages (Google Books, Open Library, Inventaire).
-- Le scan des jeux envoie le code-barres à GameUPC, par son accès de test public.
+- Le scan des jeux envoie le code-barres à GameUPC, par son accès de test public. Avec un token, le nom du jeu est aussi envoyé à BoardGameGeek.

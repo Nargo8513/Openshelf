@@ -16,6 +16,7 @@ class AppSettings {
   final List<BookSearchServer> searchServers;
   final List<BookSearchServer> disabledSearchServers;
   final String? googleBooksApiKey;
+  final String? bggToken;
   final int libraryGridColumns;
   final bool autoNoCoverShelf;
   final bool compressImages;
@@ -38,6 +39,7 @@ class AppSettings {
     ],
     this.disabledSearchServers = const [],
     this.googleBooksApiKey,
+    this.bggToken,
     this.libraryGridColumns = 3,
     this.autoNoCoverShelf = true,
     this.compressImages = true,
@@ -59,6 +61,8 @@ class AppSettings {
     List<BookSearchServer>? disabledSearchServers,
     String? googleBooksApiKey,
     bool clearGoogleBooksApiKey = false,
+    String? bggToken,
+    bool clearBggToken = false,
     int? libraryGridColumns,
     bool? autoNoCoverShelf,
     bool? compressImages,
@@ -78,6 +82,7 @@ class AppSettings {
       searchServers: searchServers ?? this.searchServers,
       disabledSearchServers: disabledSearchServers ?? this.disabledSearchServers,
       googleBooksApiKey: clearGoogleBooksApiKey ? null : (googleBooksApiKey ?? this.googleBooksApiKey),
+      bggToken: clearBggToken ? null : (bggToken ?? this.bggToken),
       libraryGridColumns: libraryGridColumns ?? this.libraryGridColumns,
       autoNoCoverShelf: autoNoCoverShelf ?? this.autoNoCoverShelf,
       compressImages: compressImages ?? this.compressImages,

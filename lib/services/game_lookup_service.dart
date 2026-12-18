@@ -3,13 +3,28 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+import 'family_library.dart';
 import 'http_utils.dart';
 
 class GameMatch {
   final String name;
   final String? imageUrl;
   final int confidence;
-  const GameMatch(this.name, this.imageUrl, this.confidence);
+
+  /// Its number on BoardGameGeek.
+  final int? id;
+  final String? thumbnailUrl;
+  final int? year;
+  final String designers;
+  final GameDetails details;
+  const GameMatch(this.name, this.imageUrl, this.confidence,
+      {this.id, this.thumbnailUrl, this.year, this.designers = '', this.details = const GameDetails()});
+
+  /// Keeps the name, often the one in the language that was searched.
+  GameMatch completedBy(GameMatch? other) => other == null
+      ? this
+      : GameMatch(name, other.imageUrl ?? imageUrl, confidence,
+          id: id, thumbnailUrl: other.thumbnailUrl, year: other.year, designers: other.designers, details: other.details);
 }
 
 /// Finds board games by barcode with GameUPC (https://gameupc.com), a
@@ -46,6 +61,7 @@ class GameLookupService {
         entry['name'] as String,
         image is String && image.startsWith('https://') ? image : null,
         confidence is num ? confidence.round() : 0,
+        id: int.tryParse('${entry['id']}'),
       ));
     }
     matches.sort((a, b) => b.confidence.compareTo(a.confidence));

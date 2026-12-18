@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:openshelf/controllers/undated_reads_controller.dart';
+import 'package:openshelf/services/bgg_service.dart';
 import 'package:openshelf/services/daos/book_dao.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
@@ -243,6 +244,42 @@ void main() {
     expect(found.map((g) => g.name), ['Gloomhaven', 'Autre']);
     expect(found.first.imageUrl, 'https://cf.geekdo-images.com/a.jpg');
     expect(GameLookupService.parse('{"status":"ok"}'), isEmpty);
+  });
+
+  test('BoardGameGeek fills the missing details only', () async {
+    const search = '<items total="2"><item type="boardgame" id="13"><name type="alternate" value="Les Colons &amp; Cie"/>'
+        '</item><item type="boardgame" id="99"><name type="primary" value="Les Colons &amp; Cie 2"/></item></items>';
+    const things = '<items><item type="boardgame" id="13"><thumbnail>https://x/t.jpg</thumbnail>'
+        '<name type="primary" sortindex="1" value="Catan" /><yearpublished value="1995" />'
+        '<minplayers value="3" /><maxplayers value="4" /><playingtime value="120" /><minage value="0" />'
+        '<link type="boardgamedesigner" id="11" value="Klaus Teuber" /></item></items>';
+    final calls = <String>[];
+    final service = BggService('secret', pause: Duration.zero, client: MockClient((request) async {
+      expect(request.url.host, 'boardgamegeek.com');
+      expect(request.headers['Authorization'], 'Bearer secret');
+      calls.add(request.url.path);
+      return http.Response(request.url.path.endsWith('search') ? search : things, 200);
+    }));
+    final found = await service.search('Les colons & cie');
+    expect(found.map((g) => g.id), [13, 99]);
+    expect((found.first.name, found.first.designers, found.first.year), ('Les Colons & Cie', 'Klaus Teuber', 1995));
+    expect(found.first.details.age, isNull);
+
+    final id = await add('Les Colons & Cie');
+    await library.addCategory(id, FamilyLibrary.gameCategory);
+    await library.setGame(id, const GameDetails(minutes: 75));
+    final unknown = await add('Autre');
+    await library.addCategory(unknown, FamilyLibrary.gameCategory);
+    calls.clear();
+    final games = (await library.load()).items.where(BggService.isIncomplete).toList();
+    expect(await service.complete(library, games), 1);
+    expect(calls, ['/xmlapi2/search', '/xmlapi2/search', '/xmlapi2/thing']);
+    final game = (await item(id)).game;
+    expect((game.minPlayers, game.maxPlayers, game.minutes), (3, 4, 75));
+    expect((await item(unknown)).game.isEmpty, isTrue);
+
+    final refused = BggService('x', client: MockClient((_) async => http.Response('', 401)));
+    await expectLater(refused.search('a'), throwsA(isA<BggTokenException>()));
   });
 
   test('folders are listed without the current one', () async {

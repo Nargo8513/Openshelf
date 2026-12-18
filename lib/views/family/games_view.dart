@@ -10,6 +10,7 @@ import '../../models/book_search_result.dart';
 import '../../services/cover_service.dart';
 import '../../services/database.dart';
 import '../../services/family_library.dart';
+import '../../services/game_lookup_service.dart';
 import '../../utils/text_fold.dart';
 import '../../widgets/add_entity_fab.dart';
 import '../../widgets/book_cover.dart';
@@ -18,7 +19,9 @@ import '../book_detail/book_detail_view.dart';
 import '../book_detail/widgets/family_card.dart';
 import '../book_form/widgets/form_components.dart' show RatingSelector;
 import '../settings/sections/family_section.dart' show familyText;
+import 'bgg_widgets.dart';
 import 'family_dialogs.dart';
+import 'game_picker_view.dart';
 import 'package:drift/drift.dart' show Value;
 
 /// "2-4 joueurs · 45 min · 10+", from what is known.
@@ -144,6 +147,8 @@ class _GamesViewState extends ConsumerState<GamesView> {
                   onTap: () =>
                       Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: item.book))),
                 ),
+              if (ref.watch(bggServiceProvider) != null)
+                const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: BggCredit()),
             ],
           );
         },
@@ -275,6 +280,28 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
     setState(() => _cover = path);
   }
 
+  /// Fills the empty fields from a game chosen on BoardGameGeek.
+  Future<void> _find() async {
+    final found = await Navigator.push<GameMatch>(
+        context, MaterialPageRoute(builder: (_) => GamePickerView(title: _title.text.trim())));
+    if (found == null || !mounted) return;
+    final known = GameDetails(
+            minPlayers: int.tryParse(_min.text),
+            maxPlayers: int.tryParse(_max.text),
+            minutes: int.tryParse(_minutes.text),
+            age: int.tryParse(_age.text))
+        .completedBy(found.details);
+    setState(() {
+      if (_title.text.trim().isEmpty) _title.text = found.name;
+      if (_author.text.trim().isEmpty) _author.text = found.designers;
+      _min.text = known.minPlayers?.toString() ?? '';
+      _max.text = known.maxPlayers?.toString() ?? '';
+      _minutes.text = known.minutes?.toString() ?? '';
+      _age.text = known.age?.toString() ?? '';
+    });
+    if (_cover == null && found.imageUrl != null) await _download(found.imageUrl!);
+  }
+
   Future<void> _photo({required bool camera}) async {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
@@ -380,6 +407,14 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
               ],
             ),
             const SizedBox(height: 16),
+            if (ref.watch(bggServiceProvider) != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _find,
+                    icon: const Icon(Icons.travel_explore),
+                    label: Text(t('Compléter avec BoardGameGeek', 'Complete with BoardGameGeek'))),
+              ),
             TextFormField(
                 controller: _title,
                 textCapitalization: TextCapitalization.sentences,

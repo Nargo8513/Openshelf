@@ -34,6 +34,17 @@ class MainActivity : FlutterActivity() {
                     openAllFilesSettings()
                     result.success(null)
                 }
+                "openWebPage" -> {
+                    val url = call.argument<String>("url") ?: ""
+                    if (url.startsWith("https://")) {
+                        try {
+                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        } catch (e: android.content.ActivityNotFoundException) {
+                            Log.w("Openshelf", "No browser installed")
+                        }
+                    }
+                    result.success(null)
+                }
                 "restartApp" -> {
                     val iconName = call.argument<String?>("iconName")
                     Log.i("Openshelf", "Native restartApp called")

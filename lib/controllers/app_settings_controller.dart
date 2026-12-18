@@ -17,6 +17,7 @@ class AppSettingsController extends Notifier<AppSettings> {
   static const _keySearchServers = 'app_search_servers';
   static const _keyDisabledSearchServers = 'app_disabled_search_servers';
   static const _keyGoogleApiKey = 'app_google_api_key';
+  static const _keyBggToken = 'app_bgg_token';
   static const _keyLibraryColumns = 'app_library_columns';
   static const _keyAutoNoCoverShelf = 'app_auto_no_cover_shelf';
   static const _keyCompressImages = 'app_compress_images';
@@ -106,6 +107,7 @@ class AppSettingsController extends Notifier<AppSettings> {
       ],
       disabledSearchServers: disabledServers ?? const [],
       googleBooksApiKey: googleApiKey,
+      bggToken: prefs.getString(_keyBggToken),
       libraryGridColumns: gridColumns,
       autoNoCoverShelf: autoNoCover,
       compressImages: compressImages,
@@ -201,6 +203,15 @@ class AppSettingsController extends Notifier<AppSettings> {
       ref.read(sharedPrefsProvider).remove(_keyGoogleApiKey);
     } else {
       ref.read(sharedPrefsProvider).setString(_keyGoogleApiKey, key);
+    }
+  }
+
+  void setBggToken(String? token) {
+    state = state.copyWith(bggToken: token, clearBggToken: token == null);
+    if (token == null) {
+      ref.read(sharedPrefsProvider).remove(_keyBggToken);
+    } else {
+      ref.read(sharedPrefsProvider).setString(_keyBggToken, token);
     }
   }
 
