@@ -16,6 +16,7 @@ import 'package:openshelf/services/supabase_store.dart';
 import 'package:openshelf/services/webdav_client.dart';
 import 'package:openshelf/utils/book_classes.dart';
 import 'package:openshelf/utils/book_groups.dart';
+import 'package:openshelf/utils/game_draw.dart';
 
 void main() {
   late AppDatabase db;
@@ -258,6 +259,41 @@ void main() {
     await library.addWish(wish);
     await library.markBought(wish, home: 'Chez maman');
     expect(((await item(wish)).place, (await item(wish)).home), (ItemPlace.owned, 'Chez maman'));
+  });
+
+  test('a game is drawn among those that fit', () async {
+    Future<int> game(String title, GameDetails details) async {
+      final id = await add(title);
+      await library.addCategory(id, FamilyLibrary.gameCategory);
+      await library.setGame(id, details);
+      return id;
+    }
+
+    final short = await game('Court', const GameDetails(minPlayers: 2, maxPlayers: 4, minutes: 20));
+    final other = await game('Autre', const GameDetails(minPlayers: 2, maxPlayers: 5, minutes: 30));
+    await game('Long', const GameDetails(minPlayers: 2, maxPlayers: 4, minutes: 120));
+    final blank = await game('Inconnu', const GameDetails());
+    final lent = await game('Prêté', const GameDetails(minPlayers: 2, maxPlayers: 4, minutes: 20));
+    await library.lend(lent, person: 'Léa');
+    final away = await game('Ailleurs', const GameDetails(minPlayers: 2, maxPlayers: 4, minutes: 20));
+    await library.setHome(away, 'Chez maman');
+    await add('Un livre');
+
+    final items = (await library.load()).items;
+    expect(GameDraw.atHand(items).map((g) => g.book.id), isNot(contains(lent)));
+    final near = GameDraw.atHand(items, home: 'Chez papa');
+    expect(near.map((g) => g.book.id), isNot(contains(away)));
+    final fitting = [for (final g in near) if (GameDraw.fits(g, players: 3, minutes: 30)) g];
+    expect(fitting.map((g) => g.book.id).toSet(), {short, other});
+    expect([for (final g in near) if (GameDraw.lacksDetails(g, players: 3)) g.book.id], [blank]);
+
+    final draw = GameDraw();
+    final first = draw.next(fitting);
+    final second = draw.next(fitting, current: first);
+    final third = draw.next(fitting, current: second);
+    expect({first!.book.id, second!.book.id}, {short, other});
+    expect(third!.book.id, isNot(second.book.id));
+    expect(draw.next(const []), isNull);
   });
 
   test('type and genres follow the series', () async {

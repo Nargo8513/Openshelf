@@ -21,6 +21,7 @@ import '../book_form/widgets/form_components.dart' show RatingSelector;
 import '../settings/sections/family_section.dart' show familyText;
 import 'bgg_widgets.dart';
 import 'family_dialogs.dart';
+import 'game_draw_view.dart';
 import 'game_picker_view.dart';
 import 'package:drift/drift.dart' show Value;
 
@@ -78,7 +79,18 @@ class _GamesViewState extends ConsumerState<GamesView> {
     String t(String fr, String en) => familyText(context, fr, en);
     final data = ref.watch(familyDataProvider);
     return Scaffold(
-      appBar: AppBar(title: Text(t('Ludothèque', 'Games'))),
+      appBar: AppBar(
+        title: Text(t('Ludothèque', 'Games')),
+        actions: [
+          TextButton.icon(
+            onPressed: () => Navigator.push(context,
+                MaterialPageRoute<void>(builder: (_) => GameDrawView(players: _players, minutes: _minutes))),
+            icon: const Icon(Icons.casino_outlined),
+            label: Text(t('On joue à quoi ?', 'What do we play?')),
+          ),
+          const SizedBox(width: 8),
+        ],
+      ),
       floatingActionButton: const AddEntityFab(),
       body: data.when(
         skipLoadingOnReload: true,
@@ -100,14 +112,14 @@ class _GamesViewState extends ConsumerState<GamesView> {
                       prefixIcon: const Icon(Icons.search), hintText: t('Chercher un jeu', 'Search a game')),
                 ),
               ),
-              _Chips<int>(
+              ChipRow<int>(
                 label: t('Joueurs', 'Players'),
                 values: const [1, 2, 3, 4, 5, 6, 8],
                 text: (v) => '$v',
                 selected: _players,
                 onSelected: (v) => setState(() => _players = v),
               ),
-              _Chips<int>(
+              ChipRow<int>(
                 label: t('Durée', 'Time'),
                 values: const [15, 30, 60, 90, 120],
                 text: (v) => '≤ $v min',
@@ -157,14 +169,16 @@ class _GamesViewState extends ConsumerState<GamesView> {
   }
 }
 
-class _Chips<T> extends StatelessWidget {
+/// One choice among a few values, or none.
+class ChipRow<T> extends StatelessWidget {
   final String label;
   final List<T> values;
   final String Function(T) text;
   final T? selected;
   final ValueChanged<T?> onSelected;
-  const _Chips(
-      {required this.label, required this.values, required this.text, required this.selected, required this.onSelected});
+  const ChipRow(
+      {super.key,
+      required this.label, required this.values, required this.text, required this.selected, required this.onSelected});
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
