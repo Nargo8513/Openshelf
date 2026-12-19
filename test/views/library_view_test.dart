@@ -190,10 +190,19 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.text('Other Book'), findsOneWidget);
+    // The menu opens over several frames, and only applies the choice in the
+    // one after it was made.
+    Future<void> settle() async {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
     await tester.tap(find.text('Type'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.tap(find.text('BD').last);
-    await tester.pump(const Duration(milliseconds: 500));
+    await settle();
+    await tester.tap(find.widgetWithText(MenuItemButton, 'BD'));
+    await settle();
+    expect(find.widgetWithText(FilterChip, 'BD'), findsOneWidget);
     expect(find.text('Sorted Book'), findsOneWidget);
     expect(find.text('Other Book'), findsNothing);
 
