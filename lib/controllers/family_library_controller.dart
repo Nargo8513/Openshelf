@@ -2,7 +2,9 @@ import 'package:drift/drift.dart' show TableUpdate, TableUpdateQuery;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rxdart/rxdart.dart';
 
+import '../models/book_search_result.dart';
 import '../services/family_library.dart';
+import '../utils/book_classes.dart';
 import 'database_provider.dart';
 import 'family_sync_controller.dart';
 import 'library_grouping_controller.dart';
@@ -39,7 +41,10 @@ class PendingAdd {
   final String? person;
   final DateTime? due;
   final bool game;
-  const PendingAdd(this.target, {this.person, this.due, this.game = false});
+
+  /// Chosen after the scan; null when nothing was asked.
+  final BookClass? classes;
+  const PendingAdd(this.target, {this.person, this.due, this.game = false, this.classes});
 }
 
 class PendingAddController extends Notifier<PendingAdd?> {
@@ -48,9 +53,18 @@ class PendingAddController extends Notifier<PendingAdd?> {
 
   void set(PendingAdd? value) => state = value;
 
-  Future<void> applyTo(int bookId) async {
+  /// [found] is the online record the book was made from.
+  Future<void> applyTo(int bookId, {BookSearchResult? found}) async {
     final pending = state;
     final library = ref.read(familyLibraryProvider);
+    if (pending?.classes case final chosen?) {
+      await library.fillClasses(bookId, chosen);
+    } else {
+      final book = await ref.read(databaseProvider).bookDao.getBook(bookId);
+      final series = await library.seriesClasses(book?.collectionName);
+      await library.fillClasses(
+          bookId, found == null ? series : series.completedBy(BookClass.guess(found)));
+    }
     // A loan or a wish is in no house yet.
     final here = ref.read(hereProvider);
     if ((pending == null || pending.target == AddTarget.library) &&

@@ -7,7 +7,9 @@ import 'book_search_service.dart';
 import 'cover_service.dart';
 import 'database.dart';
 import 'google_books_service.dart';
+import '../utils/book_classes.dart';
 import '../utils/text_fold.dart';
+import 'family_library.dart';
 
 enum RecordField { title, subtitle, author, publisher, pages, year, language, translator, series, description, format, cover }
 
@@ -131,6 +133,15 @@ class RecordRefreshService {
     if (oldCover != null) await CoverService.deleteUnreferencedCovers(db, [oldCover]);
   }
 
+  /// Type and genres, only where there is none. What the rest of the series
+  /// is counts more than the catalogues.
+  Future<bool> classify(int bookId, BookSearchResult found) async {
+    final library = FamilyLibrary(db);
+    final book = await db.bookDao.getBook(bookId);
+    final series = await library.seriesClasses(book?.collectionName);
+    return library.fillClasses(bookId, series.completedBy(BookClass.guess(found)));
+  }
+
   /// Tells which edition a stored book is, and fills what is still empty.
   Future<void> identify(Book book, BookSearchResult found, {bool replaceIsbn = false}) async {
     final isbn = found.isbn;
@@ -146,6 +157,7 @@ class RecordRefreshService {
       for (final MapEntry(:key, :value) in (await compare(book, found)).entries)
         if (value.$1 == null || (provisional && key == RecordField.title)) key,
     });
+    await classify(book.id, found);
   }
 
   /// Fills the empty fields only. Returns whether something was added.
@@ -163,6 +175,7 @@ class RecordRefreshService {
       };
       await apply(book.id, found, missing);
       changed = missing.isNotEmpty;
+      if (await classify(book.id, found)) changed = true;
       current = await db.bookDao.getBook(book.id);
       if (current == null) return changed;
     }

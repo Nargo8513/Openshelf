@@ -29,6 +29,7 @@ import '../family/games_view.dart';
 import '../family/library_browser.dart';
 import '../family/library_filters.dart';
 import '../../services/family_library.dart';
+import '../../utils/book_classes.dart';
 import '../../utils/book_groups.dart';
 import '../../controllers/library_grouping_controller.dart';
 import '../settings/sections/family_section.dart' show familyText;
@@ -164,7 +165,9 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
     final booksAsync = ref.watch(filteredBooksProvider);
     final grouping = ref.watch(libraryGroupingProvider);
     final home = ref.watch(homeFilterProvider);
-    final homes = ref.watch(bookMarksProvider).value?.homes ?? const <int, String>{};
+    final marks = ref.watch(bookMarksProvider).value;
+    final homes = marks?.homes ?? const <int, String>{};
+    final classFilter = ref.watch(classFilterProvider);
     final sorting = ref.watch(displayPreferencesProvider.select((p) => (p.sortOrder.first, p.sortDirections['title'])));
     final complete = ref.watch(libraryBooksProvider).value;
     // The plain view also handles loading, errors and the empty library. A
@@ -174,9 +177,10 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
         ? null
         : [
             for (final b in loaded)
-              if (home == null ||
-                  (b.bookFormat != BookFormat.digital &&
-                      FamilyLibrary.sameLabel(homes[b.id] ?? FamilyLibrary.mainHome, home)))
+              if ((home == null ||
+                      (b.bookFormat != BookFormat.digital &&
+                          FamilyLibrary.sameLabel(homes[b.id] ?? FamilyLibrary.mainHome, home))) &&
+                  ClassFilterController.matches(classFilter, marks?.classes[b.id] ?? const BookClass()))
                 b,
           ];
     final shownIds = {for (final b in shown ?? const <Book>[]) b.id};

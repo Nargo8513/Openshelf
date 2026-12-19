@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../controllers/books_controller.dart';
 import '../../controllers/library_grouping_controller.dart';
 import '../../services/family_library.dart';
+import '../../utils/book_classes.dart';
 import '../settings/sections/family_section.dart' show familyText;
 
 class LibraryGroupingBar extends ConsumerWidget {
@@ -17,6 +18,7 @@ class LibraryGroupingBar extends ConsumerWidget {
     }
     homes.sort();
     final selected = ref.watch(homeFilterProvider);
+    final classes = ref.watch(classFilterProvider);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Column(
@@ -32,12 +34,27 @@ class LibraryGroupingBar extends ConsumerWidget {
             selected: {ref.watch(libraryGroupingProvider)},
             onSelectionChanged: (v) => ref.read(libraryGroupingProvider.notifier).set(v.first),
           ),
-          // Nothing to choose while every book is in the same house.
-          if (homes.isNotEmpty || selected != null)
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _ClassMenu(
+                  label: 'Type',
+                  selected: classes.kind,
+                  values: [
+                    for (final kind in BookClass.kinds) (kind, kind),
+                    (ClassFilterController.unsorted, familyText(context, 'À classer', 'Not sorted yet')),
+                  ],
+                  onSelected: ref.read(classFilterProvider.notifier).setKind,
+                ),
+                _ClassMenu(
+                  label: 'Genre',
+                  selected: classes.genre,
+                  values: [for (final genre in BookClass.allGenres) (genre, genre)],
+                  onSelected: ref.read(classFilterProvider.notifier).setGenre,
+                ),
+                // Nothing to choose while every book is in the same house.
+                if (homes.isNotEmpty || selected != null)
                   for (final home in [null, FamilyLibrary.mainHome, ...homes])
                     Padding(
                       padding: const EdgeInsets.only(right: 8, top: 4),
@@ -48,11 +65,44 @@ class LibraryGroupingBar extends ConsumerWidget {
                         onSelected: (_) => ref.read(homeFilterProvider.notifier).set(home),
                       ),
                     ),
-                ],
-              ),
+              ],
             ),
+          ),
         ],
       ),
     );
   }
+}
+
+/// A chip that opens the list of types or genres.
+class _ClassMenu extends StatelessWidget {
+  final String label;
+  final String? selected;
+  final List<(String, String)> values;
+  final ValueChanged<String?> onSelected;
+  const _ClassMenu({required this.label, required this.selected, required this.values, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(right: 8, top: 4),
+        child: MenuAnchor(
+          menuChildren: [
+            MenuItemButton(onPressed: () => onSelected(null), child: Text(familyText(context, 'Tous', 'All'))),
+            for (final (value, text) in values)
+              MenuItemButton(
+                onPressed: () => onSelected(value),
+                trailingIcon: value == selected ? const Icon(Icons.check) : null,
+                child: Text(text),
+              ),
+          ],
+          builder: (context, menu, _) => FilterChip(
+            visualDensity: VisualDensity.compact,
+            showCheckmark: false,
+            avatar: const Icon(Icons.arrow_drop_down),
+            label: Text(values.where((v) => v.$1 == selected).firstOrNull?.$2 ?? label),
+            selected: selected != null,
+            onSelected: (_) => menu.isOpen ? menu.close() : menu.open(),
+          ),
+        ),
+      );
 }

@@ -5,6 +5,7 @@ import '../../controllers/app_settings_controller.dart';
 import '../../controllers/database_provider.dart';
 import '../../models/book_search_result.dart';
 import '../../services/database.dart';
+import '../../services/family_library.dart';
 import '../../services/google_books_service.dart';
 import '../../services/record_refresh_service.dart';
 import '../settings/sections/family_section.dart' show familyText;
@@ -46,6 +47,7 @@ class _RefreshRecordButtonState extends ConsumerState<RefreshRecordButton> {
         messenger.showSnackBar(SnackBar(content: Text(sourcesText(context, null))));
         return;
       }
+      await service.classify(widget.book.id, found);
       final fields = await service.compare(widget.book, found);
       if (!mounted) return;
       final chosen = await showDialog<Set<RecordField>>(
@@ -169,7 +171,15 @@ class _CompleteRecordsButtonState extends ConsumerState<CompleteRecordsButton> {
       _progress = '…';
     });
     var completed = 0;
-    final books = (await db.select(db.books).get()).where(RecordRefreshService.isIncomplete).toList();
+    final library = FamilyLibrary(db);
+    await library.spreadClasses();
+    final books = [
+      for (final i in (await library.load()).items)
+        if (!i.isGame &&
+            (RecordRefreshService.isIncomplete(i.book) ||
+                (i.classes.kind == null && RecordRefreshService.isBookCode(i.book.isbn))))
+          i.book,
+    ];
     for (var i = 0; i < books.length; i++) {
       if (!mounted || _stop) break;
       setState(() => _progress = '${i + 1} / ${books.length}');
@@ -181,6 +191,7 @@ class _CompleteRecordsButtonState extends ConsumerState<CompleteRecordsButton> {
       // Stays gentle with free public services.
       if (i < books.length - 1) await Future<void>.delayed(const Duration(seconds: 1));
     }
+    await library.spreadClasses();
     if (!mounted) return;
     setState(() => _progress = null);
     messenger.showSnackBar(SnackBar(

@@ -4,6 +4,7 @@ import '../controllers/book_selection_controller.dart';
 import '../controllers/database_provider.dart';
 import '../l10n/l10n_extension.dart';
 import '../views/family/bulk_actions.dart';
+import '../views/settings/sections/family_section.dart' show familyText;
 import 'library_app_bar.dart';
 import '../controllers/app_settings_controller.dart';
 
@@ -58,21 +59,14 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
         ),
         const SizedBox(width: 8),
 
-        // Bulk Duplicate Action
-        BoxedIconButton(
-          icon: Icons.copy,
-          onPressed: () async {
-            if (selectedIds.isEmpty) return;
-            final count = selectedIds.length;
-            final messenger = ScaffoldMessenger.of(context);
-            
-            await ref.read(databaseProvider).bookDao.bulkDuplicateBooks(selectedIds.toList());
-            selectionController.clear();
-            
-            messenger.showSnackBar(
-              SnackBar(content: Text(l10n.bulkDuplicateSuccess(count))),
-            );
-          },
+        // Mark as read: the quick way to update the library
+        FilledButton.tonal(
+          style: FilledButton.styleFrom(
+              minimumSize: const Size(40, 40),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
+          onPressed: selectedIds.isEmpty ? null : () => showBulkActions(context, selectedIds, read: true),
+          child: Text(familyText(context, 'Lu', 'Read')),
         ),
         const SizedBox(width: 8),
 

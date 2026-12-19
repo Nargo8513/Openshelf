@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/native.dart';
 import 'package:openshelf/views/library/library_view.dart';
 import 'package:openshelf/services/database.dart';
+import 'package:openshelf/services/family_library.dart';
+import 'package:openshelf/utils/book_classes.dart';
 import 'package:openshelf/controllers/database_provider.dart';
 import 'package:openshelf/controllers/shared_prefs_provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -153,6 +155,46 @@ void main() {
     await tester.pump(const Duration(milliseconds: 600));
     expect(find.text('Chez maman'), findsOneWidget);
     expect(prefs.getString('family_here'), 'Chez maman');
+
+    await db.close();
+  });
+
+  testWidgets('The library can be limited to a type', (WidgetTester tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    for (final title in ['Sorted Book', 'Other Book']) {
+      final id = await db.bookDao.insertBook(
+          BooksCompanion.insert(title: title, author: 'A', status: ReadingStatus.wantToRead));
+      if (title == 'Sorted Book') await FamilyLibrary(db).setClasses(id, const BookClass('BD', {'Humour'}));
+    }
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          databaseProvider.overrideWithValue(db),
+          sharedPrefsProvider.overrideWithValue(prefs),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: [
+            AppLocalizations.delegate,
+            GlobalMaterialLocalizations.delegate,
+            GlobalWidgetsLocalizations.delegate,
+            GlobalCupertinoLocalizations.delegate,
+          ],
+          supportedLocales: [Locale('en')],
+          home: LibraryView(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Other Book'), findsOneWidget);
+    await tester.tap(find.text('Type'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.tap(find.text('BD').last);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Sorted Book'), findsOneWidget);
+    expect(find.text('Other Book'), findsNothing);
 
     await db.close();
   });

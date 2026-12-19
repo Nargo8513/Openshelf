@@ -286,6 +286,14 @@ class BnfService {
               : null,
       series: series,
       seriesNumber: volume,
+      // Form, subjects, class number and publisher's collection: together
+      // they often tell the type and the genre.
+      categories: {
+        for (final tag in const ['606', '608', '610']) ...[for (final field in tagged(tag)) ?sub(field, 'a')],
+        ?first('200', 'e'),
+        for (final field in tagged('225')) ...[?sub(field, 'a'), ?sub(field, 'e')],
+        if ((first('676', 'a') ?? '').startsWith('741.5')) 'bande dessinée',
+      }.toList(),
     );
   }
 

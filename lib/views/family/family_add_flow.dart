@@ -13,11 +13,13 @@ import '../../services/family_library.dart';
 import '../../services/bnf_service.dart';
 import '../../services/game_lookup_service.dart';
 import '../../services/record_refresh_service.dart';
+import '../../utils/book_classes.dart';
 import '../../utils/text_fold.dart';
 import '../barcode_scanner/barcode_scanner_view.dart';
 import '../book_detail/book_detail_view.dart';
 import '../book_form/book_form_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import 'class_chooser.dart';
 import 'complete_records.dart';
 import 'family_dialogs.dart';
 import 'game_picker_view.dart';
@@ -85,10 +87,15 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
     }
   }
 
-  final choice = await _askTarget(navigator.context, found);
+  // What the series already is, then what the catalogues say.
+  final guess = found == null
+      ? const BookClass()
+      : (await library.seriesClasses(found.series)).completedBy(BookClass.guess(found));
+  if (!navigator.mounted) return;
+  final choice = await _askTarget(navigator.context, found, isBook ? guess : null);
   if (choice == null || !navigator.mounted) return;
   final target = choice.$1;
-  if (target == null) return _addSeries(navigator, container, found!);
+  if (target == null) return _addSeries(navigator, container, found!, classes: choice.$2 ?? const BookClass());
   (String, DateTime?)? loan;
   if (target == AddTarget.borrowed) {
     final people = knownPeople(await library.load(), library: true);
@@ -119,7 +126,7 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
   }
 
   final pending = container.read(pendingAddProvider.notifier);
-  pending.set(PendingAdd(target, person: loan?.$1, due: loan?.$2));
+  pending.set(PendingAdd(target, person: loan?.$1, due: loan?.$2, classes: choice.$2));
   try {
     await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
   } finally {
@@ -190,7 +197,8 @@ Future<bool?> _askSame(BuildContext context, FamilyItem item) => showDialog<bool
     );
 
 /// From one scanned volume to the whole series.
-Future<void> _addSeries(NavigatorState navigator, ProviderContainer container, BookSearchResult found) async {
+Future<void> _addSeries(NavigatorState navigator, ProviderContainer container, BookSearchResult found,
+    {BookClass classes = const BookClass()}) async {
   final name = await BnfService.knownSeries(container.read(databaseProvider), found.series!) ?? found.series!;
   if (!navigator.mounted) return;
   final volumes = await _findVolumes(navigator, name, publisher: found.publisher, author: found.authors.join(', '));
@@ -213,7 +221,7 @@ Future<void> _addSeries(NavigatorState navigator, ProviderContainer container, B
           : familyText(context, 'Dernier tome connu de la BnF : $last. Corrige si besoin.',
               'Last volume in the catalogue: $last. Change it if needed.'));
   if (request == null || !navigator.mounted) return;
-  await _createVolumes(navigator, container, request, records: records);
+  await _createVolumes(navigator, container, request, records: records, classes: classes);
 }
 
 Future<Map<int, List<BookSearchResult>>?> _findVolumes(NavigatorState navigator, String series,
@@ -230,7 +238,7 @@ Future<void> addVolumes(NavigatorState navigator, {SeriesInfo? series}) async {
 }
 
 Future<void> _createVolumes(NavigatorState navigator, ProviderContainer container, VolumesRequest request,
-    {Map<int, BookSearchResult>? records}) async {
+    {Map<int, BookSearchResult>? records, BookClass classes = const BookClass()}) async {
   final context = navigator.context;
   final messenger = ScaffoldMessenger.of(context);
   String message;
@@ -247,6 +255,7 @@ Future<void> _createVolumes(NavigatorState navigator, ProviderContainer containe
           member: container.read(familySyncProvider).config?.name,
           home: container.read(hereProvider),
         );
+    await container.read(familyLibraryProvider).spreadClasses(series: request.series, classes: classes);
     if (!context.mounted) return;
     added = true;
     message = created == 0
@@ -360,6 +369,7 @@ Future<void> completeSeries(NavigatorState navigator, String name, {Map<int, Boo
       // Stays gentle with free public services.
       if (i < books.length - 1 && !stopped) await Future<void>.delayed(const Duration(seconds: 1));
     }
+    await library.spreadClasses(series: name);
   } catch (e) {
     debugPrint('Completing a series failed: $e');
   } finally {
@@ -411,10 +421,30 @@ Future<_Known?> _showKnown(BuildContext context, FamilyItem item, {String? copyF
       ),
     );
 
-/// Where the book goes. A null target means the whole series.
-Future<(AddTarget?,)?> _askTarget(BuildContext context, BookSearchResult? found) => showModalBottomSheet<(AddTarget?,)>(
-      context: context,
-      builder: (context) => SafeArea(
+/// Where the book goes, and what it is. A null target means the whole series.
+/// [classes] is null for a game.
+Future<(AddTarget?, BookClass?)?> _askTarget(BuildContext context, BookSearchResult? found, BookClass? classes) =>
+    showModalBottomSheet<(AddTarget?, BookClass?)>(
+        context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => _TargetSheet(found, classes));
+
+class _TargetSheet extends StatefulWidget {
+  final BookSearchResult? found;
+  final BookClass? classes;
+  const _TargetSheet(this.found, this.classes);
+
+  @override
+  State<_TargetSheet> createState() => _TargetSheetState();
+}
+
+class _TargetSheetState extends State<_TargetSheet> {
+  late var _classes = widget.classes;
+
+  @override
+  Widget build(BuildContext context) {
+    final found = widget.found;
+    final classes = _classes;
+    return SafeArea(
+      child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -422,19 +452,28 @@ Future<(AddTarget?,)?> _askTarget(BuildContext context, BookSearchResult? found)
                 title: Text(familyText(context, 'Vous ne l\'avez pas encore', 'You do not have it yet'),
                     style: Theme.of(context).textTheme.titleMedium),
                 subtitle: found == null ? null : Text(found.title)),
+            if (classes != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: ClassChips(value: classes, onChanged: (v) => setState(() => _classes = v))),
+              ),
             for (final (target, icon, label) in [
               (AddTarget.library, Icons.home_outlined, familyText(context, 'Il est à nous', 'It is ours')),
               (AddTarget.borrowed, Icons.handshake_outlined, familyText(context, 'On nous l\'a prêté', 'It is borrowed')),
               (AddTarget.wish, Icons.shopping_cart_outlined, familyText(context, 'À acheter', 'To buy')),
             ])
-              ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(context, (target,))),
+              ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(context, (target, classes))),
             if (found?.series != null)
               ListTile(
                   leading: const Icon(Icons.library_books_outlined),
                   title: Text(familyText(context, 'On a toute la série, ou plusieurs tomes',
                       'We have the whole series, or several volumes')),
-                  onTap: () => Navigator.pop(context, (null,))),
+                  onTap: () => Navigator.pop(context, (null, classes))),
           ],
         ),
       ),
     );
+  }
+}

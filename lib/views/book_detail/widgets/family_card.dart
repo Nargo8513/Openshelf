@@ -2,12 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../controllers/books_controller.dart';
+import '../../../controllers/database_provider.dart';
 import '../../../controllers/family_library_controller.dart';
 import '../../../controllers/library_grouping_controller.dart';
 import '../../../controllers/ownership_controller.dart';
 import '../../../services/database.dart';
 import '../../../services/family_library.dart';
 import '../../family/bulk_actions.dart';
+import '../../family/class_chooser.dart';
 import '../../family/complete_records.dart';
 import '../../family/family_actions.dart';
 import '../../family/family_add_flow.dart';
@@ -55,6 +57,29 @@ class FamilyCard extends ConsumerWidget {
           Wrap(
             spacing: 8,
             children: [
+              if (!game)
+                ActionChip(
+                  avatar: const Icon(Icons.category_outlined, size: 18),
+                  label: Text(item.classes.isEmpty
+                      ? familyText(context, 'Type et genre', 'Type and genre')
+                      : item.classes.label),
+                  onPressed: () async {
+                    final library = ref.read(familyLibraryProvider);
+                    final volumes = {
+                      for (final series in (await library.load()).series)
+                        if (series.volumes.values.any((v) => v.any((i) => i.book.id == book.id)))
+                          for (final i in series.volumes.values.expand((v) => v)) i.book.id,
+                    };
+                    if (!context.mounted) return;
+                    final chosen = await askClasses(context, item.classes, volumes: volumes.length);
+                    if (chosen == null) return;
+                    await ref.read(databaseProvider).transaction(() async {
+                      for (final id in chosen.series ? volumes : {book.id}) {
+                        await library.setClasses(id, chosen.value);
+                      }
+                    });
+                  },
+                ),
               if (item.home case final home?)
                 ActionChip(
                   avatar: const Icon(Icons.home_outlined, size: 18),

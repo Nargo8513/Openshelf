@@ -10,10 +10,12 @@ import '../../controllers/library_grouping_controller.dart';
 import '../../services/family_library.dart';
 import '../book_form/book_form_view.dart';
 import '../book_form/bulk_edit_view.dart';
+import '../../utils/book_classes.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import 'class_chooser.dart';
 import 'family_dialogs.dart';
 
-enum _Bulk { lend, recover, move, read, together, keep, share, edit }
+enum _Bulk { classify, lend, recover, move, read, together, keep, share, edit }
 
 /// Asks which volumes are concerned, every one by default.
 Future<(int, int)?> askRange(BuildContext context, Set<int> numbers) =>
@@ -170,8 +172,8 @@ Future<bool> confirmPrivate(BuildContext context, int count) async =>
     false;
 
 /// Lends, moves or marks several books at once. Books that cannot be
-/// concerned are left out and named.
-Future<void> showBulkActions(BuildContext context, Set<int> ids) async {
+/// concerned are left out and named. With [read], marks them as read at once.
+Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = false}) async {
   // The bar that starts this disappears with the selection.
   final navigator = Navigator.of(context, rootNavigator: true);
   final container = ProviderScope.containerOf(context, listen: false);
@@ -182,6 +184,7 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids) async {
   if (items.isEmpty) return;
   String t(String fr, String en) => familyText(navigator.context, fr, en);
 
+  final books = [for (final i in items) if (!i.isGame) i];
   final lendable = [for (final i in items) if (i.canBeLent) i];
   final lent = [for (final i in items) if (i.place == ItemPlace.lent) i];
   final movable = [for (final i in items) if (i.home != null && i.place != ItemPlace.wish && i.place != ItemPlace.returned) i];
@@ -192,7 +195,12 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids) async {
   final open = [for (final i in items) if (!i.isPrivate) i];
   final private = [for (final i in items) if (i.isPrivate) i];
 
-  final action = await showModalBottomSheet<_Bulk>(
+  if (read && unread.isEmpty) {
+    ScaffoldMessenger.of(navigator.context)
+        .showSnackBar(SnackBar(content: Text(t('Déjà marqué(s) comme lu(s)', 'Already marked as read'))));
+    return;
+  }
+  final action = read ? _Bulk.read : await showModalBottomSheet<_Bulk>(
     context: navigator.context,
     isScrollControlled: true,
     builder: (context) => SafeArea(
@@ -204,6 +212,7 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids) async {
                 title: Text(t('${items.length} livre(s) choisi(s)', '${items.length} book(s) selected'),
                     style: Theme.of(context).textTheme.titleMedium)),
             for (final (action, icon, label, count) in [
+              (_Bulk.classify, Icons.category_outlined, t('Type et genre', 'Type and genre'), books.length),
               (_Bulk.lend, Icons.handshake_outlined, t('Prêter', 'Lend'), lendable.length),
               (_Bulk.recover, Icons.assignment_return_outlined, t('Récupérer', 'Got them back'), lent.length),
               (_Bulk.move, Icons.home_outlined, t('Déplacer', 'Move'), movable.length),
@@ -233,13 +242,28 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids) async {
   Future<void> Function(FamilyItem)? undo;
   switch (action) {
     case _Bulk.edit:
-      final books = [for (final i in items) i.book];
-      if (books.length == 1) container.read(bookSelectionProvider.notifier).clear();
+      final records = [for (final i in items) i.book];
+      if (records.length == 1) container.read(bookSelectionProvider.notifier).clear();
       await navigator.push(MaterialPageRoute<void>(
-          builder: (_) => books.length == 1
-              ? BookFormView(existingBook: books.single)
-              : BulkEditView(selectedBookIds: [for (final b in books) b.id])));
+          builder: (_) => records.length == 1
+              ? BookFormView(existingBook: records.single)
+              : BulkEditView(selectedBookIds: [for (final b in records) b.id])));
       return;
+    case _Bulk.classify:
+      // Shows what they have in common; the rest is kept unless changed.
+      final first = books.first.classes;
+      final chosen = await askClasses(
+          navigator.context,
+          BookClass(books.every((i) => i.classes.kind == first.kind) ? first.kind : null,
+              books.every((i) => i.classes.label == BookClass(i.classes.kind, first.genres).label) ? first.genres : const {}));
+      if (chosen == null || !(chosen.kind || chosen.genres)) return;
+      done = books;
+      message = t('${done.length} livre(s) classé(s)', '${done.length} book(s) sorted');
+      apply = (i) => library.setClasses(
+          i.book.id,
+          BookClass(chosen.kind ? chosen.value.kind : i.classes.kind,
+              chosen.genres ? chosen.value.genres : i.classes.genres));
+      undo = (i) => library.setClasses(i.book.id, i.classes);
     case _Bulk.lend:
       final loan = await askLoan(navigator.context,
           title: t('Prêter ${lendable.length} livre(s)', 'Lend ${lendable.length} book(s)'),

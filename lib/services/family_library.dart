@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:drift/drift.dart';
 
+import '../utils/book_classes.dart';
 import 'database.dart';
 
 /// Where a book or game stands for the family.
@@ -73,6 +74,8 @@ class FamilyItem {
   bool get readByMe => book.status == ReadingStatus.read;
 
   bool get isGame => categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.gameCategory));
+
+  BookClass get classes => BookClass.of(categories);
 
   /// Members who asked for it.
   List<String> get wantedBy => [
@@ -162,7 +165,8 @@ class FamilyData {
 /// - "other" with a person: our own book, lent to that person;
 /// - category "À acheter": wish list;
 /// - category "Chez …": the house where the book is, the main one when absent;
-/// - category "Garder pour moi": never shared.
+/// - category "Garder pour moi": never shared;
+/// - categories of [BookClass]: type and genres.
 ///
 /// Categories are used because backups contain them.
 class FamilyLibrary {
@@ -501,6 +505,67 @@ class FamilyLibrary {
       await _removeCategories(bookId, (c) => sameLabel(c, privateCategory));
       _refresh();
     }
+  }
+
+  /// Replaces the type and the genres.
+  Future<void> setClasses(int bookId, BookClass classes) async {
+    await db.transaction(() async {
+      await _removeCategories(bookId, BookClass.isClass);
+      for (final name in [?classes.kind, ...classes.genres]) {
+        await _link(bookId, await db.tagDao.getOrCreateCategory(name));
+      }
+    });
+    _refresh();
+  }
+
+  /// Adds the type or the genres only where there is none. Returns whether
+  /// something was added.
+  Future<bool> fillClasses(int bookId, BookClass classes) async {
+    if (classes.isEmpty) return false;
+    final stored = BookClass.of([
+      for (final tag in await db.tagDao.watchTagsForBook(bookId).first)
+        if (tag.type == TagType.tag) tag.name,
+    ]);
+    final wanted = stored.completedBy(classes);
+    final missing = [
+      if (stored.kind == null) ?wanted.kind,
+      if (stored.genres.isEmpty) ...wanted.genres,
+    ];
+    for (final name in missing) {
+      await _link(bookId, await db.tagDao.getOrCreateCategory(name));
+    }
+    if (missing.isNotEmpty) _refresh();
+    return missing.isNotEmpty;
+  }
+
+  /// What the volumes of a series are, the most frequent type first.
+  Future<BookClass> seriesClasses(String? series) async {
+    final name = series?.trim() ?? '';
+    if (name.isEmpty) return const BookClass();
+    final rows = await db.customSelect(
+        'SELECT t.name AS name FROM tags c JOIN book_tags s ON s.tag_id = c.id JOIN book_tags bt ON bt.book_id = s.book_id '
+        "JOIN tags t ON t.id = bt.tag_id AND t.type = 'tag' WHERE c.type = 'collection' AND LOWER(c.name) = LOWER(?) "
+        'GROUP BY t.name ORDER BY COUNT(*) DESC',
+        variables: [Variable<String>(name)]).get();
+    return BookClass.of([for (final row in rows) row.data['name'] as String]);
+  }
+
+  /// Gives every volume of the series, or of all of them, the type and genres
+  /// known for the others. [classes] comes first. Returns the books changed.
+  Future<int> spreadClasses({String? series, BookClass classes = const BookClass()}) async {
+    var changed = 0;
+    final all = (await load()).series;
+    await db.transaction(() async {
+      for (final s in all) {
+        if (series != null && !sameLabel(s.name, series)) continue;
+        final wanted = classes.completedBy(await seriesClasses(s.name));
+        if (wanted.isEmpty) continue;
+        for (final item in s.volumes.values.expand((v) => v)) {
+          if (await fillClasses(item.book.id, wanted)) changed++;
+        }
+      }
+    });
+    return changed;
   }
 
   Future<void> setVolume(int bookId, String series, int number) async {

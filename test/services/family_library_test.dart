@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:openshelf/controllers/undated_reads_controller.dart';
+import 'package:openshelf/models/book_search_result.dart';
 import 'package:openshelf/services/bgg_service.dart';
 import 'package:openshelf/services/daos/book_dao.dart';
 import 'package:openshelf/services/database.dart';
@@ -13,6 +14,7 @@ import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/game_lookup_service.dart';
 import 'package:openshelf/services/supabase_store.dart';
 import 'package:openshelf/services/webdav_client.dart';
+import 'package:openshelf/utils/book_classes.dart';
 import 'package:openshelf/utils/book_groups.dart';
 
 void main() {
@@ -244,6 +246,41 @@ void main() {
     expect(found.map((g) => g.name), ['Gloomhaven', 'Autre']);
     expect(found.first.imageUrl, 'https://cf.geekdo-images.com/a.jpg');
     expect(GameLookupService.parse('{"status":"ok"}'), isEmpty);
+  });
+
+  test('type and genres follow the series', () async {
+    final first = await add('Naruto 1');
+    await library.setVolume(first, 'Naruto', 1);
+    await library.addCategory(first, 'Cadeau');
+    await library.setClasses(first, const BookClass('Manga', {'Humour', 'Aventure'}));
+    expect((await item(first)).classes.label, 'Manga · Aventure, Humour');
+    final second = await add('Naruto 2');
+    await library.setVolume(second, 'Naruto', 2);
+    await library.setClasses(second, const BookClass('BD'));
+    final third = await add('Naruto 3');
+    await library.setVolume(third, 'Naruto', 3);
+    // Nothing chosen by hand is replaced.
+    expect(await library.spreadClasses(), 2);
+    expect((await item(second)).classes.kind, 'BD');
+    expect((await item(second)).classes.genres, {'Aventure', 'Humour'});
+    expect((await item(third)).classes.genres, {'Aventure', 'Humour'});
+    expect(await library.spreadClasses(), 0);
+    await library.setClasses(first, const BookClass('Roman'));
+    expect((await item(first)).categories, {'Cadeau', 'Roman'});
+  });
+
+  test('type and genres from the catalogues', () {
+    BookClass guess(List<String> categories, {String? publisher, String? language}) => BookClass.guess(BookSearchResult(
+        title: 'T', authors: const [], source: 'BnF', publisher: publisher, originalLanguage: language, categories: categories));
+    expect(guess(['roman', 'Points', 'policier']).label, 'Roman · Policier');
+    expect(guess(['Bandes dessinées'], language: 'ja').kind, 'Manga');
+    expect(guess(['Bandes dessinées'], language: 'fr').kind, 'BD');
+    expect(guess([], publisher: 'Ki-oon').kind, 'Manga');
+    expect(guess(['Fiction / Science Fiction / Space Opera']).label, 'Roman · SF');
+    expect(guess(['Juvenile Nonfiction']).kind, 'Jeunesse');
+    expect(guess(['Nouvelles aventures']).kind, isNull);
+    expect(guess(['Fiction / Romance']).label, 'Roman · Romance');
+    expect(guess([]).isEmpty, isTrue);
   });
 
   test('BoardGameGeek fills the missing details only', () async {

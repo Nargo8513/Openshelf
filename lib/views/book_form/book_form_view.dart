@@ -521,7 +521,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
         audioIdentifier: _audioIdentifierCtrl.text.trim().isEmpty ? null : _audioIdentifierCtrl.text.trim(),
         audioPaginationConfig: _audioPaginationConfig,
       );
-      if (widget.existingBook == null) await pendingAdd.applyTo(savedId);
+      if (widget.existingBook == null) await pendingAdd.applyTo(savedId, found: widget.prefill);
 
       if (mounted) {
         navigator.pop();

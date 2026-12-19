@@ -7,6 +7,7 @@ import '../models/search_filters.dart';
 import '../models/shelf.dart';
 import '../services/database.dart';
 import '../services/family_library.dart';
+import '../utils/book_classes.dart';
 import '../utils/book_sorting.dart';
 import 'database_provider.dart';
 import 'display_preferences_controller.dart';
@@ -28,29 +29,35 @@ final gameIdsProvider = StreamProvider<Set<int>>((ref) {
 });
 
 /// What is drawn on the covers: the house, when it is not the main one, and
-/// the books kept private.
-typedef BookMarks = ({Map<int, String> homes, Set<int> private});
+/// the books kept private. Also the types and genres, for the filters.
+typedef BookMarks = ({Map<int, String> homes, Set<int> private, Map<int, BookClass> classes});
 
 final bookMarksProvider = StreamProvider<BookMarks>((ref) {
   final db = ref.watch(databaseProvider);
   return db
       .customSelect(
-          "SELECT bt.book_id AS id, t.name AS name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.type = 'tag' "
-          "AND (LOWER(t.name) LIKE 'chez %' OR LOWER(TRIM(t.name)) = 'garder pour moi')",
+          "SELECT bt.book_id AS id, t.name AS name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.type = 'tag'",
           readsFrom: {db.bookTags, db.tags})
       .watch()
       .map((rows) {
     final homes = <int, String>{};
     final private = <int>{};
+    final names = <int, List<String>>{};
     for (final row in rows) {
       final (id, name) = (row.data['id'] as int, (row.data['name'] as String).trim());
-      if (!FamilyLibrary.isHome(name)) {
+      if (FamilyLibrary.sameLabel(name, FamilyLibrary.privateCategory)) {
         private.add(id);
-      } else if (!FamilyLibrary.sameLabel(name, FamilyLibrary.mainHome)) {
+      } else if (BookClass.isClass(name)) {
+        (names[id] ??= []).add(name);
+      } else if (FamilyLibrary.isHome(name) && !FamilyLibrary.sameLabel(name, FamilyLibrary.mainHome)) {
         homes[id] = name;
       }
     }
-    return (homes: homes, private: private);
+    return (
+      homes: homes,
+      private: private,
+      classes: {for (final MapEntry(:key, :value) in names.entries) key: BookClass.of(value)},
+    );
   });
 });
 

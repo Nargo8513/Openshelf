@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/family_library.dart';
+import '../utils/book_classes.dart';
 import 'shared_prefs_provider.dart';
 
 enum LibraryGrouping { books, authors, collections }
@@ -31,6 +32,25 @@ class HomeFilterController extends Notifier<String?> {
 }
 
 final homeFilterProvider = NotifierProvider<HomeFilterController, String?>(HomeFilterController.new);
+
+/// Type and genre shown in the library; null for all of them.
+typedef ClassFilter = ({String? kind, String? genre});
+
+class ClassFilterController extends Notifier<ClassFilter> {
+  /// Books without any type yet.
+  static const unsorted = '';
+
+  @override
+  ClassFilter build() => (kind: null, genre: null);
+  void setKind(String? kind) => state = (kind: kind, genre: state.genre);
+  void setGenre(String? genre) => state = (kind: state.kind, genre: genre);
+
+  static bool matches(ClassFilter filter, BookClass classes) =>
+      (filter.kind == null || (filter.kind == unsorted ? classes.kind == null : classes.kind == filter.kind)) &&
+      (filter.genre == null || classes.genres.contains(filter.genre));
+}
+
+final classFilterProvider = NotifierProvider<ClassFilterController, ClassFilter>(ClassFilterController.new);
 
 /// House where this phone usually is: new books are put there.
 class HereController extends Notifier<String> {

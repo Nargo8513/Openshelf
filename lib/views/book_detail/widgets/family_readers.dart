@@ -49,7 +49,11 @@ class QuickReadButton extends ConsumerWidget {
 
   /// Already marked as read together, or not shared at all.
   final bool hideTogether;
-  const QuickReadButton({super.key, required this.book, this.game = false, this.hideTogether = false});
+
+  /// For the bar at the top of the record.
+  final bool iconOnly;
+  const QuickReadButton(
+      {super.key, required this.book, this.game = false, this.hideTogether = false, this.iconOnly = false});
 
   Future<void> _together(BuildContext context, WidgetRef ref) async {
     final messenger = ScaffoldMessenger.of(context);
@@ -101,6 +105,15 @@ class QuickReadButton extends ConsumerWidget {
     final read = book.status == ReadingStatus.read;
     final done = game ? familyText(context, 'Joué', 'Played') : familyText(context, 'Lu', 'Read');
     final todo = game ? familyText(context, 'J\'y ai joué', 'I played it') : familyText(context, 'Je l\'ai lu', 'I read it');
+    if (iconOnly) {
+      return IconButton(
+        tooltip: read ? done : todo,
+        isSelected: read,
+        icon: const Icon(Icons.check_circle_outline),
+        selectedIcon: const Icon(Icons.check_circle),
+        onPressed: () => _toggle(context, ref, !read),
+      );
+    }
     return Wrap(
       spacing: 8,
       children: [

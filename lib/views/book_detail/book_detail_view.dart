@@ -8,7 +8,6 @@ import '../../services/database.dart';
 import '../../controllers/database_provider.dart';
 import '../../controllers/books_controller.dart';
 import '../../controllers/reading_session_controller.dart';
-import '../../controllers/book_operations_controller.dart';
 import '../book_form/book_form_view.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../services/family_library.dart';
@@ -18,6 +17,7 @@ import '../../utils/pagination_helper.dart';
 import '../../widgets/segmented_page_picker.dart';
 import '../../utils/time_map.dart';
 import 'widgets/book_header.dart';
+import 'widgets/family_readers.dart';
 import 'widgets/main_tab.dart';
 import 'widgets/details_tab.dart';
 import 'widgets/new_reading_bottom_sheet.dart';
@@ -604,14 +604,10 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold>
               );
             },
           ),
-          IconButton(
-            icon: const Icon(Icons.copy_outlined),
-            tooltip: context.l10n.duplicate,
-            onPressed: () {
-              HapticFeedback.selectionClick();
-              _confirmDuplicate(context);
-            },
-          ),
+          QuickReadButton(
+              book: book,
+              iconOnly: true,
+              game: (ref.watch(gameIdsProvider).value ?? const <int>{}).contains(book.id)),
           IconButton(
             icon: const Icon(Icons.delete_outline),
             tooltip: context.l10n.delete,
@@ -692,29 +688,6 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold>
               foregroundColor: Theme.of(context).colorScheme.onError,
             ),
             child: Text(context.l10n.delete),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _confirmDuplicate(BuildContext context) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.l10n.bookDetailDuplicateTitle),
-        content: Text(context.l10n.bookDetailDuplicateConfirm(widget.book.title)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(context.l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () async {
-              await ref.read(bookOperationsProvider).duplicate(widget.book.id);
-              if (context.mounted) Navigator.pop(ctx);
-            },
-            child: Text(context.l10n.duplicate),
           ),
         ],
       ),
