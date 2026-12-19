@@ -4,8 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/native.dart';
 import 'package:openshelf/views/library/library_view.dart';
 import 'package:openshelf/services/database.dart';
-import 'package:openshelf/services/family_library.dart';
-import 'package:openshelf/utils/book_classes.dart';
 import 'package:openshelf/controllers/database_provider.dart';
 import 'package:openshelf/controllers/shared_prefs_provider.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -166,7 +164,10 @@ void main() {
     for (final title in ['Sorted Book', 'Other Book']) {
       final id = await db.bookDao.insertBook(
           BooksCompanion.insert(title: title, author: 'A', status: ReadingStatus.wantToRead));
-      if (title == 'Sorted Book') await FamilyLibrary(db).setClasses(id, const BookClass('BD', {'Humour'}));
+      if (title != 'Sorted Book') continue;
+      // Without any live query: those never end under the fake clock.
+      final tag = await db.tagDao.getOrCreateCategory('BD');
+      await db.customStatement('INSERT INTO book_tags (book_id, tag_id) VALUES (?, ?)', [id, tag]);
     }
     await tester.pumpWidget(
       ProviderScope(
