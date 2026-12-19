@@ -488,7 +488,7 @@
     "fieldDescription": "",
     "settingsAllFilesAccess": "All Files Access",
     "settingsAllFilesAccessSub": "Required to move database to external folders (Android 11+)",
-    "settingsAllFilesAccessInfo": "This permission allows Openshelf to manage files outside its private directory. It is required to move the database to a custom folder.",
+    "settingsAllFilesAccessInfo": "This permission allows Pages et Pions to manage files outside its private directory. It is required to move the database to a custom folder.",
     "settingsAutoPruneTagsTitle": "未使用のカテゴリを削除",
     "settingsAutoPruneTagsSub": "どの本にも使用されていないカテゴリを自動的に削除します",
     "settingsExcludedPruneTagsTitle": "除外されたカテゴリ",

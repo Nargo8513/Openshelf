@@ -1,4 +1,4 @@
-name: Openshelf Famille
+name: Pages et Pions
 
 on:
   push:
@@ -87,5 +87,5 @@ jobs:
             gh release upload "$VERSION" "$apk" --clobber
           else
             gh release create "$VERSION" "$apk" --target "$GITHUB_SHA" --latest \
-              --title "Openshelf Famille $VERSION" --notes "${NOTES:-Nouvelle version}"
+              --title "Pages et Pions $VERSION" --notes "${NOTES:-Nouvelle version}"
           fi

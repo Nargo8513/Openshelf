@@ -9,7 +9,7 @@ class AppLocalizationsIt extends AppLocalizations {
   AppLocalizationsIt([String locale = 'it']) : super(locale);
 
   @override
-  String get appTitle => 'Openshelf';
+  String get appTitle => 'Pages et Pions';
 
   @override
   String errorPrefix(String message) {
@@ -853,7 +853,7 @@ class AppLocalizationsIt extends AppLocalizations {
   }
 
   @override
-  String get onboardingWelcomeTitle => 'Benvenuto su Openshelf';
+  String get onboardingWelcomeTitle => 'Benvenuto su Pages et Pions';
 
   @override
   String get onboardingWelcomeSub => 'La tua libreria personale, reinventata';
@@ -1069,7 +1069,7 @@ class AppLocalizationsIt extends AppLocalizations {
 
   @override
   String get settingsAllFilesAccessInfo =>
-      'Questa autorizzazione consente a Openshelf di gestire i file al di fuori della sua directory privata. È necessario spostare il database in una cartella personalizzata.';
+      'Questa autorizzazione consente a Pages et Pions di gestire i file al di fuori della sua directory privata. È necessario spostare il database in una cartella personalizzata.';
 
   @override
   String get settingsAutoNoCoverTitle => 'Scaffale senza copertine';
@@ -1132,11 +1132,11 @@ class AppLocalizationsIt extends AppLocalizations {
   String get settingsDevDbCleared => 'Database pulito';
 
   @override
-  String get settingsImportSelectBackup => 'Seleziona backup di Openshelf';
+  String get settingsImportSelectBackup => 'Seleziona backup di Pages et Pions';
 
   @override
   String get settingsImportSelectCovers =>
-      'Seleziona ZIP copertine di Openshelf';
+      'Seleziona ZIP copertine di Pages et Pions';
 
   @override
   String get devDeleteConfirmTitle => 'Svuotare la Libreria?';
@@ -1239,7 +1239,7 @@ class AppLocalizationsIt extends AppLocalizations {
   String get bookSearchRecommended => 'CONSIGLIATO DA OPENSHELF';
 
   @override
-  String get bookSearchRecommendedSource => 'Consigliato da Openshelf';
+  String get bookSearchRecommendedSource => 'Consigliato da Pages et Pions';
 
   @override
   String get bookSearchServerOpenLibrary => 'Open Library';

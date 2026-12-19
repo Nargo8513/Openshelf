@@ -1,4 +1,4 @@
-# Openshelf Famille
+# Pages et Pions : guide
 
 Version modifiée d'Openshelf (licence GPL-3.0, auteur d'origine : Swappppy) : une liste de livres commune à deux téléphones, par un dossier WebDAV.
 Base : Openshelf 1.6.0, commit 1b9dc14.
@@ -49,7 +49,7 @@ Le dépôt doit être public. Il ne contient ni vos livres, ni vos mots de passe
 
 ## 3. Téléphones
 
-1. Installe l'APK. Sur GrapheneOS, si l'app se ferme au lancement : Paramètres > Applications > Openshelf Famille > Protection contre les exploits, et autorise le chargement dynamique de code depuis la mémoire.
+1. Installe l'APK. Sur GrapheneOS, si l'app se ferme au lancement : Paramètres > Applications > Pages et Pions > Protection contre les exploits, et autorise le chargement dynamique de code depuis la mémoire.
 2. Réglages > **Partage en famille** : un prénom différent sur chaque téléphone, l'e-mail et un mot de passe d'application.
 3. Dans « Numéro du kDrive », tape seulement le nombre qui suit `/drive/` dans l'adresse de kDrive sur le web, puis touche **Choisir le dossier**. L'app montre les dossiers que ce compte peut atteindre.
 4. Choisis `Livres`, puis **Utiliser « Livres »** et **Activer le partage**.

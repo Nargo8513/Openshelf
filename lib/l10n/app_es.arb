@@ -1,5 +1,5 @@
 {
-  "appTitle": "Openshelf",
+  "appTitle": "Pages et Pions",
   "@appTitle": {
     "description": "Nombre de la aplicación"
   },
@@ -1079,7 +1079,7 @@
       }
     }
   },
-  "onboardingWelcomeTitle": "Bienvenido a Openshelf",
+  "onboardingWelcomeTitle": "Bienvenido a Pages et Pions",
   "onboardingWelcomeSub": "Tu biblioteca personal, reimaginada",
   "onboardingOrganizeTitle": "Organiza tu mundo",
   "onboardingOrganizeSub": "Crea estanterías inteligentes y colecciones temáticas",
@@ -1264,7 +1264,7 @@
   },
   "settingsAllFilesAccess": "Acceso a todos los archivos",
   "settingsAllFilesAccessSub": "Necesario para mover la base de datos a carpetas externas (Android 11+)",
-  "settingsAllFilesAccessInfo": "Este permiso permite a Openshelf gestionar archivos fuera de su directorio privado. Es necesario para mover la base de datos a una carpeta personalizada. Nota: Es posible que la aplicación se cierre automáticamente al conceder este permiso.",
+  "settingsAllFilesAccessInfo": "Este permiso permite a Pages et Pions gestionar archivos fuera de su directorio privado. Es necesario para mover la base de datos a una carpeta personalizada. Nota: Es posible que la aplicación se cierre automáticamente al conceder este permiso.",
   "settingsAutoNoCoverTitle": "Estantería sin portadas",
   "settingsAutoNoCoverSub": "Crea automáticamente una estantería si faltan portadas",
   "noCoverShelfTitle": "Libros sin portada",
@@ -1310,8 +1310,8 @@
   },
   "settingsDevClearDbSub": "Herramienta de desarrollador: limpiar base de datos",
   "settingsDevDbCleared": "Base de datos limpiada",
-  "settingsImportSelectBackup": "Seleccionar copia de seguridad de Openshelf",
-  "settingsImportSelectCovers": "Seleccionar ZIP de portadas de Openshelf",
+  "settingsImportSelectBackup": "Seleccionar copia de seguridad de Pages et Pions",
+  "settingsImportSelectCovers": "Seleccionar ZIP de portadas de Pages et Pions",
   "devDeleteConfirmTitle": "¿Vaciar Biblioteca?",
   "@devDeleteConfirmTitle": {
     "description": "Título de confirmación de borrado dev"
@@ -1441,7 +1441,7 @@
   "@bookSearchRecommended": {
     "description": "Etiqueta para el resultado recomendado"
   },
-  "bookSearchRecommendedSource": "Recomendado por Openshelf",
+  "bookSearchRecommendedSource": "Recomendado por Pages et Pions",
   "bookSearchServerOpenLibrary": "Open Library",
   "bookSearchServerGoogleBooks": "Google Books",
   "bookSearchServerInventaire": "Inventaire.io",

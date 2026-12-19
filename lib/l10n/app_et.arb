@@ -1,5 +1,5 @@
 {
-    "appTitle": "Openshelf",
+    "appTitle": "Pages et Pions",
     "errorPrefix": "Viga: {message}",
     "@errorPrefix": {
         "description": "Prefijo genérico de error",
@@ -530,7 +530,7 @@
     "settingsFullBackupHint": "",
     "settingsAllFilesAccess": "All Files Access",
     "settingsAllFilesAccessSub": "Required to move database to external folders (Android 11+)",
-    "settingsAllFilesAccessInfo": "This permission allows Openshelf to manage files outside its private directory. It is required to move the database to a custom folder.",
+    "settingsAllFilesAccessInfo": "This permission allows Pages et Pions to manage files outside its private directory. It is required to move the database to a custom folder.",
     "bookSearchRecommended": "",
     "statsOptGoalSub": "",
     "onboardingStart": "",

@@ -326,7 +326,7 @@ class DataMigrationService {
     await SharePlus.instance.share(
       ShareParams(
         files: [XFile(zipFile.path, mimeType: 'application/zip')],
-        subject: 'Openshelf Full Backup',
+        subject: 'Pages et Pions',
       ),
     );
   }

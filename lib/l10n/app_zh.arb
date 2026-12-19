@@ -1,6 +1,6 @@
 {
     "@@locale": "zh",
-    "appTitle": "Openshelf",
+    "appTitle": "Pages et Pions",
     "@appTitle": {
         "description": "Nombre de la aplicación"
     },
@@ -1080,7 +1080,7 @@
             }
         }
     },
-    "onboardingWelcomeTitle": "欢迎使用 Openshelf",
+    "onboardingWelcomeTitle": "欢迎使用 Pages et Pions",
     "onboardingWelcomeSub": "你的个人图书馆，全新想象",
     "onboardingOrganizeTitle": "整理你的世界",
     "onboardingOrganizeSub": "创建智能书架和主题收藏",
@@ -1265,7 +1265,7 @@
     },
     "settingsAllFilesAccess": "所有文件访问",
     "settingsAllFilesAccessSub": "将数据库移动到外部文件夹所需（Android 11）",
-    "settingsAllFilesAccessInfo": "此权限允许 Openshelf 管理其私人目录外的文件。它对于将数据库移动到自定义文件夹是必要的。注意：授予此权限后，应用可能会自动关闭。",
+    "settingsAllFilesAccessInfo": "此权限允许 Pages et Pions 管理其私人目录外的文件。它对于将数据库移动到自定义文件夹是必要的。注意：授予此权限后，应用可能会自动关闭。",
     "settingsAutoNoCoverTitle": "无封面的书架",
     "settingsAutoNoCoverSub": "自动创建一个无封面的书架",
     "noCoverShelfTitle": "没有封面的图书",
@@ -1311,8 +1311,8 @@
     },
     "settingsDevClearDbSub": "开发者工具：清理数据库",
     "settingsDevDbCleared": "数据库已清理",
-    "settingsImportSelectBackup": "选择 Openshelf 备份",
-    "settingsImportSelectCovers": "选择 Openshelf 封面 ZIP",
+    "settingsImportSelectBackup": "选择 Pages et Pions 备份",
+    "settingsImportSelectCovers": "选择 Pages et Pions 封面 ZIP",
     "devDeleteConfirmTitle": "要清空图书馆吗？",
     "@devDeleteConfirmTitle": {
         "description": "Título de confirmación de borrado dev"

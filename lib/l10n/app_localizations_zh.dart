@@ -9,7 +9,7 @@ class AppLocalizationsZh extends AppLocalizations {
   AppLocalizationsZh([String locale = 'zh']) : super(locale);
 
   @override
-  String get appTitle => 'Openshelf';
+  String get appTitle => 'Pages et Pions';
 
   @override
   String errorPrefix(String message) {
@@ -840,7 +840,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get onboardingWelcomeTitle => '欢迎使用 Openshelf';
+  String get onboardingWelcomeTitle => '欢迎使用 Pages et Pions';
 
   @override
   String get onboardingWelcomeSub => '你的个人图书馆，全新想象';
@@ -1047,7 +1047,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get settingsAllFilesAccessInfo =>
-      '此权限允许 Openshelf 管理其私人目录外的文件。它对于将数据库移动到自定义文件夹是必要的。注意：授予此权限后，应用可能会自动关闭。';
+      '此权限允许 Pages et Pions 管理其私人目录外的文件。它对于将数据库移动到自定义文件夹是必要的。注意：授予此权限后，应用可能会自动关闭。';
 
   @override
   String get settingsAutoNoCoverTitle => '无封面的书架';
@@ -1103,10 +1103,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get settingsDevDbCleared => '数据库已清理';
 
   @override
-  String get settingsImportSelectBackup => '选择 Openshelf 备份';
+  String get settingsImportSelectBackup => '选择 Pages et Pions 备份';
 
   @override
-  String get settingsImportSelectCovers => '选择 Openshelf 封面 ZIP';
+  String get settingsImportSelectCovers => '选择 Pages et Pions 封面 ZIP';
 
   @override
   String get devDeleteConfirmTitle => '要清空图书馆吗？';

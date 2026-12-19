@@ -78,7 +78,7 @@ class ExportController {
       
       // Use saveFile instead of getDirectoryPath for better platform compatibility
       final result = await FilePicker.saveFile(
-        dialogTitle: 'Save Openshelf Backup',
+        dialogTitle: 'Pages et Pions',
         fileName: fileName,
         type: FileType.custom,
         allowedExtensions: ['zip'],

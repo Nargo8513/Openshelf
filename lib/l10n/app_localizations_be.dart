@@ -9,7 +9,7 @@ class AppLocalizationsBe extends AppLocalizations {
   AppLocalizationsBe([String locale = 'be']) : super(locale);
 
   @override
-  String get appTitle => 'Openshelf';
+  String get appTitle => 'Pages et Pions';
 
   @override
   String errorPrefix(String message) {
@@ -850,7 +850,7 @@ class AppLocalizationsBe extends AppLocalizations {
   }
 
   @override
-  String get onboardingWelcomeTitle => 'Welcome to Openshelf';
+  String get onboardingWelcomeTitle => 'Welcome to Pages et Pions';
 
   @override
   String get onboardingWelcomeSub => 'Your personal library, reimagined';
@@ -1064,7 +1064,7 @@ class AppLocalizationsBe extends AppLocalizations {
 
   @override
   String get settingsAllFilesAccessInfo =>
-      'This permission allows Openshelf to manage files outside its private directory. It is required to move the database to a custom folder. Note: The app may close automatically when granting this permission.';
+      'This permission allows Pages et Pions to manage files outside its private directory. It is required to move the database to a custom folder. Note: The app may close automatically when granting this permission.';
 
   @override
   String get settingsAutoNoCoverTitle => 'No cover shelf';
@@ -1125,10 +1125,10 @@ class AppLocalizationsBe extends AppLocalizations {
   String get settingsDevDbCleared => 'Database cleared';
 
   @override
-  String get settingsImportSelectBackup => 'Select Openshelf Backup';
+  String get settingsImportSelectBackup => 'Select Pages et Pions Backup';
 
   @override
-  String get settingsImportSelectCovers => 'Select Openshelf Covers ZIP';
+  String get settingsImportSelectCovers => 'Select Pages et Pions Covers ZIP';
 
   @override
   String get devDeleteConfirmTitle => 'Clear Library?';
@@ -1230,7 +1230,7 @@ class AppLocalizationsBe extends AppLocalizations {
   String get bookSearchRecommended => 'RECOMMENDED BY OPENSHELF';
 
   @override
-  String get bookSearchRecommendedSource => 'Recommended by Openshelf';
+  String get bookSearchRecommendedSource => 'Recommended by Pages et Pions';
 
   @override
   String get bookSearchServerOpenLibrary => 'Open Library';

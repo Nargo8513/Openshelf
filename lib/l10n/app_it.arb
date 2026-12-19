@@ -1,5 +1,5 @@
 {
-  "appTitle": "Openshelf",
+  "appTitle": "Pages et Pions",
   "errorPrefix": "Errore: {message}",
   "@errorPrefix": {
     "description": "Prefijo genérico de error",
@@ -406,7 +406,7 @@
       }
     }
   },
-  "onboardingWelcomeTitle": "Benvenuto su Openshelf",
+  "onboardingWelcomeTitle": "Benvenuto su Pages et Pions",
   "onboardingWelcomeSub": "La tua libreria personale, reinventata",
   "onboardingOrganizeTitle": "Organizza il tuo mondo",
   "onboardingOrganizeSub": "Crea scaffali intelligenti e collezioni tematiche",
@@ -486,7 +486,7 @@
   "settingsFullBackupHint": "Ripristina libri da un backup CSV",
   "settingsAllFilesAccess": "Accesso a tutti i file",
   "settingsAllFilesAccessSub": "Richiesto per spostare il database in cartelle esterne (Android 11+)",
-  "settingsAllFilesAccessInfo": "Questa autorizzazione consente a Openshelf di gestire i file al di fuori della sua directory privata. È necessario spostare il database in una cartella personalizzata.",
+  "settingsAllFilesAccessInfo": "Questa autorizzazione consente a Pages et Pions di gestire i file al di fuori della sua directory privata. È necessario spostare il database in una cartella personalizzata.",
   "settingsAutoNoCoverTitle": "Scaffale senza copertine",
   "settingsAutoNoCoverSub": "Crea automaticamente uno scaffale se mancano le copertine",
   "noCoverShelfTitle": "Libri senza copertina",
@@ -511,8 +511,8 @@
   "devDeleteAllBooks": "CANCELLA TUTTI I LIBRI (DEV)",
   "settingsDevClearDbSub": "Strumento sviluppatore: pulisci database",
   "settingsDevDbCleared": "Database pulito",
-  "settingsImportSelectBackup": "Seleziona backup di Openshelf",
-  "settingsImportSelectCovers": "Seleziona ZIP copertine di Openshelf",
+  "settingsImportSelectBackup": "Seleziona backup di Pages et Pions",
+  "settingsImportSelectCovers": "Seleziona ZIP copertine di Pages et Pions",
   "devDeleteConfirmTitle": "Svuotare la Libreria?",
   "devDeleteConfirmContent": "Questo eliminerà permanentemente TUTTI i libri e le categorie. Solo per test. Continuare?",
   "importSuccess": "Importazione completata: {count} libri aggiunti.",
@@ -573,7 +573,7 @@
     }
   },
   "bookSearchRecommended": "CONSIGLIATO DA OPENSHELF",
-  "bookSearchRecommendedSource": "Consigliato da Openshelf",
+  "bookSearchRecommendedSource": "Consigliato da Pages et Pions",
   "bookSearchServerOpenLibrary": "Open Library",
   "bookSearchServerGoogleBooks": "Google Books",
   "bookSearchServerInventaire": "Inventaire.io",

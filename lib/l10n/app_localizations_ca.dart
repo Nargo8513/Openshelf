@@ -9,7 +9,7 @@ class AppLocalizationsCa extends AppLocalizations {
   AppLocalizationsCa([String locale = 'ca']) : super(locale);
 
   @override
-  String get appTitle => 'Openshelf';
+  String get appTitle => 'Pages et Pions';
 
   @override
   String errorPrefix(String message) {
@@ -857,7 +857,7 @@ class AppLocalizationsCa extends AppLocalizations {
   }
 
   @override
-  String get onboardingWelcomeTitle => 'Benvingut a Openshelf';
+  String get onboardingWelcomeTitle => 'Benvingut a Pages et Pions';
 
   @override
   String get onboardingWelcomeSub => 'La teva biblioteca personal, reimaginada';
@@ -1076,7 +1076,7 @@ class AppLocalizationsCa extends AppLocalizations {
 
   @override
   String get settingsAllFilesAccessInfo =>
-      'Aquest permís permet a Openshelf gestionar fitxers fora del seu directori privat. És necessari per moure la base de dades a una carpeta personalitzada.';
+      'Aquest permís permet a Pages et Pions gestionar fitxers fora del seu directori privat. És necessari per moure la base de dades a una carpeta personalitzada.';
 
   @override
   String get settingsAutoNoCoverTitle => 'Prestatgeria sense portades';
@@ -1139,11 +1139,11 @@ class AppLocalizationsCa extends AppLocalizations {
 
   @override
   String get settingsImportSelectBackup =>
-      'Seleccionar còpia de seguretat d\'Openshelf';
+      'Seleccionar còpia de seguretat de Pages et Pions';
 
   @override
   String get settingsImportSelectCovers =>
-      'Seleccionar ZIP de portades d\'Openshelf';
+      'Seleccionar ZIP de portades de Pages et Pions';
 
   @override
   String get devDeleteConfirmTitle => 'Vols buidar la biblioteca?';
@@ -1246,7 +1246,7 @@ class AppLocalizationsCa extends AppLocalizations {
   String get bookSearchRecommended => 'RECOMANAT PER OPENSHELF';
 
   @override
-  String get bookSearchRecommendedSource => 'Recomanat per Openshelf';
+  String get bookSearchRecommendedSource => 'Recomanat per Pages et Pions';
 
   @override
   String get bookSearchServerOpenLibrary => 'Open Library';

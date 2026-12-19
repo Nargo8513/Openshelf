@@ -1,3 +1,4 @@
+import '../../services/permission_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -81,6 +82,21 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
               const SearchSection(),
               const SizedBox(height: 24),
               DataSection(onLoading: _setLoading),
+              const SizedBox(height: 24),
+              // The licence asks to name the original work and give the source.
+              Card(
+                margin: EdgeInsets.zero,
+                child: ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: const Text('Pages et Pions'),
+                  subtitle: Text(familyText(
+                      context,
+                      'Basé sur Openshelf, de Swappppy. Logiciel libre, licence GPL-3.0. Voir le code source.',
+                      'Based on Openshelf, by Swappppy. Free software, GPL-3.0 licence. See the source code.')),
+                  trailing: const Icon(Icons.open_in_new),
+                  onTap: () => PermissionService.openWebPage('https://github.com/Nargo8513/Openshelf'),
+                ),
+              ),
               const SizedBox(height: 32),
             ],
           ),

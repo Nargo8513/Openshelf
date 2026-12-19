@@ -126,7 +126,7 @@ abstract class AppLocalizations {
   /// Nombre de la aplicación
   ///
   /// In es, this message translates to:
-  /// **'Openshelf'**
+  /// **'Pages et Pions'**
   String get appTitle;
 
   /// Prefijo genérico de error
@@ -1704,7 +1704,7 @@ abstract class AppLocalizations {
   /// No description provided for @onboardingWelcomeTitle.
   ///
   /// In es, this message translates to:
-  /// **'Bienvenido a Openshelf'**
+  /// **'Bienvenido a Pages et Pions'**
   String get onboardingWelcomeTitle;
 
   /// No description provided for @onboardingWelcomeSub.
@@ -2100,7 +2100,7 @@ abstract class AppLocalizations {
   /// No description provided for @settingsAllFilesAccessInfo.
   ///
   /// In es, this message translates to:
-  /// **'Este permiso permite a Openshelf gestionar archivos fuera de su directorio privado. Es necesario para mover la base de datos a una carpeta personalizada. Nota: Es posible que la aplicación se cierre automáticamente al conceder este permiso.'**
+  /// **'Este permiso permite a Pages et Pions gestionar archivos fuera de su directorio privado. Es necesario para mover la base de datos a una carpeta personalizada. Nota: Es posible que la aplicación se cierre automáticamente al conceder este permiso.'**
   String get settingsAllFilesAccessInfo;
 
   /// No description provided for @settingsAutoNoCoverTitle.
@@ -2208,13 +2208,13 @@ abstract class AppLocalizations {
   /// No description provided for @settingsImportSelectBackup.
   ///
   /// In es, this message translates to:
-  /// **'Seleccionar copia de seguridad de Openshelf'**
+  /// **'Seleccionar copia de seguridad de Pages et Pions'**
   String get settingsImportSelectBackup;
 
   /// No description provided for @settingsImportSelectCovers.
   ///
   /// In es, this message translates to:
-  /// **'Seleccionar ZIP de portadas de Openshelf'**
+  /// **'Seleccionar ZIP de portadas de Pages et Pions'**
   String get settingsImportSelectCovers;
 
   /// Título de confirmación de borrado dev
@@ -2382,7 +2382,7 @@ abstract class AppLocalizations {
   /// No description provided for @bookSearchRecommendedSource.
   ///
   /// In es, this message translates to:
-  /// **'Recomendado por Openshelf'**
+  /// **'Recomendado por Pages et Pions'**
   String get bookSearchRecommendedSource;
 
   /// No description provided for @bookSearchServerOpenLibrary.

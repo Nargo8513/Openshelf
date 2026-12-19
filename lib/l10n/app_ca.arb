@@ -1,5 +1,5 @@
 {
-  "appTitle": "Openshelf",
+  "appTitle": "Pages et Pions",
   "errorPrefix": "Error: {message}",
   "@errorPrefix": {
     "description": "Prefijo genérico de error",
@@ -406,7 +406,7 @@
       }
     }
   },
-  "onboardingWelcomeTitle": "Benvingut a Openshelf",
+  "onboardingWelcomeTitle": "Benvingut a Pages et Pions",
   "onboardingWelcomeSub": "La teva biblioteca personal, reimaginada",
   "onboardingOrganizeTitle": "Organitza el teu món",
   "onboardingOrganizeSub": "Crea prestatgeries intel·ligents i col·leccions temàtiques",
@@ -486,7 +486,7 @@
   "settingsFullBackupHint": "Restaurar llibres des d'una còpia de seguretat CSV",
   "settingsAllFilesAccess": "Accés a tots els fitxers",
   "settingsAllFilesAccessSub": "Necessari per moure la base de dades a carpetes externes (Android 11+)",
-  "settingsAllFilesAccessInfo": "Aquest permís permet a Openshelf gestionar fitxers fora del seu directori privat. És necessari per moure la base de dades a una carpeta personalitzada.",
+  "settingsAllFilesAccessInfo": "Aquest permís permet a Pages et Pions gestionar fitxers fora del seu directori privat. És necessari per moure la base de dades a una carpeta personalitzada.",
   "settingsAutoNoCoverTitle": "Prestatgeria sense portades",
   "settingsAutoNoCoverSub": "Crea automàticament una prestatgeria si falten portades",
   "noCoverShelfTitle": "Llibres sense portada",
@@ -511,8 +511,8 @@
   "devDeleteAllBooks": "ESBORRAR TOTS ELS LLIBRES (DEV)",
   "settingsDevClearDbSub": "Eina de desenvolupador: netejar base de dades",
   "settingsDevDbCleared": "Base de dades netejada",
-  "settingsImportSelectBackup": "Seleccionar còpia de seguretat d'Openshelf",
-  "settingsImportSelectCovers": "Seleccionar ZIP de portades d'Openshelf",
+  "settingsImportSelectBackup": "Seleccionar còpia de seguretat de Pages et Pions",
+  "settingsImportSelectCovers": "Seleccionar ZIP de portades de Pages et Pions",
   "devDeleteConfirmTitle": "Vols buidar la biblioteca?",
   "devDeleteConfirmContent": "Això eliminará permanentment TOTS els llibres i categories. Només per a proves. Vols continuar?",
   "importSuccess": "Importació completada: s'han afegit {count} llibres.",
@@ -573,7 +573,7 @@
     }
   },
   "bookSearchRecommended": "RECOMANAT PER OPENSHELF",
-  "bookSearchRecommendedSource": "Recomanat per Openshelf",
+  "bookSearchRecommendedSource": "Recomanat per Pages et Pions",
   "bookSearchServerOpenLibrary": "Open Library",
   "bookSearchServerGoogleBooks": "Google Books",
   "bookSearchServerInventaire": "Inventaire.io",
