@@ -262,6 +262,19 @@ void main() {
     expect(((await item(wish)).place, (await item(wish)).home), (ItemPlace.owned, 'Chez maman'));
   });
 
+  test('the list to sell empties itself once sold', () async {
+    final id = await add('A');
+    await library.setForSale(id, true);
+    expect(((await item(id)).forSale, (await item(id)).place), (true, ItemPlace.owned));
+    expect(await library.hiddenBookIds(), isEmpty);
+    await library.partWith(id, given: false, person: 'Léa');
+    await library.takeBack(id);
+    expect((await item(id)).forSale, isFalse);
+    await library.setForSale(id, true);
+    await library.setForSale(id, false);
+    expect((await item(id)).forSale, isFalse);
+  });
+
   test('sold or given away, then back', () async {
     final id = await add('Vieux livre');
     await library.setRead(id, true, at: DateTime(2024, 5, 6));

@@ -109,6 +109,14 @@ class FamilyCard extends ConsumerWidget {
                       messenger.showSnackBar(SnackBar(content: Text(done)));
                     },
                   ),
+              if (item.place == ItemPlace.owned || item.place == ItemPlace.lent)
+                ActionChip(
+                  avatar: Icon(item.forSale ? Icons.sell : Icons.sell_outlined, size: 18),
+                  label: Text(item.forSale
+                      ? familyText(context, 'Sur la liste à vendre', 'On the list to sell')
+                      : familyText(context, 'À vendre', 'To sell')),
+                  onPressed: () => ref.read(familyLibraryProvider).setForSale(book.id, !item.forSale),
+                ),
               // Saved on the wrong side. A book with a type is surely a book.
               if (game || (item.classes.kind == null && book.collectionName == null))
                 ActionChip(

@@ -91,6 +91,11 @@ class FamilyItem {
       : categories.where(FamilyLibrary.isHome).firstOrNull?.trim() ?? FamilyLibrary.mainHome;
 
   /// Never leaves this phone.
+  /// Still ours, but we no longer want it.
+  bool get forSale =>
+      (place == ItemPlace.owned || place == ItemPlace.lent) &&
+      categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.saleCategory));
+
   bool get isPrivate => categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.privateCategory));
 
   bool get canBeLent => place == ItemPlace.owned && book.bookFormat != BookFormat.digital;
@@ -194,6 +199,7 @@ class FamilyData {
 /// - category "À acheter": wish list;
 /// - category "Chez …": the house where the book is, the main one when absent;
 /// - category "Garder pour moi": never shared;
+/// - category "À vendre": we no longer want it;
 /// - categories of [BookClass]: type and genres.
 ///
 /// Categories are used because backups contain them.
@@ -202,6 +208,7 @@ class FamilyLibrary {
   static const gameCategory = 'Jeux de société';
   static const wantedPrefix = 'Envie : ';
   static const privateCategory = 'Garder pour moi';
+  static const saleCategory = 'À vendre';
   static const mainHome = 'Chez papa';
   static const otherHome = 'Chez maman';
 
@@ -530,6 +537,7 @@ class FamilyLibrary {
         ));
         await (db.update(db.books)..where((b) => b.id.equals(bookId)))
             .write(const BooksCompanion(ownershipStatus: Value(OwnershipStatus.sold)));
+        await _removeCategories(bookId, (c) => sameLabel(c, saleCategory));
       });
 
   /// It was not gone after all.
@@ -661,6 +669,16 @@ class FamilyLibrary {
   }
 
   /// A private book is withdrawn from the shared folder at the next sync.
+  /// Puts it on the list of what we want to sell, or takes it off.
+  Future<void> setForSale(int bookId, bool forSale) async {
+    if (forSale) {
+      await addCategory(bookId, saleCategory);
+    } else {
+      await _removeCategories(bookId, (c) => sameLabel(c, saleCategory));
+      _refresh();
+    }
+  }
+
   Future<void> setPrivate(int bookId, bool private) async {
     if (private) {
       await addCategory(bookId, privateCategory);

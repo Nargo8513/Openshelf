@@ -64,7 +64,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
     final text = foldText('${item.book.title} ${item.book.author}');
     if (!words.every(text.contains)) return false;
     // Like in the library, these only show up in a search.
-    final away = item.place == ItemPlace.wish || item.place == ItemPlace.returned;
+    final away = item.place == ItemPlace.wish || item.place == ItemPlace.returned || item.place == ItemPlace.gone;
     if (away && words.isEmpty) return false;
     if (_players case final players? when !item.game.playableBy(players)) return false;
     if (_minutes case final limit?) {
@@ -154,6 +154,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
                   subtitle: Text([
                     gameSummary(context, item.game),
                     ?placeLabel(context, item),
+                    if (item.forSale) familyText(context, 'À vendre', 'For sale'),
                   ].where((s) => s.isNotEmpty).join('\n')),
                   trailing: item.readByMe ? const Icon(Icons.check) : null,
                   onTap: () =>

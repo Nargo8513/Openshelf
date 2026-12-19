@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../controllers/database_provider.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
 import '../../controllers/library_grouping_controller.dart';
@@ -23,7 +24,7 @@ class FamilyView extends ConsumerWidget {
     final data = ref.watch(familyDataProvider);
     String t(String fr, String en) => familyText(context, fr, en);
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Scaffold(
         appBar: AppBar(
           title: Text(t('Suivi', 'Tracking')),
@@ -36,6 +37,7 @@ class FamilyView extends ConsumerWidget {
               Tab(text: t('À rendre', 'To return')),
               Tab(text: t('À acheter', 'To buy')),
               Tab(text: t('Prêtés', 'Lent out')),
+              Tab(text: t('À vendre', 'To sell')),
             ],
           ),
         ),
@@ -56,6 +58,7 @@ class FamilyView extends ConsumerWidget {
                 [for (final i in family.items) if (i.place == ItemPlace.lent) i],
                 empty: t('Aucun livre prêté.', 'Nothing lent out.'),
               ),
+              _SaleList(family),
             ],
           ),
         ),
@@ -93,6 +96,97 @@ class _ItemTile extends StatelessWidget {
         onTap: () =>
             Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: item.book))),
       );
+}
+
+/// Books and games we no longer want. The volumes of a series go together.
+class _SaleList extends ConsumerWidget {
+  final FamilyData family;
+  const _SaleList(this.family);
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final items = [for (final i in family.items) if (i.forSale) i];
+    if (items.isEmpty) {
+      return _Empty(t('Rien à vendre. Touche « À vendre » sur la fiche de ce que vous ne voulez plus.',
+          'Nothing to sell. Tap "To sell" on the record of what you no longer want.'));
+    }
+    final library = ref.read(familyLibraryProvider);
+
+    Future<void> part(List<FamilyItem> group) async {
+      final answer =
+          await askParting(context, count: group.length, suggestions: knownPeople(family), given: false);
+      if (answer == null) return;
+      await ref.read(databaseProvider).transaction(() async {
+        for (final i in group) {
+          await library.partWith(i.book.id, given: answer.given, person: answer.person);
+        }
+      });
+    }
+
+    Widget tile(List<FamilyItem> group) {
+      final first = group.first;
+      final several = group.length > 1;
+      return ListTile(
+        leading: BookCover(
+            coverPath: first.book.coverPath,
+            coverUrl: first.book.coverUrl,
+            width: 40,
+            height: 56,
+            borderRadius: BorderRadius.circular(4)),
+        title: Text(several ? first.book.collectionName! : first.book.title),
+        subtitle: Text([
+          if (several)
+            t('Tomes ', 'Volumes ') +
+                numberRanges([for (final i in group) i.book.collectionNumber!], to: t(' à ', ' to ')),
+          ...{for (final i in group) ?placeLabel(context, i)},
+          ...{for (final i in group) ?i.home},
+        ].join(' · ')),
+        onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute<void>(
+                builder: (_) =>
+                    several ? SeriesBooksView(name: first.book.collectionName!) : BookDetailView(book: first.book))),
+        trailing: PopupMenuButton<bool>(
+          onSelected: (gone) async {
+            if (gone) return part(group);
+            for (final i in group) {
+              await library.setForSale(i.book.id, false);
+            }
+          },
+          itemBuilder: (context) => [
+            PopupMenuItem(value: true, child: Text(t('Vendu ou offert', 'Sold or given away'))),
+            PopupMenuItem(value: false, child: Text(t('On le garde', 'We keep it'))),
+          ],
+        ),
+      );
+    }
+
+    List<Widget> section(String title, List<FamilyItem> content) {
+      if (content.isEmpty) return const [];
+      final groups = <String, List<FamilyItem>>{};
+      for (final i in content) {
+        final name = i.book.collectionName;
+        final key = name == null || i.book.collectionNumber == null ? '#${i.book.id}' : name.trim().toLowerCase();
+        groups.putIfAbsent(key, () => []).add(i);
+      }
+      return [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text('$title (${content.length})', style: Theme.of(context).textTheme.titleMedium),
+        ),
+        for (final group in groups.values) tile(group),
+      ];
+    }
+
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
+        ...section(t('Livres', 'Books'), [for (final i in items) if (!i.isGame) i]),
+        ...section(t('Jeux', 'Games'), [for (final i in items) if (i.isGame) i]),
+      ],
+    );
+  }
 }
 
 /// Loans grouped by person, the earliest due date first.

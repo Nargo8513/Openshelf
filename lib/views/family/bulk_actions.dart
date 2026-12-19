@@ -16,7 +16,7 @@ import 'class_chooser.dart';
 import 'family_dialogs.dart';
 import 'pile_view.dart';
 
-enum _Bulk { classify, pile, advise, lend, recover, move, read, together, part, keep, share, edit }
+enum _Bulk { classify, pile, advise, lend, recover, move, read, together, sell, part, keep, share, edit }
 
 /// Asks which volumes are concerned, every one by default.
 Future<(int, int)?> askRange(BuildContext context, Set<int> numbers) =>
@@ -201,6 +201,9 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
   final advisable = [
     for (final i in items) if (!i.isGame && !i.isPrivate && members.any((m) => !i.readByOthers.contains(m))) i,
   ]..sort((a, b) => volume(a).compareTo(volume(b)));
+  final unwanted = [
+    for (final i in items) if (!i.forSale && (i.place == ItemPlace.owned || i.place == ItemPlace.lent)) i,
+  ];
   final ours = [for (final i in items) if (i.place == ItemPlace.owned) i];
   final private = [for (final i in items) if (i.isPrivate) i];
 
@@ -236,7 +239,8 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
               (_Bulk.move, Icons.home_outlined, t('Déplacer', 'Move'), movable.length),
               (_Bulk.read, Icons.check, t('Marquer comme lu', 'Mark as read'), unread.length),
               (_Bulk.together, Icons.people_outline, t('On les a lus ensemble', 'We read them together'), common.length),
-              (_Bulk.part, Icons.sell_outlined, t('On ne les a plus', 'We no longer have them'), ours.length),
+              (_Bulk.sell, Icons.sell_outlined, t('Mettre à vendre', 'Put on the list to sell'), unwanted.length),
+              (_Bulk.part, Icons.outbox_outlined, t('On ne les a plus', 'We no longer have them'), ours.length),
               (_Bulk.keep, Icons.lock_outline, t('Garder pour moi', 'Keep to myself'), open.length),
               (_Bulk.share, Icons.lock_open, t('Partager à nouveau', 'Share again'), private.length),
               (_Bulk.edit, Icons.edit_outlined, t('Autres modifications…', 'Other changes…'), items.length),
@@ -308,6 +312,11 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
           content: Text(t('${sent.length} livre(s) pour la pile de $member, à la prochaine synchronisation',
               '${sent.length} book(s) for $member\'s pile, at the next sync'))));
       return;
+    case _Bulk.sell:
+      done = unwanted;
+      message = t('${done.length} sur la liste à vendre', '${done.length} on the list to sell');
+      apply = (i) => library.setForSale(i.book.id, true);
+      undo = (i) => library.setForSale(i.book.id, false);
     case _Bulk.part:
       final answer = await askParting(navigator.context, count: ours.length, suggestions: knownPeople(data));
       if (answer == null) return;
@@ -316,7 +325,10 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
           ? t('${done.length} livre(s) offert(s)', '${done.length} book(s) given away')
           : t('${done.length} livre(s) vendu(s)', '${done.length} book(s) sold');
       apply = (i) => library.partWith(i.book.id, given: answer.given, person: answer.person);
-      undo = (i) => library.takeBack(i.book.id);
+      undo = (i) async {
+        await library.takeBack(i.book.id);
+        if (i.forSale) await library.setForSale(i.book.id, true);
+      };
     case _Bulk.lend:
       final loan = await askLoan(navigator.context,
           title: t('Prêter ${lendable.length} livre(s)', 'Lend ${lendable.length} book(s)'),

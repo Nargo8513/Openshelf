@@ -125,13 +125,14 @@ class _LoanDialogState extends State<_LoanDialog> {
 
 /// Sold or given away, and to whom if known. Null when cancelled.
 Future<({bool given, String? person})?> askParting(BuildContext context,
-        {required int count, required List<String> suggestions}) =>
-    showDialog(context: context, builder: (_) => _PartingDialog(count, suggestions));
+        {required int count, required List<String> suggestions, bool given = true}) =>
+    showDialog(context: context, builder: (_) => _PartingDialog(count, suggestions, given));
 
 class _PartingDialog extends StatefulWidget {
   final int count;
   final List<String> suggestions;
-  const _PartingDialog(this.count, this.suggestions);
+  final bool given;
+  const _PartingDialog(this.count, this.suggestions, this.given);
 
   @override
   State<_PartingDialog> createState() => _PartingDialogState();
@@ -139,7 +140,7 @@ class _PartingDialog extends StatefulWidget {
 
 class _PartingDialogState extends State<_PartingDialog> {
   final _person = TextEditingController();
-  bool _given = true;
+  late bool _given = widget.given;
 
   @override
   void dispose() {

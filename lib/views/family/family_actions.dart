@@ -86,7 +86,7 @@ class FamilyActions extends ConsumerWidget {
                 onPressed: () async {
                   final people = knownPeople(await library.load());
                   if (!context.mounted) return;
-                  final answer = await askParting(context, count: 1, suggestions: people);
+                  final answer = await askParting(context, count: 1, suggestions: people, given: !item.forSale);
                   if (answer == null || !context.mounted) return;
                   await _run(context, () => library.partWith(id, given: answer.given, person: answer.person));
                 },
