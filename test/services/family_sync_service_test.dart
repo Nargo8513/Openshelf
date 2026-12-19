@@ -354,6 +354,19 @@ void main() {
     expect((item.together, item.readByMe), (false, true));
   });
 
+  test('books added as read together arrive read', () async {
+    final library = FamilyLibrary(dadDb, now: () => clock);
+    final id = await add(dadDb, 'A');
+    await library.setRead(id, true, dated: false);
+    await library.setReadTogether(id);
+    await library.addVolumes('S', author: 'B', from: 1, to: 2, read: true, together: true);
+    await dad();
+    await son();
+    final received = (await FamilyLibrary(sonDb).load()).items;
+    expect(received, hasLength(3));
+    expect(received.every((i) => i.together && i.readByMe && i.book.finishedAt == null), isTrue);
+  });
+
   test('a date already recorded is kept when the book was read together', () async {
     final id = await add(dadDb, 'Livre');
     await dad();

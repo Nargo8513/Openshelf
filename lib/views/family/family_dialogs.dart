@@ -271,10 +271,14 @@ class VolumesRequest {
   final bool read;
   final VolumeSource source;
   final String? person;
-  const VolumesRequest(this.series, this.author, this.from, this.to, this.read, this.source, this.person);
+
+  /// Read with the others, when [read].
+  final bool together;
+  const VolumesRequest(this.series, this.author, this.from, this.to, this.read, this.source, this.person, this.together);
 }
 
-/// Adds several volumes of one series at once.
+/// Adds several volumes of one series at once. [together] is null when
+/// nothing is shared.
 Future<VolumesRequest?> askVolumes(BuildContext context,
         {String series = '',
         String author = '',
@@ -282,9 +286,10 @@ Future<VolumesRequest?> askVolumes(BuildContext context,
         int? to,
         VolumeSource source = VolumeSource.borrowed,
         bool read = true,
+        bool? together,
         String? note}) =>
     showDialog<VolumesRequest>(
-        context: context, builder: (_) => _VolumesDialog(series, author, from, to, source, read, note));
+        context: context, builder: (_) => _VolumesDialog(series, author, from, to, source, read, together, note));
 
 class _VolumesDialog extends StatefulWidget {
   final String series;
@@ -293,8 +298,9 @@ class _VolumesDialog extends StatefulWidget {
   final int? to;
   final VolumeSource source;
   final bool read;
+  final bool? together;
   final String? note;
-  const _VolumesDialog(this.series, this.author, this.from, this.to, this.source, this.read, this.note);
+  const _VolumesDialog(this.series, this.author, this.from, this.to, this.source, this.read, this.together, this.note);
 
   @override
   State<_VolumesDialog> createState() => _VolumesDialogState();
@@ -308,6 +314,7 @@ class _VolumesDialogState extends State<_VolumesDialog> {
   final _person = TextEditingController(text: 'Bibliothèque');
   late VolumeSource _source = widget.source;
   late bool _read = widget.read;
+  late bool _together = widget.together ?? false;
   String? _error;
 
   @override
@@ -333,7 +340,7 @@ class _VolumesDialogState extends State<_VolumesDialog> {
     Navigator.pop(
         context,
         VolumesRequest(_series.text.trim(), _author.text.trim(), from, to, _source != VolumeSource.wish && _read, _source,
-            _source == VolumeSource.borrowed ? _person.text.trim() : null));
+            _source == VolumeSource.borrowed ? _person.text.trim() : null, _read && _together));
   }
 
   @override
@@ -394,7 +401,20 @@ class _VolumesDialogState extends State<_VolumesDialog> {
                 contentPadding: EdgeInsets.zero,
                 title: Text(familyText(context, 'Je les ai lus', 'I have read them')),
                 value: _read,
-                onChanged: (v) => setState(() => _read = v),
+                onChanged: (v) => setState(() {
+                  _read = v;
+                  if (!v) _together = false;
+                }),
+              ),
+            if (_source != VolumeSource.wish && widget.together != null)
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: Text(familyText(context, 'On les a lus ensemble', 'We read them together')),
+                value: _together,
+                onChanged: (v) => setState(() {
+                  _together = v;
+                  if (v) _read = true;
+                }),
               ),
             if (_error case final error?) Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ],

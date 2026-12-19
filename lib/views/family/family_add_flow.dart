@@ -97,7 +97,10 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
   final choice = await _askTarget(navigator.context, found: found, classes: guess, game: !isBook);
   if (choice == null || !navigator.mounted) return;
   final target = choice.target;
-  if (target == null) return _addSeries(navigator, container, found!, classes: choice.classes);
+  final reading = choice.reading;
+  if (target == null) {
+    return _addSeries(navigator, container, found!, classes: choice.classes, reading: reading);
+  }
   await _addOne(
       navigator,
       container,
@@ -106,7 +109,9 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
       () async => choice.game
           ? _gameForm(navigator, code: code, title: found?.title ?? '')
           // Unknown everywhere: the scanned number is kept, the rest is typed in.
-          : BookFormView(prefill: found ?? BookSearchResult(title: '', authors: const [], isbn: code, source: '')));
+          : BookFormView(
+              prefill: found ?? BookSearchResult(title: '', authors: const [], isbn: code, source: ''), reading: reading),
+      reading: reading);
 }
 
 /// Scans books or games one after the other, then lends them all to the same
@@ -290,7 +295,7 @@ Future<void> addGameByHand(NavigatorState navigator) async {
   final choice = await _askTarget(navigator.context, game: true, fixed: true);
   final target = choice?.target;
   if (target == null || !navigator.mounted) return;
-  await _addOne(navigator, container, target, null, () => _gameForm(navigator));
+  await _addOne(navigator, container, target, null, () => _gameForm(navigator), reading: choice!.reading);
 }
 
 /// Finds the game, then opens its form. Null when cancelled.
@@ -311,7 +316,8 @@ Future<Widget?> _gameForm(NavigatorState navigator, {String? code, String title 
 /// Asks who lent it when needed, then opens [form] and records the choice on
 /// what is saved there.
 Future<void> _addOne(NavigatorState navigator, ProviderContainer container, AddTarget target, BookClass? classes,
-    Future<Widget?> Function() form) async {
+    Future<Widget?> Function() form,
+    {ReadChoice reading = ReadChoice.none}) async {
   (String, DateTime?)? loan;
   if (target == AddTarget.borrowed) {
     final people = knownPeople(await container.read(familyLibraryProvider).load(), library: true);
@@ -327,7 +333,13 @@ Future<void> _addOne(NavigatorState navigator, ProviderContainer container, AddT
   if (page == null || !navigator.mounted) return;
 
   final pending = container.read(pendingAddProvider.notifier);
-  pending.set(PendingAdd(target, person: loan?.$1, due: loan?.$2, classes: page is GameFormView ? null : classes));
+  final game = page is GameFormView;
+  pending.set(PendingAdd(target,
+      person: loan?.$1,
+      due: loan?.$2,
+      classes: game ? null : classes,
+      // The form of a book asks it itself.
+      reading: game ? reading : ReadChoice.none));
   try {
     await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
   } finally {
@@ -399,7 +411,7 @@ Future<bool?> _askSame(BuildContext context, FamilyItem item) => showDialog<bool
 
 /// From one scanned volume to the whole series.
 Future<void> _addSeries(NavigatorState navigator, ProviderContainer container, BookSearchResult found,
-    {BookClass classes = const BookClass()}) async {
+    {BookClass classes = const BookClass(), ReadChoice reading = ReadChoice.none}) async {
   final name = await BnfService.knownSeries(container.read(databaseProvider), found.series!) ?? found.series!;
   if (!navigator.mounted) return;
   final volumes = await _findVolumes(navigator, name, publisher: found.publisher, author: found.authors.join(', '));
@@ -415,7 +427,8 @@ Future<void> _addSeries(NavigatorState navigator, ProviderContainer container, B
       author: found.authors.join(', '),
       to: last,
       source: VolumeSource.home,
-      read: false,
+      read: reading != ReadChoice.none,
+      together: _shares(container) ? reading == ReadChoice.together : null,
       note: volumes == null
           ? familyText(context, 'La BnF n\'a pas répondu. Indique le dernier tome toi-même.',
               'The catalogue did not answer. Enter the last volume yourself.')
@@ -433,7 +446,8 @@ Future<Map<int, List<BookSearchResult>>?> _findVolumes(NavigatorState navigator,
 Future<void> addVolumes(NavigatorState navigator, {SeriesInfo? series}) async {
   final container = ProviderScope.containerOf(navigator.context, listen: false);
   final request = await askVolumes(navigator.context,
-      series: series?.name ?? '', author: series?.author ?? '', from: series == null ? 1 : series.mine.last + 1);
+      series: series?.name ?? '', author: series?.author ?? '', from: series == null ? 1 : series.mine.last + 1,
+      together: _shares(container) ? false : null);
   if (request == null || !navigator.mounted) return;
   await _createVolumes(navigator, container, request);
 }
@@ -451,6 +465,7 @@ Future<void> _createVolumes(NavigatorState navigator, ProviderContainer containe
           from: request.from,
           to: request.to,
           read: request.read,
+          together: request.together,
           borrowedFrom: request.person,
           wish: request.source == VolumeSource.wish,
           member: container.read(familySyncProvider).config?.name,
@@ -623,7 +638,9 @@ Future<_Known?> _showKnown(BuildContext context, FamilyItem item, {String? copyF
     );
 
 /// Where it goes, and what it is. A null target means the whole series.
-typedef _Choice = ({AddTarget? target, BookClass classes, bool game});
+typedef _Choice = ({AddTarget? target, BookClass classes, bool game, ReadChoice reading});
+
+bool _shares(ProviderContainer container) => container.read(familySyncProvider).config != null;
 
 /// [game] is only a guess from the barcode: some games carry a book number,
 /// and some books do not. [fixed] when there is nothing to guess.
@@ -635,7 +652,7 @@ Future<_Choice?> _askTarget(BuildContext context,
         showDragHandle: true,
         builder: (_) => _TargetSheet(found, classes, game, fixed));
 
-class _TargetSheet extends StatefulWidget {
+class _TargetSheet extends ConsumerStatefulWidget {
   final BookSearchResult? found;
   final BookClass classes;
   final bool game;
@@ -643,17 +660,20 @@ class _TargetSheet extends StatefulWidget {
   const _TargetSheet(this.found, this.classes, this.game, this.fixed);
 
   @override
-  State<_TargetSheet> createState() => _TargetSheetState();
+  ConsumerState<_TargetSheet> createState() => _TargetSheetState();
 }
 
-class _TargetSheetState extends State<_TargetSheet> {
+class _TargetSheetState extends ConsumerState<_TargetSheet> {
   late var _classes = widget.classes;
   late var _game = widget.game;
+  var _reading = ReadChoice.none;
 
   @override
   Widget build(BuildContext context) {
     final found = widget.found;
-    void choose(AddTarget? target) => Navigator.pop<_Choice>(context, (target: target, classes: _classes, game: _game));
+    final shared = ref.watch(familySyncProvider.select((s) => s.config != null));
+    void choose(AddTarget? target) => Navigator.pop<_Choice>(
+        context, (target: target, classes: _classes, game: _game, reading: _reading));
     return SafeArea(
       child: SingleChildScrollView(
         child: Column(
@@ -691,6 +711,34 @@ class _TargetSheetState extends State<_TargetSheet> {
                     alignment: Alignment.centerLeft,
                     child: ClassChips(value: _classes, onChanged: (v) => setState(() => _classes = v))),
               ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Wrap(spacing: 6, children: [
+                  for (final (value, label) in [
+                    (
+                      ReadChoice.me,
+                      _game
+                          ? familyText(context, 'J\'y ai joué', 'I played it')
+                          : familyText(context, 'Je l\'ai lu', 'I read it')
+                    ),
+                    if (shared)
+                      (
+                        ReadChoice.together,
+                        _game
+                            ? familyText(context, 'On y a joué ensemble', 'We played it together')
+                            : familyText(context, 'On l\'a lu ensemble', 'We read it together')
+                      ),
+                  ])
+                    ChoiceChip(
+                      label: Text(label),
+                      selected: _reading == value,
+                      onSelected: (on) => setState(() => _reading = on ? value : ReadChoice.none),
+                    ),
+                ]),
+              ),
+            ),
             for (final (target, icon, label) in [
               (AddTarget.library, Icons.home_outlined, familyText(context, 'Il est à nous', 'It is ours')),
               (AddTarget.borrowed, Icons.handshake_outlined, familyText(context, 'On nous l\'a prêté', 'It is borrowed')),

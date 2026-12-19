@@ -855,6 +855,7 @@ class FamilyLibrary {
     bool wish = false,
     String? member,
     String? home,
+    bool together = false,
   }) async {
     if (from < 1 || to < from || to - from >= 200) throw ArgumentError('from $from to $to');
     final name = series.trim();
@@ -878,6 +879,7 @@ class FamilyLibrary {
           await _event(id, OwnershipStatus.returned, person: borrowedFrom);
         }
         if (wish) await addWish(id, member: member);
+        if (read && together) await setReadTogether(id, dated: false);
         if (home != null && borrowedFrom == null && !wish) await setHome(id, home);
         created++;
       }

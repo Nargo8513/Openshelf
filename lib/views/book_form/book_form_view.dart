@@ -5,6 +5,7 @@ import '../settings/sections/family_section.dart' show familyText;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../services/database.dart';
 import '../../controllers/family_library_controller.dart';
+import '../../controllers/family_sync_controller.dart';
 import '../../services/bnf_service.dart';
 import '../../controllers/database_provider.dart';
 import '../../controllers/book_form_controller.dart';
@@ -22,7 +23,10 @@ import '../../widgets/loading_overlay.dart';
 class BookFormView extends ConsumerStatefulWidget {
   final Book? existingBook;
   final BookSearchResult? prefill;
-  const BookFormView({super.key, this.existingBook, this.prefill});
+
+  /// What was said after a scan, for a new book.
+  final ReadChoice reading;
+  const BookFormView({super.key, this.existingBook, this.prefill, this.reading = ReadChoice.none});
 
   @override
   ConsumerState<BookFormView> createState() => _BookFormViewState();
@@ -70,6 +74,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
   DateTime? _startedAt;
   DateTime? _finishedAt;
   bool _isTranslation = false;
+  bool _together = false;
   List<Tag> _selectedTags = [];        
   List<(Tag, int?)> _selectedCollections = [];
   Tag? _selectedImprint;
@@ -141,6 +146,12 @@ class _BookFormViewState extends ConsumerState<BookFormView>
       if (pre.series case final series?) _prefillSeries(series, pre.seriesNumber);
     }
     
+    if (b == null && widget.reading != ReadChoice.none) {
+      _status = ReadingStatus.read;
+      _together = widget.reading == ReadChoice.together;
+      if (pre?.pageCount case final pages?) _currentPageCtrl.text = '$pages';
+    }
+
     _currentPageCtrl.addListener(_updateStatusFromPages);
     _totalPagesCtrl.addListener(_onTotalPagesChanged);
     
@@ -201,6 +212,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
     setState(() {
       final oldStatus = _status;
       _status = s;
+      if (s != ReadingStatus.read) _together = false;
       if (s == ReadingStatus.read) {
         // Finishing a current book happens today; any other one was read at an
         // unknown date.
@@ -462,6 +474,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
       }
 
       final pendingAdd = ref.read(pendingAddProvider.notifier);
+      final library = ref.read(familyLibraryProvider);
       final savedId = await ref.read(bookFormControllerProvider).saveBook(
         existingBook: widget.existingBook,
         title: _titleCtrl.text.trim(),
@@ -514,7 +527,11 @@ class _BookFormViewState extends ConsumerState<BookFormView>
         audioIdentifier: _audioIdentifierCtrl.text.trim().isEmpty ? null : _audioIdentifierCtrl.text.trim(),
         audioPaginationConfig: _audioPaginationConfig,
       );
-      if (widget.existingBook == null) await pendingAdd.applyTo(savedId, found: widget.prefill);
+      if (widget.existingBook == null) {
+        await pendingAdd.applyTo(savedId, found: widget.prefill);
+        // Keeps the date typed here, if any.
+        if (_together && _status == ReadingStatus.read) await library.setReadTogether(savedId);
+      }
 
       if (mounted) {
         navigator.pop();
@@ -680,6 +697,19 @@ class _BookFormViewState extends ConsumerState<BookFormView>
                 rating: _rating,
                 coverPath: _coverPath,
                 onStatusChanged: _onStatusChanged,
+                // An existing book has it on its record.
+                belowStatus: widget.existingBook != null ||
+                        ref.watch(familySyncProvider.select((s) => s.config == null))
+                    ? null
+                    : SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(familyText(context, 'On l\'a lu ensemble', 'We read it together')),
+                        value: _together && _status == ReadingStatus.read,
+                        onChanged: (v) {
+                          if (v && _status != ReadingStatus.read) _onStatusChanged(ReadingStatus.read);
+                          setState(() => _together = v);
+                        },
+                      ),
                 onFormatChanged: (f) => setState(() => _format = f),
                 onRatingChanged: (r) => setState(() => _rating = r),
                 onPickCover: _pickCover,

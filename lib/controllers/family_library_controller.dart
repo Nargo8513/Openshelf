@@ -35,6 +35,9 @@ final readTogetherProvider = StreamProvider.autoDispose<Set<int>>((ref) async* {
 
 enum AddTarget { library, borrowed, wish }
 
+/// Who has already read, or played, what is being added.
+enum ReadChoice { none, me, together }
+
 /// What to do with the next book or game saved from the form.
 class PendingAdd {
   final AddTarget target;
@@ -44,7 +47,11 @@ class PendingAdd {
 
   /// Chosen after the scan; null when nothing was asked.
   final BookClass? classes;
-  const PendingAdd(this.target, {this.person, this.due, this.game = false, this.classes});
+
+  /// For a game, whose form does not ask it.
+  final ReadChoice reading;
+  const PendingAdd(this.target,
+      {this.person, this.due, this.game = false, this.classes, this.reading = ReadChoice.none});
 }
 
 class PendingAddController extends Notifier<PendingAdd?> {
@@ -75,6 +82,14 @@ class PendingAddController extends Notifier<PendingAdd?> {
     // Only the first book saved is concerned.
     state = null;
     if (pending.game) await library.addCategory(bookId, FamilyLibrary.gameCategory);
+    switch (pending.reading) {
+      case ReadChoice.none:
+        break;
+      case ReadChoice.me:
+        await library.setRead(bookId, true, dated: false);
+      case ReadChoice.together:
+        await library.setReadTogether(bookId, dated: false);
+    }
     switch (pending.target) {
       case AddTarget.library:
         break;

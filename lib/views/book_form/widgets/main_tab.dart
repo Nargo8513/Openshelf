@@ -26,6 +26,7 @@ class MainTab extends ConsumerWidget {
   final double? rating;
   final String? coverPath;
   final ValueChanged<ReadingStatus> onStatusChanged;
+  final Widget? belowStatus;
   final ValueChanged<BookFormat?> onFormatChanged;
   final ValueChanged<double?> onRatingChanged;
   final VoidCallback onPickCover;
@@ -64,6 +65,7 @@ class MainTab extends ConsumerWidget {
     required this.rating,
     this.coverPath,
     required this.onStatusChanged,
+    this.belowStatus,
     required this.onFormatChanged,
     required this.onRatingChanged,
     required this.onPickCover,
@@ -340,6 +342,7 @@ class MainTab extends ConsumerWidget {
         SectionHeader(label: context.l10n.sectionReadingStatus),
         const SizedBox(height: 12),
         StatusSelector(selected: status, onChanged: onStatusChanged),
+        ?belowStatus,
         const SizedBox(height: 24),
 
         // --- Format Section ---
