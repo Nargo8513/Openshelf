@@ -11,8 +11,11 @@ class GamePickerView extends ConsumerStatefulWidget {
   /// Null when looking for the details of a game already known.
   final String? code;
   final String title;
+
+  /// Whether a game found nowhere can be added with its name alone.
+  final bool byHand;
   final GameLookupService? service;
-  const GamePickerView({super.key, this.code, this.title = '', this.service});
+  const GamePickerView({super.key, this.code, this.title = '', this.byHand = false, this.service});
 
   @override
   ConsumerState<GamePickerView> createState() => _GamePickerViewState();
@@ -101,7 +104,9 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(problem ??
-                    (code != null
+                    (code == null && _title.text.trim().isEmpty
+                        ? familyText(context, 'Tape le nom du jeu.', 'Type the name of the game.')
+                        : widget.byHand
                         ? familyText(context, 'Jeu inconnu. Tape son nom pour le chercher ou l\'ajouter.',
                             'Unknown game. Type its name to search or add it.')
                         : familyText(context, 'Aucun jeu trouvé. Essaie un autre nom, par exemple le nom anglais.',
@@ -138,7 +143,7 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
                 FilledButton.tonal(
                     onPressed: _title.text.trim().isEmpty ? null : _search,
                     child: Text(familyText(context, 'Chercher ce nom', 'Search this name'))),
-                if (code != null)
+                if (widget.byHand)
                   OutlinedButton(
                       onPressed: _title.text.trim().isEmpty
                           ? null

@@ -93,13 +93,52 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
       ? const BookClass()
       : (await library.seriesClasses(found.series)).completedBy(BookClass.guess(found));
   if (!navigator.mounted) return;
-  final choice = await _askTarget(navigator.context, found, isBook ? guess : null);
+  final choice = await _askTarget(navigator.context, found: found, classes: guess, game: !isBook);
   if (choice == null || !navigator.mounted) return;
-  final target = choice.$1;
-  if (target == null) return _addSeries(navigator, container, found!, classes: choice.$2 ?? const BookClass());
+  final target = choice.target;
+  if (target == null) return _addSeries(navigator, container, found!, classes: choice.classes);
+  await _addOne(
+      navigator,
+      container,
+      target,
+      choice.classes,
+      () async => choice.game
+          ? _gameForm(navigator, code: code, title: found?.title ?? '')
+          // Unknown everywhere: the scanned number is kept, the rest is typed in.
+          : BookFormView(prefill: found ?? BookSearchResult(title: '', authors: const [], isbn: code, source: '')));
+}
+
+/// Adds a game that has no barcode, or whose barcode nobody knows.
+Future<void> addGameByHand(NavigatorState navigator) async {
+  final container = ProviderScope.containerOf(navigator.context, listen: false);
+  final choice = await _askTarget(navigator.context, game: true, fixed: true);
+  final target = choice?.target;
+  if (target == null || !navigator.mounted) return;
+  await _addOne(navigator, container, target, null, () => _gameForm(navigator));
+}
+
+/// Finds the game, then opens its form. Null when cancelled.
+Future<Widget?> _gameForm(NavigatorState navigator, {String? code, String title = ''}) async {
+  final game = await navigator.push<GameMatch>(
+      MaterialPageRoute(builder: (_) => GamePickerView(code: code, title: title, byHand: true)));
+  if (game == null) return null;
+  return GameFormView(
+      game: game.details,
+      prefill: BookSearchResult(
+          title: game.name,
+          authors: [if (game.designers.isNotEmpty) game.designers],
+          isbn: code,
+          coverUrl: game.imageUrl,
+          source: 'GameUPC'));
+}
+
+/// Asks who lent it when needed, then opens [form] and records the choice on
+/// what is saved there.
+Future<void> _addOne(NavigatorState navigator, ProviderContainer container, AddTarget target, BookClass? classes,
+    Future<Widget?> Function() form) async {
   (String, DateTime?)? loan;
   if (target == AddTarget.borrowed) {
-    final people = knownPeople(await library.load(), library: true);
+    final people = knownPeople(await container.read(familyLibraryProvider).load(), library: true);
     if (!navigator.mounted) return;
     final context = navigator.context;
     loan = await askLoan(context,
@@ -108,26 +147,11 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
         suggestions: people);
     if (loan == null || !navigator.mounted) return;
   }
-
-  Widget page;
-  if (isBook) {
-    // Unknown everywhere: the scanned number is kept, the rest is typed in.
-    page = BookFormView(prefill: found ?? BookSearchResult(title: '', authors: const [], isbn: code, source: ''));
-  } else {
-    final game = await navigator.push<GameMatch>(MaterialPageRoute(builder: (_) => GamePickerView(code: code)));
-    if (game == null || !navigator.mounted) return;
-    page = GameFormView(
-        game: game.details,
-        prefill: BookSearchResult(
-            title: game.name,
-            authors: [if (game.designers.isNotEmpty) game.designers],
-            isbn: code,
-            coverUrl: game.imageUrl,
-            source: 'GameUPC'));
-  }
+  final page = await form();
+  if (page == null || !navigator.mounted) return;
 
   final pending = container.read(pendingAddProvider.notifier);
-  pending.set(PendingAdd(target, person: loan?.$1, due: loan?.$2, classes: choice.$2));
+  pending.set(PendingAdd(target, person: loan?.$1, due: loan?.$2, classes: page is GameFormView ? null : classes));
   try {
     await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
   } finally {
@@ -422,16 +446,25 @@ Future<_Known?> _showKnown(BuildContext context, FamilyItem item, {String? copyF
       ),
     );
 
-/// Where the book goes, and what it is. A null target means the whole series.
-/// [classes] is null for a game.
-Future<(AddTarget?, BookClass?)?> _askTarget(BuildContext context, BookSearchResult? found, BookClass? classes) =>
-    showModalBottomSheet<(AddTarget?, BookClass?)>(
-        context: context, isScrollControlled: true, showDragHandle: true, builder: (_) => _TargetSheet(found, classes));
+/// Where it goes, and what it is. A null target means the whole series.
+typedef _Choice = ({AddTarget? target, BookClass classes, bool game});
+
+/// [game] is only a guess from the barcode: some games carry a book number,
+/// and some books do not. [fixed] when there is nothing to guess.
+Future<_Choice?> _askTarget(BuildContext context,
+        {BookSearchResult? found, BookClass classes = const BookClass(), required bool game, bool fixed = false}) =>
+    showModalBottomSheet<_Choice>(
+        context: context,
+        isScrollControlled: true,
+        showDragHandle: true,
+        builder: (_) => _TargetSheet(found, classes, game, fixed));
 
 class _TargetSheet extends StatefulWidget {
   final BookSearchResult? found;
-  final BookClass? classes;
-  const _TargetSheet(this.found, this.classes);
+  final BookClass classes;
+  final bool game;
+  final bool fixed;
+  const _TargetSheet(this.found, this.classes, this.game, this.fixed);
 
   @override
   State<_TargetSheet> createState() => _TargetSheetState();
@@ -439,39 +472,61 @@ class _TargetSheet extends StatefulWidget {
 
 class _TargetSheetState extends State<_TargetSheet> {
   late var _classes = widget.classes;
+  late var _game = widget.game;
 
   @override
   Widget build(BuildContext context) {
     final found = widget.found;
-    final classes = _classes;
+    void choose(AddTarget? target) => Navigator.pop<_Choice>(context, (target: target, classes: _classes, game: _game));
     return SafeArea(
       child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-                title: Text(familyText(context, 'Vous ne l\'avez pas encore', 'You do not have it yet'),
+                title: Text(
+                    widget.fixed
+                        ? familyText(context, 'Ajouter un jeu', 'Add a game')
+                        : familyText(context, 'Vous ne l\'avez pas encore', 'You do not have it yet'),
                     style: Theme.of(context).textTheme.titleMedium),
                 subtitle: found == null ? null : Text(found.title)),
-            if (classes != null)
+            if (!widget.fixed)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                child: SegmentedButton<bool>(
+                  segments: [
+                    ButtonSegment(
+                        value: false,
+                        icon: const Icon(Icons.menu_book_outlined),
+                        label: Text(familyText(context, 'Livre', 'Book'))),
+                    ButtonSegment(
+                        value: true,
+                        icon: const Icon(Icons.casino_outlined),
+                        label: Text(familyText(context, 'Jeu', 'Game'))),
+                  ],
+                  selected: {_game},
+                  onSelectionChanged: (v) => setState(() => _game = v.first),
+                ),
+              ),
+            if (!_game)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Align(
                     alignment: Alignment.centerLeft,
-                    child: ClassChips(value: classes, onChanged: (v) => setState(() => _classes = v))),
+                    child: ClassChips(value: _classes, onChanged: (v) => setState(() => _classes = v))),
               ),
             for (final (target, icon, label) in [
               (AddTarget.library, Icons.home_outlined, familyText(context, 'Il est à nous', 'It is ours')),
               (AddTarget.borrowed, Icons.handshake_outlined, familyText(context, 'On nous l\'a prêté', 'It is borrowed')),
               (AddTarget.wish, Icons.shopping_cart_outlined, familyText(context, 'À acheter', 'To buy')),
             ])
-              ListTile(leading: Icon(icon), title: Text(label), onTap: () => Navigator.pop(context, (target, classes))),
-            if (found?.series != null)
+              ListTile(leading: Icon(icon), title: Text(label), onTap: () => choose(target)),
+            if (found?.series != null && !_game)
               ListTile(
                   leading: const Icon(Icons.library_books_outlined),
                   title: Text(familyText(context, 'On a toute la série, ou plusieurs tomes',
                       'We have the whole series, or several volumes')),
-                  onTap: () => Navigator.pop(context, (null, classes))),
+                  onTap: () => choose(null)),
           ],
         ),
       ),

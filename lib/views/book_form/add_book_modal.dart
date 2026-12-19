@@ -128,6 +128,17 @@ class AddBookModal extends ConsumerWidget {
                 },
               ),
               _AddOption(
+                icon: Icons.casino_outlined,
+                title: familyText(context, 'Ajouter un jeu', 'Add a game'),
+                subtitle: familyText(context, 'Par son nom, sans code-barres', 'By its name, without a barcode'),
+                onTap: () async {
+                  final rootNav = Navigator.of(context, rootNavigator: true);
+                  Navigator.of(context).pop();
+                  await Future.microtask(() {});
+                  await addGameByHand(rootNav);
+                },
+              ),
+              _AddOption(
                 icon: Icons.document_scanner_outlined,
                 title: context.l10n.scanBatch,
                 subtitle: context.l10n.scanBatchSubtitle,

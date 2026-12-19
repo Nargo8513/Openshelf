@@ -573,6 +573,15 @@ class FamilyLibrary {
     return changed;
   }
 
+  /// Moves something saved as a book to the games, or back.
+  Future<void> setIsGame(int bookId, bool game) async {
+    await db.transaction(() async {
+      await _removeCategories(bookId, (c) => sameLabel(c, gameCategory) || (game && BookClass.isClass(c)));
+      if (game) await _link(bookId, await db.tagDao.getOrCreateCategory(gameCategory));
+    });
+    _refresh();
+  }
+
   Future<void> setVolume(int bookId, String series, int number) async {
     final id = await db.tagDao.getOrCreateCollection(series);
     await _link(bookId, id, number: number);

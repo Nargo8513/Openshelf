@@ -80,6 +80,15 @@ class FamilyCard extends ConsumerWidget {
                     });
                   },
                 ),
+              // Saved on the wrong side. A book with a type is surely a book.
+              if (game || (item.classes.kind == null && book.collectionName == null))
+                ActionChip(
+                  avatar: Icon(game ? Icons.menu_book_outlined : Icons.casino_outlined, size: 18),
+                  label: Text(game
+                      ? familyText(context, 'C\'est un livre', 'It is a book')
+                      : familyText(context, 'C\'est un jeu', 'It is a game')),
+                  onPressed: () => ref.read(familyLibraryProvider).setIsGame(book.id, !game),
+                ),
               if (item.home case final home?)
                 ActionChip(
                   avatar: const Icon(Icons.home_outlined, size: 18),

@@ -261,6 +261,17 @@ void main() {
     expect(((await item(wish)).place, (await item(wish)).home), (ItemPlace.owned, 'Chez maman'));
   });
 
+  test('a game saved as a book can be moved, and back', () async {
+    final id = await add('Dixit');
+    await library.addCategory(id, 'Cadeau');
+    await library.setClasses(id, const BookClass('Roman'));
+    await library.setIsGame(id, true);
+    expect((await item(id)).categories, {'Cadeau', FamilyLibrary.gameCategory});
+    expect((await item(id)).isGame, isTrue);
+    await library.setIsGame(id, false);
+    expect((await item(id)).categories, {'Cadeau'});
+  });
+
   test('a game is drawn among those that fit', () async {
     Future<int> game(String title, GameDetails details) async {
       final id = await add(title);

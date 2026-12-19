@@ -78,6 +78,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Garder pour moi :** le livre reste sur ce téléphone et quitte le dossier partagé. Il faut alors une sauvegarde exportée pour ne pas le perdre.
 - **Liseuse Kobo :** Réglages > Données > Liseuse Kobo, avec une copie de `.kobo/KoboReader.sqlite`. Ce fichier contient les clés du compte Kobo : ne pas le mettre dans le dossier partagé, et le supprimer ensuite.
 - **Ludothèque :** les jeux de société, avec filtres par nombre de joueurs et durée. Avec un token BoardGameGeek (Réglages > Recherche, sur chaque téléphone), joueurs, durée, âge et image arrivent au scan, et « Compléter tous les jeux » remplit ceux déjà enregistrés. Sans token, ils se saisissent à la main. Le token est personnel : jamais sur GitHub ni dans le dossier partagé.
+- **Jeu inconnu, ou sans code-barres :** « Ajouter un jeu » dans le menu +. Après un scan, les boutons Livre et Jeu corrigent l'app si elle se trompe. Sur une fiche, « C'est un jeu » déplace un jeu enregistré comme livre.
 - **On joue à quoi ? :** dans la Ludothèque, tire un jeu au hasard selon le nombre de joueurs et la durée. Les jeux prêtés, ou rangés dans l'autre maison, sont laissés de côté.
 - **Étagères :** « Lu par » chacun et « Lu par les deux » se remplissent seules.
 - **Suivi :** Mes séries, À rendre, À acheter, Prêtés.
