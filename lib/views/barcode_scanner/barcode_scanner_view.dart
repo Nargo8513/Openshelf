@@ -12,6 +12,7 @@ import '../../services/book_search_service.dart';
 import '../../services/database.dart';
 import '../../controllers/database_provider.dart';
 import '../../l10n/l10n_extension.dart';
+import '../settings/sections/family_section.dart' show familyText;
 import 'dart:async';
 import 'dart:io';
 import 'ocr_processor.dart';
@@ -42,6 +43,9 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
   bool _isChecking = true;
   bool _isPopped = false;
   bool _isProcessingOcr = false;
+
+  /// The camera covers this page, or is about to.
+  bool _isScanning = false;
   Timer? _ocrTimer;
 
   // OCR interaction state
@@ -77,9 +81,12 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
         _isChecking = false;
       });
       if (granted) {
-        // Mode is already barcode by default
+        // The camera opens at once. Leaving it comes back here, where the
+        // printed number can be read instead.
         if (_mode == ScannerMode.ocr) {
           _startOcrMode();
+        } else {
+          _startBarcodeScan();
         }
       }
     }
@@ -138,8 +145,10 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
   }
 
   Future<void> _startBarcodeScan() async {
-    if (_isPopped) return;
-    
+    if (_isPopped || _isScanning || !mounted || _mode != ScannerMode.barcode) return;
+    setState(() => _isScanning = true);
+    var again = false;
+
     try {
       final result = await BarcodeScanner.scan(
         options: ScanOptions(
@@ -155,12 +164,10 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
       );
 
       if (result.type == ResultType.Barcode && result.rawContent.isNotEmpty) {
-        _onFound(result.rawContent);
-        
-        // If in batch mode, we might want to automatically re-launch
-        if (widget.batchMode && !_isPopped) {
-          Future.delayed(const Duration(milliseconds: 500), _startBarcodeScan);
-        }
+        if (widget.batchMode && mounted) setState(() => _isScanning = false);
+        // A code scanned while the last one is being looked up would be lost.
+        await _onFound(result.rawContent);
+        again = widget.batchMode;
       }
     } on PlatformException catch (e) {
       if (e.code == BarcodeScanner.cameraAccessDenied && mounted) {
@@ -168,7 +175,12 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
           _hasPermission = false;
         });
       }
+    } finally {
+      // Once a code is found, this page is already closing.
+      if (mounted && !_isPopped) setState(() => _isScanning = false);
     }
+    // Leaves the time to read what was just added.
+    if (again) Future.delayed(const Duration(milliseconds: 1200), _startBarcodeScan);
   }
 
   Future<void> _toggleMode(ScannerMode? newMode) async {
@@ -264,7 +276,7 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
     }
   }
 
-  void _onFound(String code) async {
+  Future<void> _onFound(String code) async {
     if (_isPopped || _isBatchProcessing) return;
 
     final historyDao = ref.read(searchHistoryDaoProvider);
@@ -394,8 +406,9 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
 
   @override
   Widget build(BuildContext context) {
-    if (_isChecking) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    if (_isChecking || _isScanning) {
+      return const Scaffold(
+          backgroundColor: Colors.black, body: Center(child: CircularProgressIndicator(color: Colors.white)));
     }
 
     if (!_hasPermission) {
@@ -577,9 +590,13 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
                         borderRadius: BorderRadius.circular(30),
                       ),
                       child: SegmentedButton<ScannerMode>(
-                        style: const ButtonStyle(
+                        // This page is always black, whatever the theme.
+                        style: SegmentedButton.styleFrom(
                           visualDensity: VisualDensity.compact,
                           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          foregroundColor: Colors.white,
+                          selectedForegroundColor: Colors.black,
+                          selectedBackgroundColor: Colors.white,
                         ),
                         segments: [
                           ButtonSegment(
@@ -653,7 +670,7 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   Text(
-                    'RECIÉN AÑADIDOS (${_recentlyScanned.length})',
+                    familyText(context, 'AJOUTÉS (${_recentlyScanned.length})', 'ADDED (${_recentlyScanned.length})'),
                     style: const TextStyle(color: Colors.white54, fontSize: 10, fontWeight: FontWeight.bold, letterSpacing: 1.2),
                   ),
                   TextButton(
