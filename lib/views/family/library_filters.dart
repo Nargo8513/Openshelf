@@ -50,7 +50,11 @@ class LibraryGroupingBar extends ConsumerWidget {
                 _ClassMenu(
                   label: 'Genre',
                   selected: classes.genre,
-                  values: [for (final genre in BookClass.allGenres) (genre, genre)],
+                  values: [
+                    for (final genre
+                        in BookClass.genresOf(ref.watch(bookMarksProvider).value?.classes.values ?? const []))
+                      (genre, genre),
+                  ],
                   onSelected: ref.read(classFilterProvider.notifier).setGenre,
                 ),
                 // Nothing to choose while every book is in the same house.

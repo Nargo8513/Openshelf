@@ -1,17 +1,21 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../controllers/books_controller.dart';
 import '../../utils/book_classes.dart';
 import '../settings/sections/family_section.dart' show familyText;
 
 /// One type and any number of genres, as chips.
-class ClassChips extends StatelessWidget {
+class ClassChips extends ConsumerWidget {
   final BookClass value;
   final ValueChanged<BookClass> onChanged;
   const ClassChips({super.key, required this.value, required this.onChanged});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final titles = Theme.of(context).textTheme.labelLarge;
+    final genres =
+        BookClass.genresOf([...?ref.watch(bookMarksProvider).value?.classes.values, value]);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -29,7 +33,7 @@ class ClassChips extends StatelessWidget {
         const SizedBox(height: 8),
         Text('Genre', style: titles),
         Wrap(spacing: 6, children: [
-          for (final genre in BookClass.allGenres)
+          for (final genre in genres)
             FilterChip(
               visualDensity: VisualDensity.compact,
               label: Text(genre),
@@ -37,10 +41,55 @@ class ClassChips extends StatelessWidget {
               onSelected: (on) => onChanged(BookClass(
                   value.kind, {...value.genres.where((g) => g != genre), if (on) genre})),
             ),
+          ActionChip(
+            visualDensity: VisualDensity.compact,
+            avatar: const Icon(Icons.add, size: 18),
+            label: Text(familyText(context, 'Nouveau genre', 'New genre')),
+            onPressed: () async {
+              final typed = await showDialog<String>(context: context, builder: (_) => const _GenreDialog());
+              final genre = typed == null ? null : BookClass.newGenre(typed, genres);
+              if (genre != null && context.mounted) onChanged(BookClass(value.kind, {...value.genres, genre}));
+            },
+          ),
         ]),
       ],
     );
   }
+}
+
+class _GenreDialog extends StatefulWidget {
+  const _GenreDialog();
+
+  @override
+  State<_GenreDialog> createState() => _GenreDialogState();
+}
+
+class _GenreDialogState extends State<_GenreDialog> {
+  final _name = TextEditingController();
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(familyText(context, 'Nouveau genre', 'New genre')),
+        content: TextField(
+          controller: _name,
+          autofocus: true,
+          maxLength: 30,
+          textCapitalization: TextCapitalization.sentences,
+          decoration: InputDecoration(hintText: familyText(context, 'Par exemple : Jardinage', 'For example: Gardening')),
+          onSubmitted: (v) => Navigator.pop(context, v),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(familyText(context, 'Annuler', 'Cancel'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, _name.text), child: Text(familyText(context, 'Ajouter', 'Add'))),
+        ],
+      );
 }
 
 /// What was chosen, and which parts were touched: with several books, the

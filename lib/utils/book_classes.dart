@@ -7,7 +7,13 @@ class BookClass {
   static const kinds = ['Roman', 'Nouvelles', 'BD', 'Manga', 'Documentaire', 'Jeunesse'];
   static const allGenres = [
     'SF', 'Fantasy', 'Fantastique', 'Policier', 'Aventure', 'Historique', 'Humour', 'Horreur', 'Romance', 'Biographie',
+    'Cuisine',
   ];
+
+  /// Genres added by the family are categories too, with this prefix to tell
+  /// them from the other ones.
+  static const _prefix = 'Genre : ';
+  static final _ownGenre = RegExp(r'^\s*genre\s*:\s*(\S.*?)\s*$', caseSensitive: false);
 
   final String? kind;
   final Set<String> genres;
@@ -26,17 +32,42 @@ class BookClass {
     return null;
   }
 
-  static bool isClass(String category) => _known(kinds, category) != null || _known(allGenres, category) != null;
+  static String? _genreOf(String category) {
+    if (_known(allGenres, category) case final genre?) return genre;
+    final own = _ownGenre.firstMatch(category)?.group(1);
+    return own == null ? null : _known(allGenres, own) ?? own;
+  }
+
+  static bool isClass(String category) => _known(kinds, category) != null || _genreOf(category) != null;
+
+  /// The category that stores a genre.
+  static String categoryOf(String genre) => allGenres.contains(genre) ? genre : '$_prefix$genre';
+
+  /// Those offered by the app, then those the family added, from A to Z.
+  static List<String> genresOf(Iterable<BookClass> books) {
+    final own = <String, String>{};
+    for (final genre in books.expand((b) => b.genres)) {
+      if (!allGenres.contains(genre)) own.putIfAbsent(foldText(genre), () => genre);
+    }
+    return [...allGenres, for (final key in own.keys.toList()..sort()) own[key]!];
+  }
+
+  /// A typed name as it is kept: the spelling of [existing] when it is there.
+  static String? newGenre(String typed, List<String> existing) {
+    final name = typed.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (foldText(name).isEmpty) return null;
+    return _known(existing, name) ?? name[0].toUpperCase() + name.substring(1);
+  }
 
   factory BookClass.of(Iterable<String> categories) {
     String? kind;
     final found = <String>{};
     for (final category in categories) {
       kind ??= _known(kinds, category);
-      if (_known(allGenres, category) case final genre?) found.add(genre);
+      if (_genreOf(category) case final genre? when _known(found.toList(), genre) == null) found.add(genre);
     }
     // Always in the same order, whatever was chosen first.
-    return BookClass(kind, {for (final g in allGenres) if (found.contains(g)) g});
+    return BookClass(kind, {for (final g in genresOf([BookClass(null, found)])) if (found.contains(g)) g});
   }
 
   /// Keeps what is chosen here and takes the rest from [other].
@@ -61,6 +92,7 @@ class BookClass {
     'Horreur': RegExp(r'\b(horreur|horror|epouvante)\b'),
     'Romance': RegExp(r'\b(romance|sentimental\w*|love stories)\b'),
     'Biographie': RegExp(r'\b(biograph\w+|autobiograph\w+)\b'),
+    'Cuisine': RegExp(r'\b(cuisine|cooking|cookbooks?|recettes?|gastronomie|patisserie)\b'),
   };
 
   /// What the catalogues say about a book. Left empty when they say nothing
@@ -85,6 +117,8 @@ class BookClass {
       kind = 'Documentaire';
     } else if (any(RegExp(r'\b(romans?|fiction|novels?)\b'))) {
       kind = 'Roman';
+    } else if (any(_genreWords['Cuisine']!)) {
+      kind = 'Documentaire';
     } else {
       kind = null;
     }

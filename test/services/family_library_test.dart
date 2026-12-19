@@ -381,7 +381,27 @@ void main() {
     expect((await item(first)).categories, {'Cadeau', 'Roman'});
   });
 
+  test('a genre added by the family', () async {
+    final id = await add('Mon potager');
+    final genre = BookClass.newGenre(' jardinage ', BookClass.allGenres)!;
+    expect(genre, 'Jardinage');
+    await library.setClasses(id, BookClass('Documentaire', {genre, 'Cuisine'}));
+    expect((await item(id)).categories, {'Documentaire', 'Cuisine', 'Genre : Jardinage'});
+    final stored = (await item(id)).classes;
+    expect(stored.label, 'Documentaire · Cuisine, Jardinage');
+    final genres = BookClass.genresOf([stored]);
+    expect(genres.last, 'Jardinage');
+    // Typed again, it is the same one.
+    expect(BookClass.newGenre('JARDINAGE', genres), 'Jardinage');
+    expect(BookClass.newGenre('policier', genres), 'Policier');
+    expect(BookClass.newGenre('  ', genres), isNull);
+    await library.setClasses(id, const BookClass('Documentaire'));
+    expect((await item(id)).categories, {'Documentaire'});
+  });
+
   test('type and genres from the catalogues', () {
+    expect(BookClass.guess(const BookSearchResult(title: 'T', authors: [], source: 'BnF', categories: ['Cuisine (légumes)'])).label,
+        'Documentaire · Cuisine');
     BookClass guess(List<String> categories, {String? publisher, String? language}) => BookClass.guess(BookSearchResult(
         title: 'T', authors: const [], source: 'BnF', publisher: publisher, originalLanguage: language, categories: categories));
     expect(guess(['roman', 'Points', 'policier']).label, 'Roman · Policier');

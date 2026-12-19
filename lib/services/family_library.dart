@@ -674,7 +674,7 @@ class FamilyLibrary {
   Future<void> setClasses(int bookId, BookClass classes) async {
     await db.transaction(() async {
       await _removeCategories(bookId, BookClass.isClass);
-      for (final name in [?classes.kind, ...classes.genres]) {
+      for (final name in [?classes.kind, ...classes.genres.map(BookClass.categoryOf)]) {
         await _link(bookId, await db.tagDao.getOrCreateCategory(name));
       }
     });
@@ -692,7 +692,7 @@ class FamilyLibrary {
     final wanted = stored.completedBy(classes);
     final missing = [
       if (stored.kind == null) ?wanted.kind,
-      if (stored.genres.isEmpty) ...wanted.genres,
+      if (stored.genres.isEmpty) ...wanted.genres.map(BookClass.categoryOf),
     ];
     for (final name in missing) {
       await _link(bookId, await db.tagDao.getOrCreateCategory(name));
