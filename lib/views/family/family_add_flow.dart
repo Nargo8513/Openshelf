@@ -35,13 +35,14 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
   final code = await navigator.push<String>(MaterialPageRoute(builder: (_) => const BarcodeScannerView()));
   if (code == null || !navigator.mounted) return;
 
-  final known = await library.findByCode(code);
+  final known = await library.findByCode(code, home: container.read(hereProvider));
   if (!navigator.mounted) return;
   if (known != null) {
-    // A copy kept in the other house does not prevent having one here.
+    // A copy kept in the other house, or an e-book, does not prevent having
+    // one here.
     final here = container.read(hereProvider);
     final elsewhere =
-        known.place == ItemPlace.owned && known.home != null && !FamilyLibrary.sameLabel(known.home!, here);
+        known.place == ItemPlace.owned && (known.home == null || !FamilyLibrary.sameLabel(known.home!, here));
     final open = await _showKnown(navigator.context, known, copyFor: elsewhere ? here : null);
     if (open == _Known.series && navigator.mounted) {
       final book = known.book;

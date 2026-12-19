@@ -6,6 +6,7 @@ import 'package:openshelf/controllers/database_provider.dart';
 import 'package:openshelf/controllers/reading_goals_controller.dart';
 import 'package:openshelf/controllers/reading_log_controller.dart';
 import 'package:openshelf/services/database.dart';
+import 'package:openshelf/services/family_library.dart';
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:openshelf/utils/date_range.dart';
 
@@ -174,6 +175,22 @@ void main() {
         await db.logDao.insertLog(ReadingLogCompanion.insert(bookId: bookId, date: d, pagesRead: 10));
       }
       expect(await nextValue(container, goalProgressProvider(id)), 20);
+    });
+
+    test('pages goal counts a finished book without any log', () async {
+      final id = await goal('pages');
+      await (db.update(db.books)..where((b) => b.id.equals(bookId))).write(const BooksCompanion(totalPages: Value(300)));
+      await db.readHistoryDao.insertRead(ReadHistoryCompanion.insert(
+          bookId: bookId, readNumber: 1, finishedAt: Value(DateTime(2024, 3, 2))));
+      expect(await nextValue(container, goalProgressProvider(id)), 300);
+    });
+
+    test('books goal leaves out the board games', () async {
+      final id = await goal('books');
+      await (db.update(db.books)..where((b) => b.id.equals(bookId)))
+          .write(BooksCompanion(finishedAt: Value(DateTime(2024, 3, 2))));
+      await FamilyLibrary(db).addCategory(bookId, FamilyLibrary.gameCategory);
+      expect(await nextValue(container, goalProgressProvider(id)), 0);
     });
 
     test('books goal counts a book finished during the last day', () async {

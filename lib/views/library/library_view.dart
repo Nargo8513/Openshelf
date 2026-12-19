@@ -173,16 +173,13 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
     // The plain view also handles loading, errors and the empty library. A
     // search shows every single book it finds.
     final loaded = booksAsync.value;
-    final List<Book>? shown = loaded == null || loaded.isEmpty || !filters.isEmpty
-        ? null
-        : [
-            for (final b in loaded)
-              if ((home == null ||
-                      (b.bookFormat != BookFormat.digital &&
-                          FamilyLibrary.sameLabel(homes[b.id] ?? FamilyLibrary.mainHome, home))) &&
-                  ClassFilterController.matches(classFilter, marks?.classes[b.id] ?? const BookClass()))
-                b,
-          ];
+    bool matches(Book b) =>
+        (home == null ||
+            (b.bookFormat != BookFormat.digital &&
+                FamilyLibrary.sameLabel(homes[b.id] ?? FamilyLibrary.mainHome, home))) &&
+        ClassFilterController.matches(classFilter, marks?.classes[b.id] ?? const BookClass());
+    final matching = booksAsync.whenData((books) => books.where(matches).toList());
+    final List<Book>? shown = loaded == null || loaded.isEmpty || !filters.isEmpty ? null : matching.value;
     final shownIds = {for (final b in shown ?? const <Book>[]) b.id};
     final byTitle = sorting.$1 == 'title' && (sorting.$2 ?? true);
     final groups = shown == null
@@ -200,7 +197,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
 
     final visibleBookIds = [
       if (groups == null)
-        for (final b in loaded ?? const <Book>[]) b.id
+        for (final b in matching.value ?? const <Book>[]) b.id
       else
         ...{for (final g in groups) for (final b in g.books) b.id},
     ];
@@ -306,7 +303,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
                             scrollController: _scrollController,
                           )
                     : BooksListOrGrid(
-                        booksAsync: booksAsync,
+                        booksAsync: matching,
                         scrollController: _scrollController,
                         filters: filters,
                         onAddPressed: () => AddBookModal.show(context),

@@ -186,6 +186,22 @@ void main() {
     expect((await all(sonDb)).map((b) => b.title), ['B']);
   });
 
+  test('a book deleted then added again keeps the reading of the other phone', () async {
+    final id = await add(dadDb, 'A', isbn: '9782070612758');
+    await dad();
+    await son();
+    final library = FamilyLibrary(sonDb, now: () => clock);
+    await library.setRead((await all(sonDb)).single.id, true);
+    await dadDb.bookDao.deleteBook(id, pruneEnabled: false);
+    await add(dadDb, 'A', isbn: '9782070612758');
+    for (var i = 0; i < 2; i++) {
+      await dad();
+      await son();
+    }
+    expect((await all(sonDb)).single.status, ReadingStatus.read);
+    expect((await all(dadDb)).single.status, ReadingStatus.wantToRead);
+  });
+
   test('a book edited after the other phone deleted it is kept', () async {
     final id = await add(dadDb, 'A');
     await dad();

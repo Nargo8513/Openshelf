@@ -391,7 +391,8 @@ class FamilyLibrary {
     return clean.replaceFirst(RegExp(r'^0+'), '');
   }
 
-  Future<FamilyItem?> findByCode(String code) async {
+  /// With a copy in each house, the one of [home] comes first.
+  Future<FamilyItem?> findByCode(String code, {String? home}) async {
     final wanted = normalizeCode(code);
     if (wanted.isEmpty) return null;
     final matches = [
@@ -399,7 +400,11 @@ class FamilyLibrary {
         if (normalizeCode(item.book.isbn) == wanted) item,
     ];
     // A copy we own matters more than an old loan of the same book.
-    matches.sort((a, b) => a.place.index.compareTo(b.place.index));
+    int away(FamilyItem i) => home == null || (i.home != null && sameLabel(i.home!, home)) ? 0 : 1;
+    matches.sort((a, b) {
+      final byPlace = a.place.index.compareTo(b.place.index);
+      return byPlace != 0 ? byPlace : away(a).compareTo(away(b));
+    });
     return matches.isEmpty ? null : matches.first;
   }
 
@@ -649,10 +654,12 @@ class FamilyLibrary {
         }
       });
 
-  Future<void> markBought(int bookId) async {
+  /// [home] is the house it was brought to.
+  Future<void> markBought(int bookId, {String? home}) async {
     await db.transaction(() async {
       await _removeWish(bookId);
       await _event(bookId, OwnershipStatus.bought);
+      if (home != null) await setHome(bookId, home);
     });
     _refresh();
   }

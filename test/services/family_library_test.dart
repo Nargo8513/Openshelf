@@ -248,6 +248,18 @@ void main() {
     expect(GameLookupService.parse('{"status":"ok"}'), isEmpty);
   });
 
+  test('the copy of this house is found first, and a purchase goes there', () async {
+    await add('A', isbn: '9782070612758');
+    final other = await add('A', isbn: '9782070612758');
+    await library.setHome(other, 'Chez maman');
+    expect((await library.findByCode('9782070612758', home: 'Chez maman'))!.book.id, other);
+    expect((await library.findByCode('9782070612758', home: 'Chez papa'))!.book.id, isNot(other));
+    final wish = await add('B');
+    await library.addWish(wish);
+    await library.markBought(wish, home: 'Chez maman');
+    expect(((await item(wish)).place, (await item(wish)).home), (ItemPlace.owned, 'Chez maman'));
+  });
+
   test('type and genres follow the series', () async {
     final first = await add('Naruto 1');
     await library.setVolume(first, 'Naruto', 1);

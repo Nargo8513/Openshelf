@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
+import '../../controllers/library_grouping_controller.dart';
 import '../../services/family_library.dart';
 import '../../utils/book_groups.dart';
 import '../../widgets/book_cover.dart';
@@ -256,7 +257,7 @@ class _WishListState extends ConsumerState<_WishList> {
               ],
             ),
             trailing:
-                TextButton(onPressed: () => library.markBought(item.book.id), child: Text(t('Acheté', 'Bought'))),
+                TextButton(onPressed: () => library.markBought(item.book.id, home: ref.read(hereProvider)), child: Text(t('Acheté', 'Bought'))),
           ),
       ],
     );

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
+import '../../controllers/library_grouping_controller.dart';
 import '../../services/family_library.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'family_dialogs.dart';
@@ -60,7 +61,7 @@ class FamilyActions extends ConsumerWidget {
           ],
         ItemPlace.wish => [
             FilledButton.tonal(
-                onPressed: () => _run(context, () => library.markBought(id)), child: Text(t('Acheté', 'Bought'))),
+                onPressed: () => _run(context, () => library.markBought(id, home: ref.read(hereProvider))), child: Text(t('Acheté', 'Bought'))),
             OutlinedButton(onPressed: () => loan(lending: false), child: Text(t('Emprunté', 'Borrowed'))),
             TextButton(
                 onPressed: () => _run(context, () => library.removeWish(id)),

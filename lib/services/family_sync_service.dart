@@ -208,7 +208,12 @@ class FamilySyncService {
       final toRemove = <int>{
         for (final remote in remotes)
           for (final entry in remote.deleted.entries)
-            if (locals[entry.key] case final local? when entry.value > local.modified) local.bookId,
+            if (locals[entry.key] case final local?
+                when entry.value > local.modified &&
+                    // Deleted, then added again: it is the same book, whose
+                    // reading must not be lost here.
+                    !remote.books.any((b) => !locals.containsKey(b.uid) && _sameBook(b.shared, local.shared)))
+              local.bookId,
       };
       if (!acceptDeletions && toRemove.length > max(5, locals.length ~/ 5)) {
         throw SyncException(SyncProblem.manyDeletions, '${toRemove.length}');
@@ -250,7 +255,7 @@ class FamilySyncService {
               }
             }
             if (local != null) {
-              if (book.uid.compareTo(local.uid) < 0) {
+              if (book.uid.compareTo(local.uid) < 0 || remote.deleted.containsKey(local.uid)) {
                 locals.remove(local.uid);
                 await db.customStatement(
                     'UPDATE family_books SET uid = ? WHERE book_id = ?', [book.uid, local.bookId]);

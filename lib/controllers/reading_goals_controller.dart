@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rxdart/rxdart.dart';
 import '../services/database.dart';
+import '../services/family_library.dart';
 import '../utils/date_range.dart';
 import 'database_provider.dart';
+import 'undated_reads_controller.dart';
 
 final allGoalsProvider = StreamProvider<List<ReadingGoal>>((ref) {
   return ref.watch(databaseProvider).goalDao.watchAllGoals();
@@ -10,22 +12,33 @@ final allGoalsProvider = StreamProvider<List<ReadingGoal>>((ref) {
 
 final goalProgressProvider = StreamProvider.family<int, int>((ref, goalId) {
   final db = ref.watch(databaseProvider);
+  Stream<Set<int>> games() => db
+      .customSelect(FamilyLibrary.gameIdsSql, readsFrom: {db.bookTags, db.tags})
+      .watch()
+      .map((rows) => {for (final row in rows) row.data['id'] as int});
 
   return (db.goalDao.select(db.goalDao.readingGoals)
         ..where((t) => t.id.equals(goalId)))
       .watchSingle()
       .switchMap((goal) {
     if (goal.type == 'books') {
-      return db.bookDao.watchAllBooks().map((books) => books
+      // Board games are kept with the books but are not read.
+      return Rx.combineLatest2(db.bookDao.watchAllBooks(), games(), (books, games) => books
           .where((b) =>
+              !games.contains(b.id) &&
               b.status == ReadingStatus.read &&
               b.finishedAt != null &&
               DayRange.contains(b.finishedAt!, goal.startDate, goal.endDate))
           .length);
     } else if (goal.type == 'pages') {
-      return db.logDao.watchLogs().map((logs) => logs
-          .where((l) => l.medium == ReadingMedium.text && DayRange.contains(l.date, goal.startDate, goal.endDate))
-          .fold<int>(0, (sum, l) => sum + l.pagesRead));
+      // Same count as the statistics, imported books included.
+      return Rx.combineLatest4(
+          db.bookDao.watchAllBooks(),
+          db.readHistoryDao.watchAllHistory(),
+          db.logDao.watchLogs(),
+          games(),
+          (books, history, logs, games) => periodPagesRead(
+              books, history, logs, (day) => DayRange.contains(day, goal.startDate, goal.endDate), games: games));
     } else if (goal.type == 'listening') {
       // Optional time goal: seconds listened (audio entries) in the range.
       return db.logDao.watchLogs().map((logs) => logs
