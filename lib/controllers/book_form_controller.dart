@@ -224,7 +224,24 @@ class BookFormController {
       finalConfig = pageConfigFromAudio(audioConfig!, totalPages: totalPages, duration: duration);
     }
 
-    final effectiveFinishedAt = status == ReadingStatus.read ? (finishedAt ?? DateTime.now()) : finishedAt;
+    // A book read long ago may have no date: none is invented. With several
+    // dated reads, the last one keeps its own.
+    var effectiveFinishedAt = finishedAt;
+    if (status == ReadingStatus.read && finishedAt == null && existingBook != null) {
+      final dated = [
+        for (final h in await _db.readHistoryDao.getHistoryForBook(existingBook.id))
+          if (h.finishedAt != null) h,
+      ];
+      if (dated.length > 1) {
+        effectiveFinishedAt = existingBook.finishedAt ?? dated.last.finishedAt;
+      } else if (dated.length == 1) {
+        // Its date was erased, so nothing may count for that day any more.
+        final number = dated.single.readNumber;
+        await _db.readHistoryDao.deleteReadByNumber(existingBook.id, number);
+        await _db.logDao.deleteBackfill(existingBook.id, number);
+      }
+    }
+    final undated = status == ReadingStatus.read && effectiveFinishedAt == null;
 
     final companion = BooksCompanion(
       title: Value(title),
@@ -277,7 +294,7 @@ class BookFormController {
       final activeSessionNum = PaginationHelper.getActiveSessionNumber(status, completedReads);
       final activeSession = history.firstWhereOrNull((h) => h.readNumber == activeSessionNum);
 
-      if (countPages && currentPage > (existingBook.currentPage ?? 0)) {
+      if (countPages && !undated && currentPage > (existingBook.currentPage ?? 0)) {
         final delta = currentPage - (existingBook.currentPage ?? 0);
         final isRead = status == ReadingStatus.read;
         final logDate = isRead && effectiveFinishedAt != null
@@ -302,7 +319,9 @@ class BookFormController {
               ? PaginationHelper.distributePhysicalPage(currentPage, finalConfig!.segments)
               : {});
 
-      if (activeSession != null) {
+      if (undated) {
+        // Counted from the book itself, over all time.
+      } else if (activeSession != null) {
         await _db.readHistoryDao.updateRead(activeSession.copyWith(
           progress: currentPage,
           finishedAt: Value(effectiveFinishedAt),
@@ -313,7 +332,7 @@ class BookFormController {
         await _db.readHistoryDao.insertRead(ReadHistoryCompanion.insert(
           bookId: bookId,
           readNumber: activeSessionNum,
-          startedAt: Value(startedAt ?? DateTime.now()),
+          startedAt: Value(startedAt ?? (status == ReadingStatus.read ? null : DateTime.now())),
           finishedAt: Value(effectiveFinishedAt),
           progress: Value(countPages ? currentPage : 0),
           segmentProgress: Value(distributedProgress.isEmpty ? null : distributedProgress),
@@ -338,7 +357,9 @@ class BookFormController {
               ? PaginationHelper.distributePhysicalPage(currentPage, finalConfig!.segments)
               : {});
 
-      if (status == ReadingStatus.read) {
+      if (undated) {
+        // Counted from the book itself, over all time.
+      } else if (status == ReadingStatus.read) {
         final total = !countPages ? 0 : (totalPages > 0 ? totalPages : currentPage);
         final Map<int, int> fullProgress = (finalConfig?.segments.isNotEmpty ?? false)
             ? PaginationHelper.distributePhysicalPage(total, finalConfig!.segments)
@@ -347,7 +368,7 @@ class BookFormController {
         await _db.readHistoryDao.insertRead(ReadHistoryCompanion.insert(
           bookId: bookId,
           readNumber: 1,
-          startedAt: Value(startedAt ?? DateTime.now()),
+          startedAt: Value(startedAt),
           finishedAt: Value(effectiveFinishedAt),
           progress: Value(total),
           segmentProgress: Value(fullProgress.isEmpty ? null : fullProgress),
@@ -372,7 +393,7 @@ class BookFormController {
       }
 
       final loggedPages = !countPages ? 0 : (status == ReadingStatus.read ? (totalPages > 0 ? totalPages : currentPage) : currentPage);
-      if (loggedPages > 0) {
+      if (loggedPages > 0 && !undated) {
         final isRead = status == ReadingStatus.read;
         final logDate = isRead && effectiveFinishedAt != null
             ? DateTime(effectiveFinishedAt.year, effectiveFinishedAt.month, effectiveFinishedAt.day)
@@ -417,7 +438,7 @@ class BookFormController {
         paginationConfig: audioConfig != null ? Value(audioConfig) : const Value.absent(),
       ));
     }
-    if (mediaType != MediaType.reading && audioPositionSeconds != null) {
+    if (mediaType != MediaType.reading && audioPositionSeconds != null && !undated) {
       await _syncAudioPosition(
         bookId: bookId,
         status: status,

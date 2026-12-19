@@ -1,6 +1,7 @@
 import 'package:drift/drift.dart' hide Column;
 import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
+import '../settings/sections/family_section.dart' show familyText;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../services/database.dart';
 import '../../controllers/family_library_controller.dart';
@@ -68,7 +69,6 @@ class _BookFormViewState extends ConsumerState<BookFormView>
   String? _coverPath;
   DateTime? _startedAt;
   DateTime? _finishedAt;
-  String? _finishedAtError;
   bool _isTranslation = false;
   List<Tag> _selectedTags = [];        
   List<(Tag, int?)> _selectedCollections = [];
@@ -142,7 +142,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
     }
     
     _currentPageCtrl.addListener(_updateStatusFromPages);
-    _totalPagesCtrl.addListener(_updateStatusFromPages);
+    _totalPagesCtrl.addListener(_onTotalPagesChanged);
     
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _isInitializing = false;
@@ -173,7 +173,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
     _descriptionCtrl.dispose();
     _publishYearCtrl.dispose();
     _currentPageCtrl.removeListener(_updateStatusFromPages);
-    _totalPagesCtrl.removeListener(_updateStatusFromPages);
+    _totalPagesCtrl.removeListener(_onTotalPagesChanged);
     _copiesCtrl.dispose();
     _personNameCtrl.dispose();
     _narratorCtrl.dispose();
@@ -202,10 +202,11 @@ class _BookFormViewState extends ConsumerState<BookFormView>
       final oldStatus = _status;
       _status = s;
       if (s == ReadingStatus.read) {
-        _finishedAt ??= _defaultFinishDate();
+        // Finishing a current book happens today; any other one was read at an
+        // unknown date.
+        if (oldStatus == ReadingStatus.reading) _finishedAt ??= _defaultFinishDate();
       } else if (s == ReadingStatus.reading || s == ReadingStatus.wantToRead) {
         _finishedAt = null;
-        _finishedAtError = null;
       }
 
       if (s == ReadingStatus.reading && oldStatus == ReadingStatus.wantToRead) {
@@ -405,14 +406,6 @@ class _BookFormViewState extends ConsumerState<BookFormView>
       return;
     }
 
-    if (_status == ReadingStatus.read && _finishedAt == null) {
-      setState(() {
-        _finishedAtError = l10n.bookFormFinishDateRequired;
-      });
-      _tabController.animateTo(1);
-      return;
-    }
-
     final db = ref.read(databaseProvider);
     final isbn = _isbnCtrl.text.trim();
 
@@ -573,6 +566,16 @@ class _BookFormViewState extends ConsumerState<BookFormView>
     });
   }
 
+  /// A finished book stays finished when its number of pages is corrected.
+  void _onTotalPagesChanged() {
+    if (_isInitializing) return;
+    if (_status != ReadingStatus.read) return _updateStatusFromPages();
+    final total = int.tryParse(_totalPagesCtrl.text);
+    if (total == null || total == 0) return;
+    final visual = _paginationConfig?.useVisualMode ?? false;
+    _currentPageCtrl.text = visual ? PaginationHelper.getVisualPage(total, _paginationConfig) : '$total';
+  }
+
   void _updateStatusFromPages() {
     if (_isInitializing) return;
     final rawPageText = _currentPageCtrl.text.trim();
@@ -612,10 +615,9 @@ class _BookFormViewState extends ConsumerState<BookFormView>
         final oldStatus = _status;
         _status = newStatus;
         if (newStatus == ReadingStatus.read) {
-          _finishedAt ??= _defaultFinishDate();
+          if (oldStatus == ReadingStatus.reading) _finishedAt ??= _defaultFinishDate();
         } else if (newStatus == ReadingStatus.reading || newStatus == ReadingStatus.wantToRead) {
           _finishedAt = null;
-          _finishedAtError = null;
         }
         if (newStatus == ReadingStatus.reading && oldStatus == ReadingStatus.wantToRead) {
           _startedAt ??= DateTime.now();
@@ -731,12 +733,14 @@ class _BookFormViewState extends ConsumerState<BookFormView>
                 selectedImprint: _selectedImprint,
                 startedAt: _startedAt,
                 finishedAt: _finishedAt,
-                finishedAtError: _finishedAtError,
+                finishedAtHint: _status == ReadingStatus.read && _finishedAt == null
+                    ? familyText(
+                        context,
+                        'Facultatif : laisse vide si tu ne sais plus. Le livre compte dans le total, pas dans une année.',
+                        'Optional: leave empty if unknown. The book counts in the total, not in a given year.')
+                    : null,
                 onStartedAtChanged: (d) => setState(() => _startedAt = d),
-                onFinishedAtChanged: (d) => setState(() {
-                  _finishedAt = d;
-                  if (d != null) _finishedAtError = null;
-                }),
+                onFinishedAtChanged: (d) => setState(() => _finishedAt = d),
                 onCollectionsChanged: (list) => setState(() => _selectedCollections = list),
                 onImprintChanged: (tag) => setState(() => _selectedImprint = tag),
                 copiesCtrl: _copiesCtrl,

@@ -233,6 +233,69 @@ void main() {
       expect(logs.first.personName, 'Buyer');
     });
 
+    test('a book can be read without a date, and lose the one it had', () async {
+      final container = ProviderContainer(overrides: [
+        databaseProvider.overrideWithValue(db),
+        sharedPrefsProvider.overrideWithValue(prefs),
+        shelfAutomationProvider.overrideWith(() => mockShelfAuto),
+      ]);
+      addTearDown(container.dispose);
+      when(() => mockShelfAuto.checkNoCoverShelf()).thenAnswer((_) async {});
+      final controller = container.read(bookFormControllerProvider);
+
+      Future<int> save({Book? book, DateTime? finished, int pages = 200}) => controller.saveBook(
+            existingBook: book,
+            title: 'Old',
+            subtitle: null,
+            author: 'Author',
+            isbn: null,
+            language: null,
+            publisher: null,
+            totalPages: pages,
+            currentPage: pages,
+            status: ReadingStatus.read,
+            ownershipStatus: null,
+            format: null,
+            rating: null,
+            notes: null,
+            description: null,
+            coverPath: null,
+            collectionId: null,
+            collectionName: null,
+            collectionNumber: null,
+            publishYear: null,
+            copies: 1,
+            paginationConfig: null,
+            startedAt: null,
+            finishedAt: finished,
+            imprintId: null,
+            tagIds: [],
+            collections: [],
+            personName: null,
+            unknownAuthorLabel: 'Unknown',
+          );
+      Future<void> expectUndated(int id) async {
+        final book = (await db.bookDao.getBook(id))!;
+        expect((book.status, book.finishedAt), (ReadingStatus.read, null));
+        expect(await db.readHistoryDao.getHistoryForBook(id), isEmpty);
+        expect(await db.logDao.watchLogForBook(id).first, isEmpty);
+      }
+
+      final id = await save();
+      await expectUndated(id);
+      // Correcting the record invents nothing.
+      await save(book: await db.bookDao.getBook(id), pages: 250);
+      await expectUndated(id);
+      await save(book: await db.bookDao.getBook(id), finished: DateTime(2020, 5, 6), pages: 250);
+      final history = await db.readHistoryDao.getHistoryForBook(id);
+      expect((history.single.finishedAt, history.single.startedAt), (DateTime(2020, 5, 6), null));
+
+      final dated = await save(finished: DateTime(2021, 2, 3));
+      expect(await db.logDao.watchLogForBook(dated).first, hasLength(1));
+      await save(book: await db.bookDao.getBook(dated));
+      await expectUndated(dated);
+    });
+
     test('saveBook for new book marked Read with past dates logs on finish date and not today, keeping current goal unchanged', () async {
       final container = ProviderContainer(
         overrides: [

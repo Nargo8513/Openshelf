@@ -6,6 +6,7 @@ class DatePickerField extends StatelessWidget {
   final ValueChanged<DateTime?> onChanged;
   final IconData icon;
   final String? errorText;
+  final String? helperText;
 
   const DatePickerField({
     super.key,
@@ -14,6 +15,7 @@ class DatePickerField extends StatelessWidget {
     required this.onChanged,
     required this.icon,
     this.errorText,
+    this.helperText,
   });
 
   @override
@@ -34,6 +36,8 @@ class DatePickerField extends StatelessWidget {
           prefixIcon: Icon(icon),
           border: const OutlineInputBorder(),
           errorText: errorText,
+          helperText: helperText,
+          helperMaxLines: 3,
           suffixIcon: value != null
               ? IconButton(
                   icon: const Icon(Icons.clear),

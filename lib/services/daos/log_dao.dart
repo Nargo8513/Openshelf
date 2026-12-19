@@ -26,6 +26,13 @@ class LogDao extends DatabaseAccessor<AppDatabase> with _$LogDaoMixin {
     await query.write(ReadingLogCompanion(date: Value(dateOnly)));
   }
 
+  /// Forgets the pages that were dated from the end of a read.
+  Future<void> deleteBackfill(int bookId, int readNumber) async {
+    await (delete(readingLog)
+          ..where((l) => l.bookId.equals(bookId) & l.readNumber.equals(readNumber) & l.isBackfill.equals(true)))
+        .go();
+  }
+
   /// Most recent entry of a read, or null if it has none.
   Future<ReadingLogData?> lastEntryForRead(int bookId, int readNumber) =>
       (select(readingLog)
