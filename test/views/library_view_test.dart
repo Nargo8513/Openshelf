@@ -198,6 +198,7 @@ void main() {
       }
     }
 
+    expect(find.byIcon(Icons.qr_code_scanner), findsOneWidget);
     await tester.tap(find.text('Type'));
     await settle();
     await tester.tap(find.widgetWithText(MenuItemButton, 'BD'));

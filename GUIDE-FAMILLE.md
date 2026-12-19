@@ -72,6 +72,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Bibliothèque :** une carte par série (dès 2 tomes) et par livre seul, de A à Z, avec les lettres à droite. Onglets Tout, Séries et Auteurs. Une recherche montre chaque tome séparément.
 - **Plusieurs livres d'un coup :** appui long sur une carte, coche les autres, puis « Lu » pour les marquer comme lus, ou l'icône de liste : type et genre, prêter, récupérer, déplacer. Dans une série, « Plusieurs tomes » choisit du tome … au tome ….
 - **Date de lecture :** facultative. Sans date, un livre lu compte dans le total des statistiques, mais dans aucun mois ni aucune année.
+- **Scanner :** le grand bouton en bas à droite de la Bibliothèque et de la Ludothèque ouvre l'appareil photo. Le petit + donne les autres façons d'ajouter.
 - **Déjà lu :** juste après le scan, ou dans le formulaire d'un nouveau livre, « On l'a lu ensemble » le marque comme lu sur les deux téléphones.
 - **Type et genre :** à choisir juste après le scan, avec une proposition tirée des catalogues. Ensuite : sur la fiche (pour toute la série d'un coup) ou par appui long sur plusieurs livres. Les nouveaux tomes prennent ceux de la série. En haut de la Bibliothèque, les boutons Type et Genre filtrent la liste ; « À classer » montre ce qui reste. « Nouveau genre » en ajoute un, partagé avec l'autre téléphone.
 - **Prêter :** menu + > Prêter. Scanne les livres ou jeux à la suite, puis choisis la personne. Pour une série, un seul tome scanné suffit : coche les autres, ou tape « du tome … au tome … ».
