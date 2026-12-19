@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../controllers/family_library_controller.dart';
 import '../../../controllers/family_sync_controller.dart';
 import '../../../services/database.dart';
+import '../../family/pile_view.dart';
 import '../../settings/sections/family_section.dart' show familyText;
 
 /// Who has read (or played) it. Nobody is listed as "not yet".
@@ -69,6 +70,7 @@ class QuickReadButton extends ConsumerWidget {
   Future<void> _toggle(BuildContext context, WidgetRef ref, bool read) async {
     final messenger = ScaffoldMessenger.of(context);
     final library = ref.read(familyLibraryProvider);
+    final container = ProviderScope.containerOf(context, listen: false);
     final failed = familyText(context, 'La modification a échoué.', 'The change failed.');
     final finished = book.finishedAt;
     final now = DateTime.now();
@@ -94,6 +96,7 @@ class QuickReadButton extends ConsumerWidget {
     }
     try {
       await library.setRead(book.id, read);
+      if (read && !game) await offerAdvice(messenger, container, book.id);
     } catch (e) {
       debugPrint('Marking as read failed: $e');
       messenger.showSnackBar(SnackBar(content: Text(failed)));

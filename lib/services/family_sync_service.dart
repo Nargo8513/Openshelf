@@ -51,7 +51,14 @@ class _Remote {
   /// Set when this member marked it as read together: the reading date, if
   /// any, and when it was marked.
   final (int?, int)? together;
-  const _Remote(this.uid, this.modified, this.shared, this.status, this.rating, this.together);
+
+  /// Who this member advises it to, and when.
+  final Map<String, int> advice;
+
+  /// Since when it is in this member's own pile, and who advised it.
+  final (int, String)? pile;
+  const _Remote(
+      this.uid, this.modified, this.shared, this.status, this.rating, this.together, this.advice, this.pile);
 }
 
 class _RemoteSeries {
@@ -235,6 +242,9 @@ class FamilySyncService {
 
       final opinions = <(String, String), (String, num?)>{};
       final together = <int, (int?, int, String)>{};
+      final advice = <int, (int, String)>{};
+      final ownPile = <int, (int, String)>{};
+      final ownAdvice = <int, Map<String, int>>{};
       for (final remote in remotes) {
         final isOwn = fileNameFor(remote.name) == ownFile;
         final liveUids = {for (final b in remote.books) b.uid};
@@ -287,6 +297,16 @@ class FamilySyncService {
           if (book.together case (final at, final marked)? when marked > (together[local.bookId]?.$2 ?? -1)) {
             together[local.bookId] = (at, marked, isOwn ? '' : remote.name);
           }
+          if (isOwn) {
+            // The same member on a new phone gets the pile back.
+            if (book.pile case final pile?) ownPile[local.bookId] = pile;
+            if (book.advice.isNotEmpty) ownAdvice[local.bookId] = book.advice;
+          } else {
+            for (final MapEntry(key: member, value: at) in book.advice.entries) {
+              if (fileNameFor(member) != ownFile || at <= (advice[local.bookId]?.$1 ?? -1)) continue;
+              advice[local.bookId] = (at, remote.name);
+            }
+          }
         }
 
         for (final entry in remote.deleted.entries) {
@@ -314,6 +334,23 @@ class FamilySyncService {
         }
       }
       await _readTogether({...together}..removeWhere((id, _) => removedIds.contains(id)));
+      final library = FamilyLibrary(db, now: now);
+      for (final MapEntry(key: id, value: (added, origin)) in ownPile.entries) {
+        if (removedIds.contains(id)) continue;
+        await db.customStatement(
+            'INSERT OR IGNORE INTO family_pile (book_id, added, origin, mark, active) VALUES (?, ?, ?, ?, 1)',
+            [id, added, origin, origin.isEmpty ? -1 : added]);
+      }
+      for (final MapEntry(key: id, value: members) in ownAdvice.entries) {
+        for (final MapEntry(key: member, value: at) in members.entries) {
+          if (removedIds.contains(id)) continue;
+          await db.customStatement(
+              'INSERT OR IGNORE INTO family_advice (book_id, member, at) VALUES (?, ?, ?)', [id, member, at]);
+        }
+      }
+      for (final MapEntry(key: id, value: (at, from)) in advice.entries) {
+        if (!removedIds.contains(id)) await library.receiveAdvice(id, at, from);
+      }
       for (final id in removedIds) {
         await db.bookDao.deleteBook(id, pruneEnabled: false);
       }
@@ -362,6 +399,15 @@ class FamilySyncService {
         r['book_id'] as int: {'at': r['read_at'], 'marked': r['marked']},
     };
 
+    final pile = {
+      for (final r in await _rows('SELECT book_id, added, origin FROM family_pile WHERE active = 1'))
+        r['book_id'] as int: {'at': r['added'], 'by': r['origin']},
+    };
+    final advice = <int, Map<String, Object?>>{};
+    for (final r in await _rows('SELECT book_id, member, at FROM family_advice ORDER BY book_id, member')) {
+      advice.putIfAbsent(r['book_id'] as int, () => {})[r['member'] as String] = r['at'];
+    }
+
     // Covers first: a published book must never point to a missing cover.
     for (final local in locals.values) {
       final cover = local.shared['cover'] as String?;
@@ -386,6 +432,8 @@ class FamilySyncService {
               'shared': local.shared,
               'me': {'status': mine['status'], 'rating': mine['rating']},
               'together': ?together[local.bookId],
+              'advice': ?advice[local.bookId],
+              'pile': ?pile[local.bookId],
             },
       ],
       'series': [
@@ -675,8 +723,12 @@ class FamilySyncService {
     if (cover != null && !_coverName.hasMatch(cover)) throw const FormatException('cover name');
     // Absent unless marked, and from files written by older versions.
     final together = json['together'] as Map<String, Object?>?;
+    final advice = json['advice'] as Map<String, Object?>?;
+    final pile = json['pile'] as Map<String, Object?>?;
     return _Remote(json['uid'] as String, json['modified'] as int, shared,
         oneOf(me['status'] as String, ReadingStatus.values), me['rating'] as num?,
-        together == null ? null : (together['at'] as int?, together['marked'] as int));
+        together == null ? null : (together['at'] as int?, together['marked'] as int),
+        {for (final MapEntry(:key, :value) in (advice ?? const {}).entries) key: value as int},
+        pile == null ? null : (pile['at'] as int, pile['by'] as String));
   }
 }

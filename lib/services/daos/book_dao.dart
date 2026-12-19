@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:collection/collection.dart';
 import '../database.dart';
+import '../ignored_books.dart';
 import '../cover_service.dart';
 import '../../models/search_filters.dart';
 import '../../utils/date_range.dart';
@@ -59,6 +60,7 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
         .map((r) => r.read(books.coverPath))
         .getSingleOrNull();
     await transaction(() async {
+      await IgnoredBooks.addDeleted(db, [id]);
       // 1. Get tags before they are deleted by cascade or manual delete
       final linked = await (select(bookTags)
         ..where((bt) => bt.bookId.equals(id))).get();
@@ -471,6 +473,7 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
         .map((r) => r.read(books.coverPath))
         .get();
     await transaction(() async {
+      await IgnoredBooks.addDeleted(db, ids);
       final allTagIds = <int>{};
       for (final id in ids) {
         final linked = await (select(bookTags)..where((bt) => bt.bookId.equals(id))).get();

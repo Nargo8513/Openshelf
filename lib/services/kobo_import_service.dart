@@ -7,6 +7,7 @@ import '../utils/text_fold.dart';
 import 'bnf_service.dart';
 import 'database.dart';
 import 'family_library.dart';
+import 'ignored_books.dart';
 
 /// One book of a Kobo e-reader.
 class KoboBook {
@@ -55,7 +56,12 @@ class KoboCandidate {
 
   /// The stored book, unless it is new.
   final int? bookId;
-  const KoboCandidate(this.book, this.action, {this.bookId});
+
+  /// Entries of [IgnoredBooks] that match it: it must not be offered.
+  final List<int> ignoredBy;
+  const KoboCandidate(this.book, this.action, {this.bookId, this.ignoredBy = const []});
+
+  bool get ignored => ignoredBy.isNotEmpty;
 }
 
 class _NoMigration implements QueryExecutorUser {
@@ -185,12 +191,14 @@ class KoboImportService {
     return x.isEmpty || y.isEmpty || x.any(y.contains);
   }
 
-  /// Leaves out what is already there and up to date.
+  /// Leaves out what is already there and up to date. Those refused earlier
+  /// are marked.
   Future<List<KoboCandidate>> candidates(List<KoboBook> books) async {
     final items = [
       for (final i in (await library.load()).items)
         if (!i.isGame) (i, foldText(i.book.title), FamilyLibrary.normalizeCode(i.book.isbn)),
     ];
+    final refused = [for (final i in await IgnoredBooks.all(db)) (i, foldText(i.title))];
     final result = <KoboCandidate>[];
     final seen = <String>{};
     for (final book in books) {
@@ -211,15 +219,32 @@ class KoboImportService {
         }
       }
       final stored = digital ?? paper;
+      final ignoredBy = [
+        // Still in the library: it was only a double.
+        if (digital == null)
+          for (final (entry, name) in refused)
+            if ((book.isbn != null && FamilyLibrary.normalizeCode(entry.isbn) == book.isbn) ||
+                (name == title && _sameAuthor(entry.author, book.author)))
+              entry.id,
+      ];
       if (stored == null) {
-        result.add(KoboCandidate(book, KoboAction.add));
+        result.add(KoboCandidate(book, KoboAction.add, ignoredBy: ignoredBy));
       } else if ((book.status == ReadingStatus.read && !stored.readByMe) ||
           (digital != null && book.pages != null && (digital.book.totalPages ?? 0) == 0)) {
-        result.add(KoboCandidate(book, digital == null ? KoboAction.paper : KoboAction.update, bookId: stored.book.id));
+        result.add(KoboCandidate(book, digital == null ? KoboAction.paper : KoboAction.update, bookId: stored.book.id, ignoredBy: ignoredBy));
       }
     }
     return result;
   }
+
+  /// Never offers these books again, until [restore].
+  Future<void> ignore(Iterable<KoboCandidate> refused) => db.transaction(() async {
+        for (final c in refused) {
+          await IgnoredBooks.add(db, title: c.book.title, author: c.book.author, isbn: c.book.isbn);
+        }
+      });
+
+  Future<void> restore(KoboCandidate candidate) => IgnoredBooks.remove(db, candidate.ignoredBy);
 
   /// Everything or nothing. [private] holds the books kept on this phone.
   Future<void> import(Iterable<KoboCandidate> chosen, {Set<KoboCandidate> private = const {}}) async {

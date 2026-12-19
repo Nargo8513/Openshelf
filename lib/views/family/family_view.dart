@@ -12,8 +12,9 @@ import '../settings/sections/family_section.dart' show familyText;
 import 'family_add_flow.dart';
 import 'family_dialogs.dart';
 import 'group_books_view.dart';
+import 'pile_view.dart';
 
-/// Series in progress, loans both ways and the wish list.
+/// Reading pile, series in progress, loans both ways and the wish list.
 class FamilyView extends ConsumerWidget {
   const FamilyView({super.key});
 
@@ -22,7 +23,7 @@ class FamilyView extends ConsumerWidget {
     final data = ref.watch(familyDataProvider);
     String t(String fr, String en) => familyText(context, fr, en);
     return DefaultTabController(
-      length: 4,
+      length: 5,
       child: Scaffold(
         appBar: AppBar(
           title: Text(t('Suivi', 'Tracking')),
@@ -30,6 +31,7 @@ class FamilyView extends ConsumerWidget {
             isScrollable: true,
             tabAlignment: TabAlignment.start,
             tabs: [
+              Tab(text: t('À lire', 'To read')),
               Tab(text: t('Mes séries', 'Series')),
               Tab(text: t('À rendre', 'To return')),
               Tab(text: t('À acheter', 'To buy')),
@@ -43,6 +45,7 @@ class FamilyView extends ConsumerWidget {
           error: (e, _) => Center(child: Text('$e')),
           data: (family) => TabBarView(
             children: [
+              PileTab(family),
               _SeriesList(family),
               _ItemList(
                 [for (final i in family.items) if (i.place == ItemPlace.borrowed) i],

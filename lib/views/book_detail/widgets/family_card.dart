@@ -14,6 +14,7 @@ import '../../family/complete_records.dart';
 import '../../family/family_actions.dart';
 import '../../family/family_add_flow.dart';
 import '../../family/family_dialogs.dart';
+import '../../family/pile_view.dart';
 import '../../../services/record_refresh_service.dart';
 import '../../settings/sections/family_section.dart' show familyText;
 import 'family_readers.dart';
@@ -31,6 +32,8 @@ class FamilyCard extends ConsumerWidget {
     if (tags == null || log == null) return const SizedBox.shrink();
     final together = ref.watch(readTogetherProvider).value?.contains(book.id) ?? false;
     final item = FamilyLibrary.describe(book, tags.map((t) => t.name), log);
+    final data = ref.watch(familyDataProvider).value;
+    final stored = data?.items.where((i) => i.book.id == book.id).firstOrNull;
     final label = placeLabel(context, item);
     final late = item.isLate(DateTime.now());
     final due = item.due;
@@ -80,6 +83,32 @@ class FamilyCard extends ConsumerWidget {
                     });
                   },
                 ),
+              if (!game && (stored == null || stored.inPile || book.status == ReadingStatus.wantToRead))
+                ActionChip(
+                  avatar: Icon(stored?.inPile ?? false ? Icons.playlist_add_check : Icons.playlist_add, size: 18),
+                  label: Text(stored?.inPile ?? false
+                      ? familyText(context, 'Dans ma pile à lire', 'In my reading pile')
+                      : familyText(context, 'Mettre dans ma pile', 'Add to my pile')),
+                  onPressed: () {
+                    final library = ref.read(familyLibraryProvider);
+                    stored?.inPile ?? false ? library.removeFromPile(book.id) : library.addToPile([book.id]);
+                  },
+                ),
+              if (data != null && stored != null)
+                for (final member in adviceFor(data, [stored]))
+                  ActionChip(
+                    avatar: Icon(stored.advisedTo.contains(member) ? Icons.check : Icons.send_outlined, size: 18),
+                    label: Text(stored.advisedTo.contains(member)
+                        ? familyText(context, 'Conseillé à $member', 'Advised to $member')
+                        : familyText(context, 'Conseiller à $member', 'Advise to $member')),
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      final done = familyText(context, 'Dans la pile de $member à la prochaine synchronisation',
+                          'In $member\'s pile at the next sync');
+                      await ref.read(familyLibraryProvider).advise([book.id], member);
+                      messenger.showSnackBar(SnackBar(content: Text(done)));
+                    },
+                  ),
               // Saved on the wrong side. A book with a type is surely a book.
               if (game || (item.classes.kind == null && book.collectionName == null))
                 ActionChip(

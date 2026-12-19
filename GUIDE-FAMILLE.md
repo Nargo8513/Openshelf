@@ -73,10 +73,13 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Plusieurs livres d'un coup :** appui long sur une carte, coche les autres, puis « Lu » pour les marquer comme lus, ou l'icône de liste : type et genre, prêter, récupérer, déplacer. Dans une série, « Plusieurs tomes » choisit du tome … au tome ….
 - **Date de lecture :** facultative. Sans date, un livre lu compte dans le total des statistiques, mais dans aucun mois ni aucune année.
 - **Type et genre :** à choisir juste après le scan, avec une proposition tirée des catalogues. Ensuite : sur la fiche (pour toute la série d'un coup) ou par appui long sur plusieurs livres. Les nouveaux tomes prennent ceux de la série. En haut de la Bibliothèque, les boutons Type et Genre filtrent la liste ; « À classer » montre ce qui reste.
+- **Prêter :** menu + > Prêter. Scanne les livres ou jeux à la suite, puis choisis la personne. Pour une série, un seul tome scanné suffit : coche les autres, ou tape « du tome … au tome … ».
+- **On ne l'a plus :** sur la fiche, ou sur plusieurs livres. Vendu ou offert, l'objet quitte les listes mais garde ses lectures, et la recherche le retrouve.
+- **Pile à lire** (Suivi > À lire) : les livres choisis, dans l'ordre d'arrivée. Un livre commencé ou lu en sort. En dessous, tous les autres livres non lus. « Conseiller à … » met un livre dans la pile de l'autre à la synchronisation suivante.
 - **Maisons :** chaque fiche indique où est le livre (Chez papa, Chez maman, ou ailleurs). Le bouton sous le titre « Bibliothèque » dit dans quelle maison est ce téléphone : les livres scannés y sont rangés. Un appui passe à l'autre maison, un appui long en propose d'autres.
 - **Lu ensemble :** le livre est marqué lu sur les deux téléphones à la synchronisation suivante. L'annuler ne concerne que son propre téléphone.
 - **Garder pour moi :** le livre reste sur ce téléphone et quitte le dossier partagé. Il faut alors une sauvegarde exportée pour ne pas le perdre.
-- **Liseuse Kobo :** Réglages > Données > Liseuse Kobo, avec une copie de `.kobo/KoboReader.sqlite`. Ce fichier contient les clés du compte Kobo : ne pas le mettre dans le dossier partagé, et le supprimer ensuite.
+- **Liseuse Kobo :** Réglages > Données > Liseuse Kobo, avec une copie de `.kobo/KoboReader.sqlite`. Ce fichier contient les clés du compte Kobo : ne pas le mettre dans le dossier partagé, et le supprimer ensuite. Les livres numériques supprimés de la bibliothèque, ou ignorés à l'import, ne sont plus proposés.
 - **Ludothèque :** les jeux de société, avec filtres par nombre de joueurs et durée. Avec un token BoardGameGeek (Réglages > Recherche, sur chaque téléphone), joueurs, durée, âge et image arrivent au scan, et « Compléter tous les jeux » remplit ceux déjà enregistrés. Sans token, ils se saisissent à la main. Le token est personnel : jamais sur GitHub ni dans le dossier partagé.
 - **Jeu inconnu, ou sans code-barres :** « Ajouter un jeu » dans le menu +. Après un scan, les boutons Livre et Jeu corrigent l'app si elle se trompe. Sur une fiche, « C'est un jeu » déplace un jeu enregistré comme livre.
 - **On joue à quoi ? :** dans la Ludothèque, tire un jeu au hasard selon le nombre de joueurs et la durée. Les jeux prêtés, ou rangés dans l'autre maison, sont laissés de côté.
@@ -92,7 +95,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 ## 6. Ce qui est partagé
 
 - **Commun :** fiche, couverture, catégories, collection, emprunts, prêts, liste d'achats, nombre de tomes, joueurs, durée et âge des jeux.
-- **Visible par l'autre :** statut de lecture et note.
+- **Visible par l'autre :** statut de lecture, note et livres conseillés. La pile à lire est dans le fichier partagé, pour la retrouver sur un nouveau téléphone, mais l'app ne l'affiche pas chez l'autre.
 - **Privé :** commentaires, pages lues, statistiques, étagères.
 - La modification la plus récente l'emporte. Supprimer un livre le supprime aussi chez l'autre, avec ses commentaires et son historique. Au-delà de 5 livres et de 20 % de la bibliothèque, une confirmation est demandée.
 - Le mot de passe est enregistré sur le téléphone, dans l'espace privé de l'app, hors des sauvegardes Android.

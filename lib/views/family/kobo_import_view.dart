@@ -53,7 +53,7 @@ class _KoboImportViewState extends ConsumerState<KoboImportView> {
         _chosen
           ..clear()
           // Free classics never opened would only fill the library.
-          ..addAll(found.where((c) => c.book.status != ReadingStatus.wantToRead));
+          ..addAll(found.where((c) => !c.ignored && c.book.status != ReadingStatus.wantToRead));
       });
     } catch (e) {
       debugPrint('Reading the Kobo file failed: $e');
@@ -70,6 +70,35 @@ class _KoboImportViewState extends ConsumerState<KoboImportView> {
       }
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// Refuses books for good, or takes one back.
+  Future<void> _setIgnored(List<KoboCandidate> books, bool ignored) async {
+    final service = KoboImportService(ref.read(databaseProvider));
+    final offered = [for (final c in _found!) c.book];
+    if (ignored) {
+      await service.ignore(books);
+    } else {
+      await service.restore(books.single);
+    }
+    final found = await service.candidates(offered);
+    if (!mounted) return;
+    // New objects for the same books: the ticks are carried over.
+    Set<KoboCandidate> same(Set<KoboCandidate> old) {
+      final kept = {for (final c in old) c.book};
+      return {for (final c in found) if (!c.ignored && kept.contains(c.book)) c};
+    }
+
+    final (chosen, private) = (same(_chosen), same(_private));
+    setState(() {
+      _found = found;
+      _chosen
+        ..clear()
+        ..addAll(chosen);
+      _private
+        ..clear()
+        ..addAll(private);
+    });
   }
 
   Future<void> _import() async {
@@ -155,12 +184,21 @@ class _KoboImportViewState extends ConsumerState<KoboImportView> {
         (ReadingStatus.reading, _t('En cours', 'Reading')),
         (ReadingStatus.wantToRead, _t('Jamais ouverts', 'Never opened')),
       ])
-        (label, [for (final c in matching) if (c.book.status == status) c]),
+        (label, [for (final c in matching) if (!c.ignored && c.book.status == status) c]),
+    ];
+    final refused = [for (final c in matching) if (c.ignored) c];
+    final unticked = [
+      for (final c in matching)
+        if (!c.ignored && c.action != KoboAction.update && !_chosen.contains(c)) c,
     ];
     // One flat list, so that only the visible rows are built.
     final rows = <Object>[
       for (final section in sections)
         if (section.$2.isNotEmpty) ...[section, ...section.$2],
+      if (refused.isNotEmpty) ...[
+        _t('Ignorés, plus proposés (${refused.length})', 'Ignored, no longer offered (${refused.length})'),
+        ...refused,
+      ],
     ];
     return ListView.builder(
       itemCount: rows.length + 1,
@@ -188,6 +226,13 @@ class _KoboImportViewState extends ConsumerState<KoboImportView> {
                   decoration: InputDecoration(
                       prefixIcon: const Icon(Icons.search), hintText: _t('Chercher un livre', 'Search a book')),
                 ),
+                if (unticked.isNotEmpty)
+                  TextButton.icon(
+                    onPressed: () => _confirmIgnore(unticked),
+                    icon: const Icon(Icons.visibility_off_outlined),
+                    label: Text(_t('Ne plus jamais proposer les ${unticked.length} livres décochés',
+                        'Never offer the ${unticked.length} unticked books again')),
+                  ),
               ],
             ),
           );
@@ -204,11 +249,38 @@ class _KoboImportViewState extends ConsumerState<KoboImportView> {
               onChanged: (_) => setState(() =>
                   books.every(_chosen.contains) ? _chosen.removeAll(books) : _chosen.addAll(books)),
             ),
-          final KoboCandidate candidate => _row(candidate),
+          final String title => Padding(
+              padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+              child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+          final KoboCandidate candidate => candidate.ignored
+              ? ListTile(
+                  title: Text(candidate.book.title),
+                  subtitle: candidate.book.author.isEmpty ? null : Text(candidate.book.author),
+                  trailing: TextButton(
+                      onPressed: () => _setIgnored([candidate], false), child: Text(_t('Reprendre', 'Take back'))),
+                )
+              : _row(candidate),
           _ => const SizedBox.shrink(),
         };
       },
     );
+  }
+
+  Future<void> _confirmIgnore(List<KoboCandidate> books) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(_t('Ignorer ${books.length} livre(s) ?', 'Ignore ${books.length} book(s)?')),
+        content: Text(_t(
+            'Les prochains imports ne les proposeront plus, même si tu les lis un jour. Tu peux les reprendre en bas de cette liste.',
+            'The next imports will not offer them, even if you read them one day. You can take them back at the bottom of this list.')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context, false), child: Text(_t('Annuler', 'Cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(_t('Ignorer', 'Ignore'))),
+        ],
+      ),
+    );
+    if (sure == true && mounted) await _setIgnored(books, true);
   }
 
   static bool _canBePrivate(KoboCandidate c) => c.action == KoboAction.add;
@@ -231,7 +303,13 @@ class _KoboImportViewState extends ConsumerState<KoboImportView> {
       ].join('\n')),
       secondary: !_canBePrivate(candidate)
           ? null
-          : IconButton(
+          : Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                icon: const Icon(Icons.visibility_off_outlined),
+                tooltip: _t('Ne plus proposer', 'Do not offer again'),
+                onPressed: () => _setIgnored([candidate], true),
+              ),
+              IconButton(
               icon: Icon(private ? Icons.lock : Icons.lock_open),
               tooltip: _t('Garder pour moi', 'Keep to myself'),
               onPressed: () => setState(() {
@@ -243,6 +321,7 @@ class _KoboImportViewState extends ConsumerState<KoboImportView> {
                 }
               }),
             ),
+            ]),
     );
   }
 }

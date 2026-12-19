@@ -108,4 +108,21 @@ void main() {
     await service.import(again.skip(1));
     expect((await db.bookDao.getBook(wish.book.id))!.totalPages, 310);
   });
+
+  test('refused or deleted books are not offered again', () async {
+    final service = KoboImportService(db);
+    final books = await KoboImportService.read(await kobo(rows));
+    final found = await service.candidates(books);
+    KoboCandidate named(List<KoboCandidate> list, String title) => list.singleWhere((c) => c.book.title == title);
+    await service.ignore([named(found, 'Copié')]);
+    await service.import([named(found, 'Mansfield Park'), named(found, 'Mörk')]);
+    final stored = (await db.select(db.books).get()).singleWhere((b) => b.title == 'Mansfield Park');
+    await db.bookDao.deleteBook(stored.id, pruneEnabled: false);
+
+    final again = await service.candidates(books);
+    expect({for (final c in again) if (c.ignored) c.book.title}, {'Copié', 'Mansfield Park'});
+    expect({for (final c in again) if (!c.ignored) c.book.title}, {'Le Dernier Voeu'});
+    await service.restore(named(again, 'Copié'));
+    expect(named(await service.candidates(books), 'Copié').ignored, isFalse);
+  });
 }

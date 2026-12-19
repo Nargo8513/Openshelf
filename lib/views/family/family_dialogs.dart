@@ -13,7 +13,13 @@ String? placeLabel(BuildContext context, FamilyItem item) {
   final person = item.person ?? '?';
   return switch (item.place) {
     ItemPlace.owned => null,
-    ItemPlace.gone => familyText(context, 'Vendu', 'Sold'),
+    ItemPlace.gone => item.given
+        ? item.person == null
+            ? familyText(context, 'Offert', 'Given away')
+            : familyText(context, 'Offert à $person', 'Given to $person')
+        : item.person == null
+            ? familyText(context, 'Vendu', 'Sold')
+            : familyText(context, 'Vendu à $person', 'Sold to $person'),
     ItemPlace.wish => familyText(context, 'À acheter', 'To buy'),
     ItemPlace.lent => familyText(context, 'Prêté à $person', 'Lent to $person'),
     ItemPlace.borrowed => familyText(context, 'Emprunté : $person', 'Borrowed from $person'),
@@ -115,6 +121,77 @@ class _LoanDialogState extends State<_LoanDialog> {
       ],
     );
   }
+}
+
+/// Sold or given away, and to whom if known. Null when cancelled.
+Future<({bool given, String? person})?> askParting(BuildContext context,
+        {required int count, required List<String> suggestions}) =>
+    showDialog(context: context, builder: (_) => _PartingDialog(count, suggestions));
+
+class _PartingDialog extends StatefulWidget {
+  final int count;
+  final List<String> suggestions;
+  const _PartingDialog(this.count, this.suggestions);
+
+  @override
+  State<_PartingDialog> createState() => _PartingDialogState();
+}
+
+class _PartingDialogState extends State<_PartingDialog> {
+  final _person = TextEditingController();
+  bool _given = true;
+
+  @override
+  void dispose() {
+    _person.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(widget.count == 1
+            ? familyText(context, 'On ne l\'a plus', 'We no longer have it')
+            : familyText(context, 'On ne les a plus (${widget.count})', 'We no longer have them (${widget.count})')),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SegmentedButton<bool>(
+                segments: [
+                  ButtonSegment(value: true, label: Text(familyText(context, 'Offert', 'Given away'))),
+                  ButtonSegment(value: false, label: Text(familyText(context, 'Vendu', 'Sold'))),
+                ],
+                selected: {_given},
+                onSelectionChanged: (v) => setState(() => _given = v.first),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _person,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(labelText: familyText(context, 'À qui ? (facultatif)', 'To whom? (optional)')),
+              ),
+              const SizedBox(height: 8),
+              Wrap(spacing: 8, children: [
+                for (final name in widget.suggestions.take(6))
+                  ActionChip(label: Text(name), onPressed: () => setState(() => _person.text = name)),
+              ]),
+              const SizedBox(height: 8),
+              Text(familyText(context, 'Les lectures et les notes restent. Une recherche le retrouve toujours.',
+                  'Readings and ratings stay. A search still finds it.')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(familyText(context, 'Annuler', 'Cancel'))),
+          FilledButton(
+              onPressed: () {
+                final name = _person.text.trim();
+                Navigator.pop(context, (given: _given, person: name.isEmpty ? null : name));
+              },
+              child: Text(familyText(context, 'Enregistrer', 'Save'))),
+        ],
+      );
 }
 
 /// Names already used for loans, the most recent first.

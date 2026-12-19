@@ -53,13 +53,37 @@ class FamilyItem {
 
   /// Read together with the others, whoever marked it.
   final bool together;
+
+  /// Given to someone rather than sold, when it is gone.
+  final bool given;
+
+  /// Since when it waits in my reading pile, and who advised it.
+  final DateTime? piledAt;
+  final String? advisedBy;
+
+  /// Members I advised it to.
+  final Set<String> advisedTo;
   const FamilyItem(this.book, this.categories, this.place,
       {this.person,
       this.since,
       this.due,
       this.readByOthers = const {},
       this.game = const GameDetails(),
-      this.together = false});
+      this.together = false,
+      this.given = false,
+      this.piledAt,
+      this.advisedBy,
+      this.advisedTo = const {}});
+
+  /// It leaves the pile once started or read.
+  bool get inPile =>
+      piledAt != null && !isGame && (book.status == ReadingStatus.wantToRead || book.status == ReadingStatus.paused);
+
+  bool get isUnread =>
+      !isGame &&
+      !inPile &&
+      book.status == ReadingStatus.wantToRead &&
+      (place == ItemPlace.owned || place == ItemPlace.borrowed);
 
   /// The house where it is kept. An electronic book has none.
   String? get home => book.bookFormat == BookFormat.digital
@@ -155,6 +179,10 @@ class FamilyData {
   /// Names of the other members, as seen in the last sync.
   final List<String> members;
   const FamilyData(this.items, this.series, this.members);
+
+  /// First in, first out.
+  List<FamilyItem> get pile => [for (final i in items) if (i.inPile) i]
+    ..sort((a, b) => a.piledAt!.compareTo(b.piledAt!));
 }
 
 /// Loans, wish list and series, built on what Openshelf already stores:
@@ -207,6 +235,13 @@ class FamilyLibrary {
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_together '
         '(book_id INTEGER PRIMARY KEY, read_at INTEGER, marked INTEGER NOT NULL, origin TEXT NOT NULL, '
         'active INTEGER NOT NULL)');
+    // My reading pile. [mark] is the last advice taken into account, so that
+    // a book removed from the pile does not come back by itself.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_pile '
+        '(book_id INTEGER PRIMARY KEY, added INTEGER NOT NULL, origin TEXT NOT NULL, mark INTEGER NOT NULL, '
+        'active INTEGER NOT NULL)');
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_advice '
+        '(book_id INTEGER NOT NULL, member TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (book_id, member))');
   }
 
   /// Books in the board game category.
@@ -222,7 +257,12 @@ class FamilyLibrary {
 
   /// [log] holds every ownership entry of the book, in any order.
   static FamilyItem describe(Book book, Iterable<String> categories, Iterable<OwnershipLogData> log,
-      {Set<String> readByOthers = const {}, GameDetails game = const GameDetails(), bool together = false}) {
+      {Set<String> readByOthers = const {},
+      GameDetails game = const GameDetails(),
+      bool together = false,
+      DateTime? piledAt,
+      String? advisedBy,
+      Set<String> advisedTo = const {}}) {
     final labels = categories.toSet();
     final entries = log.toList()
       ..sort((a, b) {
@@ -249,23 +289,30 @@ class FamilyLibrary {
         _ => ItemPlace.owned,
       };
     }
-    final onLoan = place == ItemPlace.borrowed || place == ItemPlace.lent || place == ItemPlace.returned;
+    final gone = place == ItemPlace.gone;
+    final onLoan = place == ItemPlace.borrowed || place == ItemPlace.lent || place == ItemPlace.returned || gone;
     return FamilyItem(
       book,
       labels,
       place,
       person: onLoan && hasPerson ? person : null,
       since: onLoan ? latest?.date : null,
-      due: place == ItemPlace.returned || !onLoan ? null : parseDue(latest?.notes),
+      due: place == ItemPlace.returned || gone || !onLoan ? null : parseDue(latest?.notes),
       readByOthers: readByOthers,
       game: game,
       together: together && book.status == ReadingStatus.read,
+      given: gone && (latest?.notes ?? '').startsWith(_givenNote),
+      piledAt: piledAt,
+      advisedBy: advisedBy,
+      advisedTo: advisedTo,
     );
   }
 
   static String? dueNote(DateTime? due) => due == null
       ? null
       : 'À rendre le ${due.year.toString().padLeft(4, '0')}-${due.month.toString().padLeft(2, '0')}-${due.day.toString().padLeft(2, '0')}';
+
+  static const _givenNote = 'Offert';
 
   static DateTime? parseDue(String? notes) {
     final match = RegExp(r'À rendre le (\d{4}-\d{2}-\d{2})').firstMatch(notes ?? '');
@@ -316,6 +363,18 @@ class FamilyLibrary {
         row.data['book_id'] as int,
     };
 
+    final pile = {
+      for (final row in await db.customSelect('SELECT book_id, added, origin FROM family_pile WHERE active = 1').get())
+        row.data['book_id'] as int: (
+          DateTime.fromMillisecondsSinceEpoch(row.data['added'] as int),
+          row.data['origin'] as String
+        ),
+    };
+    final advice = <int, Set<String>>{};
+    for (final row in await db.customSelect('SELECT book_id, member FROM family_advice').get()) {
+      advice.putIfAbsent(row.data['book_id'] as int, () => {}).add(row.data['member'] as String);
+    }
+
     final items = <FamilyItem>[];
     final volumes = <String, Map<int, List<FamilyItem>>>{};
     for (final book in books) {
@@ -330,6 +389,9 @@ class FamilyLibrary {
         readByOthers: readBy[book.id] ?? const {},
         game: games[book.id] ?? const GameDetails(),
         together: together.contains(book.id),
+        piledAt: pile[book.id]?.$1,
+        advisedBy: switch (pile[book.id]?.$2) { null || '' => null, final name => name },
+        advisedTo: advice[book.id] ?? const {},
       );
       items.add(item);
       for (final l in bookLinks) {
@@ -363,10 +425,11 @@ class FamilyLibrary {
     return FamilyData(items, series, members.toList()..sort());
   }
 
-  /// Books left out of the main list: the wish list and what was given back.
+  /// Books left out of the main list: the wish list, what was given back and
+  /// what was sold or given away.
   Future<Set<int>> hiddenBookIds() async {
     final rows = await db.customSelect(
-      'SELECT b.id FROM books b WHERE '
+      "SELECT b.id FROM books b WHERE b.ownership_status = 'sold' OR "
       "(b.ownership_status = 'returned' AND NOT EXISTS (SELECT 1 FROM ownership_log l "
       "WHERE l.book_id = b.id AND l.event_type IN ('bought', 'gifted'))) "
       'OR EXISTS (SELECT 1 FROM book_tags bt JOIN tags t ON t.id = bt.tag_id '
@@ -453,6 +516,101 @@ class FamilyLibrary {
   Future<void> recover(int bookId) => db.transaction(() async {
         final latest = await _latest(bookId);
         if (latest != null && latest.eventType == OwnershipStatus.other) await db.ownershipDao.removeEvent(latest);
+      });
+
+  /// We no longer have it: sold, or given to someone. The readings stay.
+  Future<void> partWith(int bookId, {required bool given, String? person}) => db.transaction(() async {
+        final name = person?.trim() ?? '';
+        await db.ownershipDao.insertEvent(OwnershipLogCompanion.insert(
+          bookId: bookId,
+          eventType: OwnershipStatus.sold,
+          personName: Value(name.isEmpty ? null : name),
+          date: now(),
+          notes: Value(given ? _givenNote : null),
+        ));
+        await (db.update(db.books)..where((b) => b.id.equals(bookId)))
+            .write(const BooksCompanion(ownershipStatus: Value(OwnershipStatus.sold)));
+      });
+
+  /// It was not gone after all.
+  Future<void> takeBack(int bookId) => db.transaction(() async {
+        final latest = await _latest(bookId);
+        if (latest != null && latest.eventType == OwnershipStatus.sold) {
+          await db.ownershipDao.removeEvent(latest);
+        } else {
+          await (db.update(db.books)..where((b) => b.id.equals(bookId)))
+              .write(const BooksCompanion(ownershipStatus: Value(null)));
+        }
+      });
+
+  // The reading pile
+
+  /// Puts books at the end of my pile, in this order. Those already there
+  /// keep their place.
+  Future<void> addToPile(List<int> bookIds) async {
+    await createTables(db);
+    final time = now().millisecondsSinceEpoch;
+    await db.transaction(() async {
+      for (final (i, id) in bookIds.indexed) {
+        await db.customStatement(
+            "INSERT INTO family_pile (book_id, added, origin, mark, active) VALUES (?, ?, '', -1, 1) "
+            "ON CONFLICT (book_id) DO UPDATE SET added = excluded.added, origin = '', active = 1 WHERE active = 0",
+            [id, time + i]);
+      }
+    });
+    _refresh();
+  }
+
+  Future<void> removeFromPile(int bookId) async {
+    await createTables(db);
+    await db.customStatement('UPDATE family_pile SET active = 0 WHERE book_id = ?', [bookId]);
+    _refresh();
+  }
+
+  /// Sends books to the pile of another member, at the next sync.
+  Future<void> advise(List<int> bookIds, String member) async {
+    await createTables(db);
+    final time = now().millisecondsSinceEpoch;
+    await db.transaction(() async {
+      for (final (i, id) in bookIds.indexed) {
+        await db.customStatement(
+            'INSERT INTO family_advice (book_id, member, at) VALUES (?, ?, ?) '
+            'ON CONFLICT (book_id, member) DO UPDATE SET at = MAX(excluded.at, at + 1)',
+            [id, member, time + i]);
+      }
+    });
+    _refresh();
+  }
+
+  /// Takes into account the advice of another member, once. A book already in
+  /// the pile keeps its place, and one already read is left out.
+  Future<void> receiveAdvice(int bookId, int at, String from) async {
+    final row = await db.customSelect('SELECT mark, active FROM family_pile WHERE book_id = ?',
+        variables: [Variable<int>(bookId)]).getSingleOrNull();
+    if (row != null && at <= (row.data['mark'] as int)) return;
+    if (row != null && row.data['active'] == 1) {
+      await db.customStatement('UPDATE family_pile SET mark = ? WHERE book_id = ?', [at, bookId]);
+      return;
+    }
+    final read = (await db.bookDao.getBook(bookId))?.status == ReadingStatus.read;
+    await db.customStatement(
+        'INSERT OR REPLACE INTO family_pile (book_id, added, origin, mark, active) VALUES (?, ?, ?, ?, ?)',
+        [bookId, at, from, at, read ? 0 : 1]);
+  }
+
+  /// Starts reading a book now.
+  Future<void> startReading(int bookId) => db.transaction(() async {
+        final book = await db.bookDao.getBook(bookId);
+        if (book == null || book.status == ReadingStatus.reading) return;
+        final history = await db.readHistoryDao.getHistoryForBook(bookId);
+        final current = history.where((h) => h.finishedAt == null).lastOrNull;
+        final start = current?.startedAt ?? now();
+        if (current == null) {
+          await db.readHistoryDao.insertRead(ReadHistoryCompanion.insert(
+              bookId: bookId, readNumber: history.fold(0, (n, h) => max(n, h.readNumber)) + 1, startedAt: Value(start)));
+        }
+        await (db.update(db.books)..where((b) => b.id.equals(bookId))).write(BooksCompanion(
+            status: const Value(ReadingStatus.reading), startedAt: Value(start), finishedAt: const Value(null)));
       });
 
   Future<void> _link(int bookId, int tagId, {int? number}) => db.customStatement(

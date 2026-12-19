@@ -24,6 +24,7 @@ import 'complete_records.dart';
 import 'family_dialogs.dart';
 import 'game_picker_view.dart';
 import 'games_view.dart';
+import 'volume_picker.dart';
 
 /// Scans a book or a game, says whether the family already has it, then adds
 /// it to the library, the loans or the wish list.
@@ -41,8 +42,8 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
     // A copy kept in the other house, or an e-book, does not prevent having
     // one here.
     final here = container.read(hereProvider);
-    final elsewhere =
-        known.place == ItemPlace.owned && (known.home == null || !FamilyLibrary.sameLabel(known.home!, here));
+    final elsewhere = known.place == ItemPlace.gone ||
+        (known.place == ItemPlace.owned && (known.home == null || !FamilyLibrary.sameLabel(known.home!, here)));
     final open = await _showKnown(navigator.context, known, copyFor: elsewhere ? here : null);
     if (open == _Known.series && navigator.mounted) {
       final book = known.book;
@@ -106,6 +107,181 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
           ? _gameForm(navigator, code: code, title: found?.title ?? '')
           // Unknown everywhere: the scanned number is kept, the rest is typed in.
           : BookFormView(prefill: found ?? BookSearchResult(title: '', authors: const [], isbn: code, source: '')));
+}
+
+/// Scans books or games one after the other, then lends them all to the same
+/// person. The other volumes of a series are ticked instead of scanned.
+Future<void> scanAndLend(NavigatorState navigator) async {
+  final container = ProviderScope.containerOf(navigator.context, listen: false);
+  final library = container.read(familyLibraryProvider);
+  final here = container.read(hereProvider);
+  final chosen = <int, FamilyItem>{};
+  while (true) {
+    final code = await navigator.push<String>(MaterialPageRoute(builder: (_) => const BarcodeScannerView()));
+    if (!navigator.mounted) return;
+    if (code == null && chosen.isEmpty) return;
+    var data = await library.load();
+    if (!navigator.mounted) return;
+
+    if (code != null) {
+      var item = await library.findByCode(code, home: here);
+      if (item == null && RecordRefreshService.isBookCode(code) && navigator.mounted) {
+        // Perhaps a volume that was added without its number.
+        final found = await _waiting(navigator,
+            (context) => familyText(context, 'Recherche du livre…', 'Looking for the book…'),
+            () => _service(container).lookup(code));
+        if (found != null) item = _sameVolume(data, found);
+      }
+      if (!navigator.mounted) return;
+      final context = navigator.context;
+      if (item == null) {
+        await _tell(context, familyText(context, 'Il n\'est pas dans la bibliothèque', 'It is not in the library'),
+            familyText(context, 'Ajoute-le d\'abord avec « Scanner ».', 'Add it first with "Scan".'));
+      } else if (item.place == ItemPlace.lent) {
+        final back = await _ask(
+            context,
+            item.book.title,
+            placeLabel(context, item)!,
+            familyText(context, 'Il est revenu', 'It came back'));
+        if (back) await library.recover(item.book.id);
+      } else if (!item.canBeLent) {
+        await _tell(context, item.book.title,
+            placeLabel(context, item) ?? familyText(context, 'En numérique', 'As an e-book'));
+      } else {
+        chosen[item.book.id] = item;
+        final id = item.book.id;
+        final series = data.series
+            .where((s) => s.volumes.length > 1 && s.volumes.values.any((v) => v.any((i) => i.book.id == id)))
+            .firstOrNull;
+        if (series != null) {
+          final several = await _ask(
+              context,
+              item.book.title,
+              familyText(context, 'Il fait partie de la série ${series.name}.', 'It belongs to the series ${series.name}.'),
+              familyText(context, 'Plusieurs tomes', 'Several volumes'),
+              no: familyText(context, 'Seulement celui-ci', 'Only this one'));
+          if (several && navigator.mounted) {
+            final volumes = await pickVolumes(navigator.context, series, home: here, ticked: chosen.keys.toSet());
+            if (volumes != null) {
+              final own = {for (final (_, i) in volumesOf(series, here)) i.book.id};
+              // Unticking there takes a volume back out.
+              chosen.removeWhere((id, _) => own.contains(id));
+              chosen.addAll({for (final i in volumes) i.book.id: i});
+            }
+          }
+        }
+      }
+      if (!navigator.mounted) return;
+    }
+
+    final more = await showModalBottomSheet<bool>(
+      context: navigator.context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => _LendSheet(chosen.values.toList()),
+    );
+    if (more == null || !navigator.mounted) return;
+    if (more) continue;
+
+    data = await library.load();
+    if (!navigator.mounted) return;
+    final context = navigator.context;
+    final loan = await askLoan(context,
+        title: familyText(context, 'Prêter ${chosen.length} livre(s) ou jeu(x)', 'Lend ${chosen.length} item(s)'),
+        personLabel: familyText(context, 'À qui ?', 'To whom?'),
+        suggestions: knownPeople(data));
+    if (loan == null || !navigator.mounted) return;
+    final messenger = ScaffoldMessenger.of(navigator.context);
+    final done = familyText(navigator.context, '${chosen.length} prêté(s) à ${loan.$1}', '${chosen.length} lent to ${loan.$1}');
+    final failed = familyText(navigator.context, 'Le prêt n\'a pas été enregistré.', 'The loan was not saved.');
+    final cancel = familyText(navigator.context, 'Annuler', 'Undo');
+    final db = container.read(databaseProvider);
+    try {
+      await db.transaction(() async {
+        for (final id in chosen.keys) {
+          await library.lend(id, person: loan.$1, due: loan.$2);
+        }
+      });
+      messenger.showSnackBar(SnackBar(
+        content: Text(done),
+        duration: const Duration(seconds: 8),
+        persist: false,
+        action: SnackBarAction(
+            label: cancel,
+            onPressed: () => db.transaction(() async {
+                  for (final id in chosen.keys) {
+                    await library.recover(id);
+                  }
+                })),
+      ));
+    } catch (e) {
+      debugPrint('Lending failed: $e');
+      messenger.showSnackBar(SnackBar(content: Text(failed)));
+    }
+    return;
+  }
+}
+
+Future<void> _tell(BuildContext context, String title, String text) => showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [FilledButton(onPressed: () => Navigator.pop(context), child: const Text('OK'))],
+      ),
+    );
+
+Future<bool> _ask(BuildContext context, String title, String text, String yes, {String? no}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: Text(no ?? familyText(context, 'Fermer', 'Close'))),
+          FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(yes)),
+        ],
+      ),
+    ) ??
+    false;
+
+/// What is about to be lent. True to scan more, false to choose the person.
+class _LendSheet extends StatelessWidget {
+  final List<FamilyItem> items;
+  const _LendSheet(this.items);
+
+  @override
+  Widget build(BuildContext context) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(familyText(context, 'À prêter (${items.length})', 'To lend (${items.length})'),
+                  style: Theme.of(context).textTheme.titleMedium),
+              const SizedBox(height: 8),
+              ConstrainedBox(
+                constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4),
+                child: SingleChildScrollView(
+                    child: Text(items.isEmpty
+                        ? familyText(context, 'Rien pour l\'instant.', 'Nothing yet.')
+                        : [for (final i in items) i.book.title].join('\n'))),
+              ),
+              const SizedBox(height: 16),
+              if (items.isNotEmpty)
+                FilledButton(
+                    onPressed: () => Navigator.pop(context, false),
+                    child: Text(familyText(context, 'Choisir la personne', 'Choose the person'))),
+              OutlinedButton.icon(
+                  onPressed: () => Navigator.pop(context, true),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: Text(familyText(context, 'Scanner un autre', 'Scan another one'))),
+            ],
+          ),
+        ),
+      );
 }
 
 /// Adds a game that has no barcode, or whose barcode nobody knows.
@@ -422,7 +598,7 @@ Future<_Known?> _showKnown(BuildContext context, FamilyItem item, {String? copyF
           ItemPlace.borrowed => familyText(context, 'Déjà emprunté', 'Already borrowed'),
           ItemPlace.returned => familyText(context, 'Déjà emprunté, puis rendu', 'Borrowed before, returned'),
           ItemPlace.wish => familyText(context, 'Déjà dans À acheter', 'Already on the wish list'),
-          ItemPlace.gone => familyText(context, 'Vous l\'aviez, il est vendu', 'You had it, it was sold'),
+          ItemPlace.gone => familyText(context, 'Vous l\'aviez, vous ne l\'avez plus', 'You had it, no longer'),
         }),
         content: Text([
           item.book.title,

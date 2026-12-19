@@ -367,6 +367,43 @@ void main() {
     expect((await all(dadDb)).single.finishedAt, isNull);
   });
 
+  test('an advised book joins the pile of the other one, once', () async {
+    final clocked = FamilyLibrary(dadDb, now: () => clock);
+    final id = await add(dadDb, 'A');
+    await dad();
+    await son();
+    await clocked.advise([id], 'Fils');
+    await dad();
+    await son();
+    final library = FamilyLibrary(sonDb, now: () => clock);
+    final received = (await library.load()).pile.single;
+    expect((received.book.title, received.advisedBy), ('A', 'Papa'));
+    expect((await clocked.load()).pile, isEmpty);
+    // Removed there: it only comes back if advised again.
+    await library.removeFromPile(received.book.id);
+    await dad();
+    await son();
+    expect((await library.load()).pile, isEmpty);
+    await clocked.advise([id], 'Fils');
+    await dad();
+    await son();
+    expect((await library.load()).pile, hasLength(1));
+    // Already read: nothing to advise.
+    final other = await add(dadDb, 'B');
+    await dad();
+    await son();
+    await library.setRead((await all(sonDb)).singleWhere((b) => b.title == 'B').id, true);
+    await clocked.advise([other], 'Fils');
+    await dad();
+    await son();
+    expect((await library.load()).pile.map((i) => i.book.title), ['A']);
+    // A reinstalled phone finds its pile again.
+    final fresh = AppDatabase(NativeDatabase.memory());
+    await sync(fresh, 'Fils', device: 'new');
+    expect((await FamilyLibrary(fresh).load()).pile.single.advisedBy, 'Papa');
+    await fresh.close();
+  });
+
   test('a private book never leaves the phone, and leaves the other one', () async {
     final library = FamilyLibrary(dadDb);
     final secret = await add(dadDb, 'Secret');

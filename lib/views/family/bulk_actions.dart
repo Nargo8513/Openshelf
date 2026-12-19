@@ -14,8 +14,9 @@ import '../../utils/book_classes.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'class_chooser.dart';
 import 'family_dialogs.dart';
+import 'pile_view.dart';
 
-enum _Bulk { classify, lend, recover, move, read, together, keep, share, edit }
+enum _Bulk { classify, pile, advise, lend, recover, move, read, together, part, keep, share, edit }
 
 /// Asks which volumes are concerned, every one by default.
 Future<(int, int)?> askRange(BuildContext context, Set<int> numbers) =>
@@ -193,6 +194,14 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
   // Including those already read: that is how an earlier reading is shared.
   final common = [for (final i in items) if (sharing && !i.together && !i.isPrivate) i];
   final open = [for (final i in items) if (!i.isPrivate) i];
+  // Volumes join a pile in their own order.
+  int volume(FamilyItem i) => i.book.collectionNumber ?? 0;
+  final toRead = [for (final i in items) if (i.isUnread) i]..sort((a, b) => volume(a).compareTo(volume(b)));
+  final members = adviceFor(data, items);
+  final advisable = [
+    for (final i in items) if (!i.isGame && !i.isPrivate && members.any((m) => !i.readByOthers.contains(m))) i,
+  ]..sort((a, b) => volume(a).compareTo(volume(b)));
+  final ours = [for (final i in items) if (i.place == ItemPlace.owned) i];
   final private = [for (final i in items) if (i.isPrivate) i];
 
   if (read && unread.isEmpty) {
@@ -213,11 +222,21 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
                     style: Theme.of(context).textTheme.titleMedium)),
             for (final (action, icon, label, count) in [
               (_Bulk.classify, Icons.category_outlined, t('Type et genre', 'Type and genre'), books.length),
+              (_Bulk.pile, Icons.playlist_add, t('Mettre dans ma pile à lire', 'Add to my reading pile'), toRead.length),
+              (
+                _Bulk.advise,
+                Icons.send_outlined,
+                members.length == 1
+                    ? t('Conseiller à ${members.single}', 'Advise to ${members.single}')
+                    : t('Conseiller à…', 'Advise to…'),
+                advisable.length
+              ),
               (_Bulk.lend, Icons.handshake_outlined, t('Prêter', 'Lend'), lendable.length),
               (_Bulk.recover, Icons.assignment_return_outlined, t('Récupérer', 'Got them back'), lent.length),
               (_Bulk.move, Icons.home_outlined, t('Déplacer', 'Move'), movable.length),
               (_Bulk.read, Icons.check, t('Marquer comme lu', 'Mark as read'), unread.length),
               (_Bulk.together, Icons.people_outline, t('On les a lus ensemble', 'We read them together'), common.length),
+              (_Bulk.part, Icons.sell_outlined, t('On ne les a plus', 'We no longer have them'), ours.length),
               (_Bulk.keep, Icons.lock_outline, t('Garder pour moi', 'Keep to myself'), open.length),
               (_Bulk.share, Icons.lock_open, t('Partager à nouveau', 'Share again'), private.length),
               (_Bulk.edit, Icons.edit_outlined, t('Autres modifications…', 'Other changes…'), items.length),
@@ -264,6 +283,40 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
           BookClass(chosen.kind ? chosen.value.kind : i.classes.kind,
               chosen.genres ? chosen.value.genres : i.classes.genres));
       undo = (i) => library.setClasses(i.book.id, i.classes);
+    case _Bulk.pile:
+      await library.addToPile([for (final i in toRead) i.book.id]);
+      container.read(bookSelectionProvider.notifier).clear();
+      if (!navigator.mounted) return;
+      ScaffoldMessenger.of(navigator.context).showSnackBar(SnackBar(
+          content: Text(t('${toRead.length} livre(s) dans ta pile à lire', '${toRead.length} book(s) in your pile'))));
+      return;
+    case _Bulk.advise:
+      final member = members.length == 1
+          ? members.single
+          : await showDialog<String>(
+              context: navigator.context,
+              builder: (context) => SimpleDialog(children: [
+                    for (final m in members)
+                      SimpleDialogOption(onPressed: () => Navigator.pop(context, m), child: Text(m)),
+                  ]));
+      if (member == null) return;
+      final sent = [for (final i in advisable) if (!i.readByOthers.contains(member)) i.book.id];
+      await library.advise(sent, member);
+      container.read(bookSelectionProvider.notifier).clear();
+      if (!navigator.mounted) return;
+      ScaffoldMessenger.of(navigator.context).showSnackBar(SnackBar(
+          content: Text(t('${sent.length} livre(s) pour la pile de $member, à la prochaine synchronisation',
+              '${sent.length} book(s) for $member\'s pile, at the next sync'))));
+      return;
+    case _Bulk.part:
+      final answer = await askParting(navigator.context, count: ours.length, suggestions: knownPeople(data));
+      if (answer == null) return;
+      done = ours;
+      message = answer.given
+          ? t('${done.length} livre(s) offert(s)', '${done.length} book(s) given away')
+          : t('${done.length} livre(s) vendu(s)', '${done.length} book(s) sold');
+      apply = (i) => library.partWith(i.book.id, given: answer.given, person: answer.person);
+      undo = (i) => library.takeBack(i.book.id);
     case _Bulk.lend:
       final loan = await askLoan(navigator.context,
           title: t('Prêter ${lendable.length} livre(s)', 'Lend ${lendable.length} book(s)'),

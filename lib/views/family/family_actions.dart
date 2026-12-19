@@ -75,9 +75,22 @@ class FamilyActions extends ConsumerWidget {
                     context, () => library.addWish(id, member: ref.read(familySyncProvider).config?.name)),
                 child: Text(t('À acheter', 'To buy'))),
           ],
-        ItemPlace.owned || ItemPlace.gone => [
-            if (item.place == ItemPlace.owned)
-              OutlinedButton(onPressed: () => loan(lending: true), child: Text(t('Prêter', 'Lend'))),
+        ItemPlace.gone => [
+            OutlinedButton(
+                onPressed: () => _run(context, () => library.takeBack(id)),
+                child: Text(t('On l\'a toujours', 'We still have it'))),
+          ],
+        ItemPlace.owned => [
+            OutlinedButton(onPressed: () => loan(lending: true), child: Text(t('Prêter', 'Lend'))),
+            OutlinedButton(
+                onPressed: () async {
+                  final people = knownPeople(await library.load());
+                  if (!context.mounted) return;
+                  final answer = await askParting(context, count: 1, suggestions: people);
+                  if (answer == null || !context.mounted) return;
+                  await _run(context, () => library.partWith(id, given: answer.given, person: answer.person));
+                },
+                child: Text(t('On ne l\'a plus', 'We no longer have it'))),
             OutlinedButton(
                 onPressed: () => loan(lending: false), child: Text(t('C\'est un emprunt', 'It is borrowed'))),
             OutlinedButton(

@@ -17,6 +17,7 @@ import 'package:openshelf/services/webdav_client.dart';
 import 'package:openshelf/utils/book_classes.dart';
 import 'package:openshelf/utils/book_groups.dart';
 import 'package:openshelf/utils/game_draw.dart';
+import 'package:openshelf/views/family/volume_picker.dart';
 
 void main() {
   late AppDatabase db;
@@ -259,6 +260,58 @@ void main() {
     await library.addWish(wish);
     await library.markBought(wish, home: 'Chez maman');
     expect(((await item(wish)).place, (await item(wish)).home), (ItemPlace.owned, 'Chez maman'));
+  });
+
+  test('sold or given away, then back', () async {
+    final id = await add('Vieux livre');
+    await library.setRead(id, true, at: DateTime(2024, 5, 6));
+    await library.partWith(id, given: true, person: 'Léa');
+    final gone = await item(id);
+    expect((gone.place, gone.given, gone.person, gone.readByMe), (ItemPlace.gone, true, 'Léa', true));
+    expect(await library.hiddenBookIds(), {id});
+    await library.takeBack(id);
+    expect((await item(id)).place, ItemPlace.owned);
+    await library.partWith(id, given: false);
+    expect(((await item(id)).place, (await item(id)).given), (ItemPlace.gone, false));
+  });
+
+  test('the pile is first in, first out, and a started book leaves it', () async {
+    final a = await add('A'), b = await add('B'), c = await add('C');
+    await library.addToPile([b]);
+    await library.addToPile([a, c]);
+    await library.addToPile([b]);
+    Future<List<String>> pile() async => [for (final i in (await library.load()).pile) i.book.title];
+    expect(await pile(), ['B', 'A', 'C']);
+    await library.startReading(a);
+    expect(await pile(), ['B', 'C']);
+    expect((await item(a)).book.status, ReadingStatus.reading);
+    expect((await db.readHistoryDao.getHistoryForBook(a)).single.finishedAt, isNull);
+    await library.setRead(b, true);
+    await library.removeFromPile(c);
+    expect(await pile(), isEmpty);
+    expect((await item(c)).isUnread, isTrue);
+    await library.addToPile([c]);
+    expect(await pile(), ['C']);
+  });
+
+  test('the volumes to lend are those of this house first', () async {
+    Future<int> volume(int n, {String? home, bool lent = false}) async {
+      final id = await add('S $n');
+      await library.setVolume(id, 'S', n);
+      if (home != null) await library.setHome(id, home);
+      if (lent) await library.lend(id, person: 'Léa');
+      return id;
+    }
+
+    final first = await volume(1);
+    await volume(2, home: 'Chez maman');
+    final second = await volume(2);
+    final away = await volume(3, home: 'Chez maman');
+    await volume(4, lent: true);
+    final volumes = volumesOf((await library.load()).series.single, 'Chez papa');
+    expect(volumes.map((v) => v.$1), [1, 2, 3, 4]);
+    expect(volumes.take(3).map((v) => v.$2.book.id), [first, second, away]);
+    expect(volumes.last.$2.canBeLent, isFalse);
   });
 
   test('a game saved as a book can be moved, and back', () async {
