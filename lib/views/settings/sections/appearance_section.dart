@@ -44,6 +44,7 @@ class AppearanceSection extends ConsumerWidget {
                     style: Theme.of(context).textTheme.titleSmall),
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
+                  isExpanded: true,
                   initialValue: localeCode,
                   decoration: const InputDecoration(
                     border: OutlineInputBorder(),

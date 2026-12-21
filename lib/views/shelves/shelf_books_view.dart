@@ -14,6 +14,7 @@ import '../../widgets/cover_stack_fade.dart';
 import '../../controllers/book_selection_controller.dart';
 import '../../widgets/selection_app_bar.dart';
 import '../../controllers/app_settings_controller.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 /// Displays the collection of books that match a dynamic shelf's criteria.
 class ShelfBooksView extends ConsumerWidget {
@@ -281,7 +282,10 @@ class TagBooksView extends ConsumerWidget {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(context.l10n.bookDetailDeleteTitle),
-        content: Text(context.l10n.bookDetailDeleteConfirm(book.title)),
+        content: Text(familyText(
+            context,
+            'Supprimer « ${book.title} » ? La fiche reste 30 jours dans la corbeille (Réglages > Corbeille).',
+            'Delete "${book.title}"? The record stays in the trash for 30 days (Settings > Trash).')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),

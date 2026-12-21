@@ -8,11 +8,13 @@ import '../../controllers/database_provider.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
 import '../../controllers/library_grouping_controller.dart';
+import '../../controllers/maintenance_controller.dart';
 import '../../models/book_search_result.dart';
 import '../../services/family_library.dart';
 import '../../services/bnf_service.dart';
 import '../../services/game_lookup_service.dart';
 import '../../services/record_refresh_service.dart';
+import '../../services/reminder_service.dart';
 import '../../utils/book_classes.dart';
 import '../../utils/text_fold.dart';
 import '../barcode_scanner/barcode_scanner_view.dart';
@@ -68,13 +70,13 @@ Future<void> scanAndAdd(NavigatorState navigator) async {
   final isBook = RecordRefreshService.isBookCode(code);
   BookSearchResult? found;
   if (isBook) {
-    found = await _waiting(navigator, (context) => familyText(context, 'Recherche du livre…', 'Looking for the book…'),
+    found = await runWaiting(navigator, (context) => familyText(context, 'Recherche du livre…', 'Looking for the book…'),
         () => _service(container).lookup(code));
     if (!navigator.mounted) return;
     ScaffoldMessenger.of(navigator.context)
         .showSnackBar(SnackBar(content: Text(sourcesText(navigator.context, found))));
     if (found != null) {
-      final same = _sameVolume(await library.load(), found);
+      final same = sameVolume(await library.load(), found);
       if (!navigator.mounted) return;
       if (same != null) {
         final answer = await _askSame(navigator.context, same);
@@ -132,10 +134,10 @@ Future<void> scanAndLend(NavigatorState navigator) async {
       var item = await library.findByCode(code, home: here);
       if (item == null && RecordRefreshService.isBookCode(code) && navigator.mounted) {
         // Perhaps a volume that was added without its number.
-        final found = await _waiting(navigator,
+        final found = await runWaiting(navigator,
             (context) => familyText(context, 'Recherche du livre…', 'Looking for the book…'),
             () => _service(container).lookup(code));
-        if (found != null) item = _sameVolume(data, found);
+        if (found != null) item = sameVolume(data, found);
       }
       if (!navigator.mounted) return;
       final context = navigator.context;
@@ -155,6 +157,21 @@ Future<void> scanAndLend(NavigatorState navigator) async {
       } else {
         chosen[item.book.id] = item;
         final id = item.book.id;
+        final extensions = [
+          for (final e in item.isGame ? data.extensionsOf(item) : const <FamilyItem>[])
+            if (e.canBeLent && !chosen.containsKey(e.book.id)) e,
+        ];
+        if (extensions.isNotEmpty) {
+          final all = await _ask(
+              context,
+              item.book.title,
+              [familyText(context, 'Prêter aussi ses extensions ?', 'Lend its expansions too?'), for (final e in extensions) e.book.title]
+                  .join('\n'),
+              familyText(context, 'Oui, toutes', 'Yes, all'),
+              no: familyText(context, 'Non', 'No'));
+          if (all) chosen.addAll({for (final e in extensions) e.book.id: e});
+          if (!navigator.mounted || !context.mounted) return;
+        }
         final series = data.series
             .where((s) => s.volumes.length > 1 && s.volumes.values.any((v) => v.any((i) => i.book.id == id)))
             .firstOrNull;
@@ -341,18 +358,32 @@ Future<void> _addOne(NavigatorState navigator, ProviderContainer container, AddT
       // The form of a book asks it itself.
       reading: game ? reading : ReadChoice.none));
   try {
-    await navigator.push(MaterialPageRoute<void>(builder: (_) => page));
+    await openAfterAdd(navigator, page);
   } finally {
     // Nothing was saved: the choice must not affect a later book.
     pending.set(null);
   }
+  if (loan?.$2 != null && container.read(remindersProvider)) await ReminderService.askPermission();
+}
+
+/// Opens a form, then the record it made, to check it or go on from there.
+Future<void> openAfterAdd(NavigatorState navigator, Widget form) async {
+  final container = ProviderScope.containerOf(navigator.context, listen: false);
+  final pending = container.read(pendingAddProvider.notifier)..savedId = null;
+  await navigator.push(MaterialPageRoute<void>(builder: (_) => form));
+  final id = pending.savedId;
+  pending.savedId = null;
+  if (id == null || !navigator.mounted) return;
+  final book = await container.read(databaseProvider).bookDao.getBook(id);
+  if (book == null || !navigator.mounted) return;
+  await navigator.push(MaterialPageRoute<void>(builder: (_) => BookDetailView(book: book)));
 }
 
 RecordRefreshService _service(ProviderContainer container) =>
     RecordRefreshService(container.read(databaseProvider), container.read(appSettingsProvider));
 
 /// Runs [work] behind a waiting dialog. Null when it fails.
-Future<T?> _waiting<T>(NavigatorState navigator, String Function(BuildContext) label, Future<T?> Function() work) async {
+Future<T?> runWaiting<T>(NavigatorState navigator, String Function(BuildContext) label, Future<T?> Function() work) async {
   final waiting = DialogRoute<void>(
     context: navigator.context,
     barrierDismissible: false,
@@ -378,7 +409,7 @@ Future<T?> _waiting<T>(NavigatorState navigator, String Function(BuildContext) l
 }
 
 /// The volume of the same series and number, stored with another ISBN.
-FamilyItem? _sameVolume(FamilyData data, BookSearchResult found) {
+FamilyItem? sameVolume(FamilyData data, BookSearchResult found) {
   final (name, number) = (found.series, found.seriesNumber);
   if (name == null || number == null) return null;
   for (final series in data.series) {
@@ -440,7 +471,7 @@ Future<void> _addSeries(NavigatorState navigator, ProviderContainer container, B
 
 Future<Map<int, List<BookSearchResult>>?> _findVolumes(NavigatorState navigator, String series,
         {String? publisher, String? author}) =>
-    _waiting(navigator, (context) => familyText(context, 'Recherche des tomes…', 'Looking for the volumes…'),
+    runWaiting(navigator, (context) => familyText(context, 'Recherche des tomes…', 'Looking for the volumes…'),
         () => BnfService.getSeries(series, publisher: publisher, author: author));
 
 Future<void> addVolumes(NavigatorState navigator, {SeriesInfo? series}) async {

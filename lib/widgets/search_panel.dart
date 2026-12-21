@@ -14,7 +14,10 @@ class SearchPanel extends ConsumerStatefulWidget {
   final ValueChanged<SearchFilters> onChanged;
   final VoidCallback? onSaveAsShelf;
 
-  const SearchPanel({super.key, required this.filters, required this.onChanged, this.onSaveAsShelf});
+  /// The cross on the right: clears what is typed, then closes the search.
+  final VoidCallback? onClose;
+
+  const SearchPanel({super.key, required this.filters, required this.onChanged, this.onSaveAsShelf, this.onClose});
 
   @override
   ConsumerState<SearchPanel> createState() => _SearchPanelState();
@@ -43,7 +46,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
     _langCtrl = TextEditingController(text: widget.filters.language);
     _notesCtrl = TextEditingController(text: widget.filters.notes);
     _titleCtrl = TextEditingController(text: widget.filters.query);
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
   }
 
   @override
@@ -74,6 +77,23 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
       ref.read(searchFiltersProvider.notifier).setMode(mode);
     }
   }
+
+  void _handleClose() {
+    if (_queryCtrl.text.isNotEmpty && widget.filters.mode == SearchMode.basic) {
+      _queryCtrl.clear();
+      _titleCtrl.clear();
+      _updateQuery('');
+      setState(() {});
+      return;
+    }
+    widget.onClose?.call();
+  }
+
+  Widget _close(BuildContext context) => IconButton(
+        icon: const Icon(Icons.close, size: 20),
+        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+        onPressed: _handleClose,
+      );
 
   String _formatLabel(BuildContext context, BookFormat format) {
     switch (format) {
@@ -118,8 +138,8 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Mode Switcher - 3 Stages
-            Padding(
+            // The other modes are for rare needs: behind the settings icon.
+            if (widget.filters.mode != SearchMode.basic) Padding(
               padding: const EdgeInsets.fromLTRB(8, 8, 8, 4),
               child: Row(
                 children: [
@@ -140,6 +160,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
                     isActive: widget.filters.mode == SearchMode.boolean,
                     onTap: () => _handleModeTap(SearchMode.boolean),
                   ),
+                  _close(context),
                 ],
               ),
             ),
@@ -147,7 +168,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
             if (widget.filters.mode == SearchMode.basic) ...[
               // Search Bar (Stage 1)
               SizedBox(
-                height: 40,
+                height: 48,
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
@@ -157,6 +178,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
                     Expanded(
                       child: TextField(
                         controller: _queryCtrl,
+                        autofocus: widget.filters.query.isEmpty,
                         onChanged: _updateQuery,
                         textAlignVertical: TextAlignVertical.center,
                         style: textTheme.bodyMedium?.copyWith(fontSize: 13),
@@ -169,6 +191,12 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
                         ),
                       ),
                     ),
+                    IconButton(
+                      icon: const Icon(Icons.tune, size: 20),
+                      tooltip: context.l10n.searchModeAdvanced,
+                      onPressed: () => _handleModeTap(SearchMode.advanced),
+                    ),
+                    _close(context),
                   ],
                 ),
               ),
@@ -287,7 +315,6 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
                 tabs: [
                   Tab(text: context.l10n.tabMain),
                   Tab(text: context.l10n.searchTabStatus),
-                  Tab(text: context.l10n.searchTabImprint),
                   Tab(text: context.l10n.searchTabCategory),
                   Tab(text: context.l10n.searchTabCollection),
                 ],
@@ -392,16 +419,6 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
                         onFormatChanged: (f, clear) => widget.onChanged(widget.filters.copyWith(format: f, clearFormat: clear)),
                         onMediaTypeChanged: (m, clear) => widget.onChanged(widget.filters.copyWith(mediaType: m, clearMediaType: clear)),
                         onOwnershipChanged: (o, clear) => widget.onChanged(widget.filters.copyWith(ownership: o, clearOwnership: clear)),
-                      ),
-                      SingleChildScrollView(
-                        padding: const EdgeInsets.all(8),
-                        child: EntitySelectorGrid(
-                          selected: widget.filters.imprints,
-                          onChanged: (list) => widget.onChanged(widget.filters.copyWith(imprints: list)),
-                          provider: allImprintsProvider,
-                          type: TagType.imprint,
-                          isImprint: true,
-                        ),
                       ),
                       SingleChildScrollView(
                         padding: const EdgeInsets.all(8),

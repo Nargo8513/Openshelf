@@ -5,6 +5,7 @@ import '../controllers/books_controller.dart';
 import '../controllers/database_provider.dart';
 import '../controllers/display_preferences_controller.dart';
 import '../l10n/l10n_extension.dart';
+import '../views/settings/sections/family_section.dart' show familyText;
 import 'collection_list_tile.dart';
 import 'tag_form_dialog.dart';
 import 'os_empty_state.dart';
@@ -94,7 +95,25 @@ class CollectionsList extends ConsumerWidget {
               leading: const Icon(Icons.delete_outline, color: Colors.red),
               title: Text(context.l10n.delete, style: const TextStyle(color: Colors.red)),
               onTap: () async {
-                await ref.read(databaseProvider).tagDao.deleteTag(tag.id);
+                final dao = ref.read(databaseProvider).tagDao;
+                final count = await dao.getBookCountByTag(tag.id);
+                if (!ctx.mounted) return;
+                final sure = await showDialog<bool>(
+                  context: ctx,
+                  builder: (dialog) => AlertDialog(
+                    title: Text(familyText(dialog, 'Supprimer « ${tag.name} » ?', 'Delete "${tag.name}"?')),
+                    content: Text(count == 0
+                        ? familyText(dialog, 'Aucun livre ne l\'utilise.', 'No book uses it.')
+                        : familyText(dialog, '$count livre(s) ne seront plus dans cette série. Les livres restent.',
+                            '$count book(s) will leave this series. The books stay.')),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(dialog, false), child: Text(dialog.l10n.cancel)),
+                      FilledButton(onPressed: () => Navigator.pop(dialog, true), child: Text(dialog.l10n.delete)),
+                    ],
+                  ),
+                );
+                if (sure != true) return;
+                await dao.deleteTag(tag.id);
                 if (ctx.mounted) Navigator.pop(ctx);
               },
             ),

@@ -141,6 +141,11 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
     _scrollController.addListener(_scrollListener);
   }
 
+  void _closeSearch() {
+    setState(() => _searchVisible = false);
+    ref.read(searchFiltersProvider.notifier).clearAll();
+  }
+
   void _openShelfCreation(SearchFilters filters) {
     setState(() => _searchVisible = false);
     ref.read(shelfCreationBufferProvider.notifier).set(filters);
@@ -216,8 +221,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
           return;
         }
         if (_searchVisible) {
-          setState(() => _searchVisible = false);
-          ref.read(searchFiltersProvider.notifier).clearAll();
+          _closeSearch();
         }
       },
       child: Scaffold(
@@ -225,15 +229,22 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
             ? SelectionAppBar(visibleBookIds: visibleBookIds)
             : LibraryAppBar(
                 searchVisible: _searchVisible,
-                onSearchToggle: () {
-                  setState(() => _searchVisible = !_searchVisible);
-                  if (!_searchVisible) {
-                    ref.read(searchFiltersProvider.notifier).clearAll();
-                  }
-                },
+                onSearchToggle: () => _searchVisible ? _closeSearch() : setState(() => _searchVisible = true),
               ),
         body: Column(
           children: [
+            // Next to the magnifying glass that opens it.
+            if (_searchVisible)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: SearchPanel(
+                  filters: filters,
+                  onChanged: (f) =>
+                      ref.read(searchFiltersProvider.notifier).setFilters(f),
+                  onSaveAsShelf: () => _openShelfCreation(filters),
+                  onClose: _closeSearch,
+                ),
+              ),
             ScrollableSelectionBar<ReadingStatus?>(
               items: [
                 SelectionItem(value: null, label: context.l10n.shelfAllBooks),
@@ -261,7 +272,6 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
                     'author': l10n.fieldAuthor,
                     'publisher': l10n.fieldPublisher,
                     'collection': l10n.fieldCollection,
-                    'imprint': l10n.managementImprints,
                     'publishYear': l10n.fieldYear,
                     'createdAt': l10n.bookDetailFieldAdded,
                     'finishedAt': l10n.bookDetailFieldFinished,
@@ -276,16 +286,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
               },
             ),
             const LibraryGroupingBar(),
-            if (_searchVisible)
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: SearchPanel(
-                  filters: filters,
-                  onChanged: (f) =>
-                      ref.read(searchFiltersProvider.notifier).setFilters(f),
-                  onSaveAsShelf: () => _openShelfCreation(filters),
-                ),
-              ),
+            if (filters.query.isEmpty && (matching.value?.isNotEmpty ?? false)) _OwnedLine(matching.value!),
             Expanded(
               child: Container(
                 color: Theme.of(context).scaffoldBackgroundColor,
@@ -313,6 +314,33 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
           ],
         ),
         floatingActionButton: isEmpty ? null : AddEntityFab(visible: isFabVisible),
+      ),
+    );
+  }
+}
+
+/// How many of the books shown are ours. Those we only borrow do not count.
+class _OwnedLine extends StatelessWidget {
+  final List<Book> books;
+  const _OwnedLine(this.books);
+
+  @override
+  Widget build(BuildContext context) {
+    var paper = 0, digital = 0;
+    for (final b in books) {
+      if (b.ownershipStatus == OwnershipStatus.borrowed) continue;
+      b.bookFormat == BookFormat.digital ? digital++ : paper += max(1, b.copies);
+    }
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
+        child: Text(
+            [
+              familyText(context, '$paper livre(s) à vous', '$paper book(s) of yours'),
+              if (digital > 0) familyText(context, '$digital en numérique', '$digital e-book(s)'),
+            ].join(' · '),
+            style: Theme.of(context).textTheme.bodySmall),
       ),
     );
   }

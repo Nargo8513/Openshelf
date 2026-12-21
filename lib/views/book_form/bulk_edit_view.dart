@@ -51,7 +51,6 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
   bool _isTranslatorLocked = true;
   bool _isOwnershipLocked = true;
   bool _isCollectionsLocked = true;
-  bool _isImprintLocked = true;
   bool _isNotesLocked = true;
   bool _isDatesLocked = true;
   bool _isCopiesLocked = true;
@@ -76,7 +75,6 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
   OwnershipStatus? _ownershipStatus;
   late final TextEditingController _personNameCtrl;
   List<(Tag, int?)> _selectedCollections = [];
-  Tag? _selectedImprint;
   late final TextEditingController _notesCtrl;
   bool _appendNotes = false;
   DateTime? _startedAt;
@@ -276,7 +274,6 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
         !_isTranslatorLocked ||
         !_isOwnershipLocked ||
         !_isCollectionsLocked ||
-        !_isImprintLocked ||
         !_isNotesLocked ||
         !_isDatesLocked ||
         !_isCopiesLocked;
@@ -322,19 +319,6 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
         }
       }
 
-      // Imprint
-      int? imprintId;
-      if (!_isImprintLocked && _selectedImprint != null) {
-        if (_selectedImprint!.id < 0) {
-          imprintId = await db.tagDao.insertTag(TagsCompanion.insert(
-            name: _selectedImprint!.name,
-            type: const Value(TagType.imprint),
-          ));
-        } else {
-          imprintId = _selectedImprint!.id;
-        }
-      }
-
       final bulkData = BulkEditData(
         updateCoverPath: !_isCoverLocked,
         coverPath: _coverPath,
@@ -370,8 +354,6 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
         personName: _personNameCtrl.text.trim().isNotEmpty ? _personNameCtrl.text.trim() : null,
         updateCollections: !_isCollectionsLocked,
         collections: collections,
-        updateImprint: !_isImprintLocked,
-        imprintId: imprintId,
         updateNotes: !_isNotesLocked,
         notes: _notesCtrl.text.trim().isNotEmpty ? _notesCtrl.text.trim() : null,
         appendNotes: _appendNotes,
@@ -600,15 +582,6 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
               ),
               selectedCollections: _selectedCollections,
               onCollectionsChanged: (list) => setState(() => _selectedCollections = list),
-              isImprintLocked: _isImprintLocked,
-              onImprintLockChanged: (_) => _toggleLock(
-                currentLocked: _isImprintLocked,
-                setLocked: (v) => setState(() => _isImprintLocked = v),
-                isModified: _selectedImprint != null,
-                onClearContent: () => _selectedImprint = null,
-              ),
-              selectedImprint: _selectedImprint,
-              onImprintChanged: (imprint) => setState(() => _selectedImprint = imprint),
               isNotesLocked: _isNotesLocked,
               onNotesLockChanged: (_) => _toggleLock(
                 currentLocked: _isNotesLocked,

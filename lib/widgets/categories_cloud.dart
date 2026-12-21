@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../services/database.dart';
+import '../services/family_library.dart';
 import '../controllers/books_controller.dart';
 import '../controllers/database_provider.dart';
 import '../controllers/display_preferences_controller.dart';
@@ -22,7 +23,8 @@ class CategoriesCloud extends ConsumerWidget {
     return tagsAsync.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (e, _) => Center(child: Text(context.l10n.errorPrefix(e.toString()))),
-      data: (list) {
+      data: (all) {
+        final list = [for (final t in all) if (!FamilyLibrary.isInternal(t.$1.name)) t];
         if (list.isEmpty) {
           return OsEmptyState(
             icon: Icons.label_outline,

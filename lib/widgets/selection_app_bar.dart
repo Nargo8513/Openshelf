@@ -90,7 +90,10 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(l10n.bulkDeleteTitle),
-        content: Text(l10n.bulkDeleteConfirm(count)),
+        content: Text(familyText(
+            ctx,
+            'Supprimer les $count fiches choisies ? Elles restent 30 jours dans la corbeille (Réglages > Corbeille).',
+            'Delete the $count selected records? They stay in the trash for 30 days (Settings > Trash).')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),

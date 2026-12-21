@@ -31,17 +31,30 @@ class _GameDrawViewState extends ConsumerState<GameDrawView> {
   @override
   Widget build(BuildContext context) {
     String t(String fr, String en) => familyText(context, fr, en);
-    final items = ref.watch(familyDataProvider).value?.items;
+    final family = ref.watch(familyDataProvider).value;
+    final items = family?.items;
     final here = ref.watch(hereProvider);
-    if (items == null) {
+    if (family == null || items == null) {
       return Scaffold(appBar: AppBar(), body: const Center(child: CircularProgressIndicator()));
     }
     final everywhere = GameDraw.atHand(items);
     final near = GameDraw.atHand(items, home: here);
     final games = _hereOnly ? near : everywhere;
-    final fitting = [for (final g in games) if (GameDraw.fits(g, players: _players, minutes: _minutes)) g];
+    // Expansions that are at home with their game.
+    List<FamilyItem> extensions(FamilyItem g) => [
+          for (final e in family.extensionsOf(g))
+            if (e.place == ItemPlace.owned || e.place == ItemPlace.borrowed) e,
+        ];
+    final fitting = [
+      for (final g in games)
+        if (GameDraw.fits(g, players: _players, minutes: _minutes, extensions: extensions(g))) g,
+    ];
     final unknown = games.where((g) => GameDraw.lacksDetails(g, players: _players, minutes: _minutes)).length;
     final drawn = fitting.where((g) => g.book.id == _drawn).firstOrNull;
+    final players = _players;
+    final needed = drawn == null || players == null || drawn.game.playableBy(players)
+        ? null
+        : GameDraw.extensionFor(players, extensions(drawn));
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -96,6 +109,9 @@ class _GameDrawViewState extends ConsumerState<GameDrawView> {
                               [
                                 gameSummary(context, drawn.game),
                                 if (!_hereOnly) ?drawn.home,
+                                if (needed != null)
+                                  t('À $players, avec l\'extension ${needed.book.title}',
+                                      'With $players, use the expansion ${needed.book.title}'),
                               ].where((s) => s.isNotEmpty).join('\n'),
                               textAlign: TextAlign.center),
                         ],

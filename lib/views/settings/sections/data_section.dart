@@ -5,44 +5,31 @@ import '../../../controllers/import_controller.dart';
 import '../../../controllers/export_controller.dart';
 import '../../../controllers/ui_tweaks_controller.dart';
 import '../../../l10n/l10n_extension.dart';
+import '../../../controllers/maintenance_controller.dart';
+import '../../../services/reminder_service.dart';
+import '../../family/backups_view.dart';
 import '../../family/kobo_import_view.dart';
+import '../../family/trash_view.dart';
 import '../widgets/section_header.dart';
 import 'family_section.dart' show familyText;
 
 class DataSection extends ConsumerWidget {
   final void Function(bool, [String?]) onLoading;
 
-  const DataSection({super.key, required this.onLoading});
+  /// Other services and the tools nobody needs every day.
+  final bool advanced;
+
+  const DataSection({super.key, required this.onLoading, this.advanced = false});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        SectionHeader(l10n.settingsSectionData),
-        const SizedBox(height: 12),
-        Card(
+    if (advanced) {
+      return Card(
           margin: EdgeInsets.zero,
           child: Column(
             children: [
-              ListTile(
-                leading: const Icon(Icons.shelves),
-                title: Text(l10n.dataManagementOpenShelf),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showServiceOptions(
-                  context,
-                  title: l10n.dataManagementOpenShelf,
-                  importLabel: l10n.dataManagementRestoreBackup,
-                  importHint: l10n.dataManagementRestoreBackupHint,
-                  onImport: () => _handleNativeImport(context, ref),
-                  exportLabel: l10n.dataManagementCreateBackup,
-                  exportHint: l10n.dataManagementCreateBackupHint,
-                  onExport: () => _handleNativeExport(context, ref),
-                ),
-              ),
-              const Divider(height: 1, indent: 56),
               ListTile(
                 leading: const Icon(Icons.bookmark_outline),
                 title: Text(l10n.dataManagementBookshelf),
@@ -57,13 +44,6 @@ class DataSection extends ConsumerWidget {
                   exportHint: l10n.dataManagementExportHint(l10n.dataManagementBookshelf),
                   onExport: () => ExportController.exportToBookshelf(context, ref, onLoading),
                 ),
-              ),
-              const Divider(height: 1, indent: 56),
-              ListTile(
-                leading: const Icon(Icons.tablet_android),
-                title: Text(familyText(context, 'Liseuse Kobo', 'Kobo e-reader')),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const KoboImportView())),
               ),
               const Divider(height: 1, indent: 56),
               ListTile(
@@ -103,6 +83,68 @@ class DataSection extends ConsumerWidget {
                 title: Text(l10n.devDeleteAllBooks, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
                 subtitle: Text(l10n.settingsDevClearDbSub),
                 onTap: () => _showDevDeleteConfirm(context, ref),
+              ),
+            ],
+          ),
+        );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(l10n.settingsSectionData),
+        const SizedBox(height: 12),
+        Card(
+          margin: EdgeInsets.zero,
+          child: Column(
+            children: [
+              ListTile(
+                leading: const Icon(Icons.history),
+                title: Text(familyText(context, 'Sauvegardes', 'Backups')),
+                subtitle: Text(familyText(context, 'Une copie automatique par semaine', 'One copy a week, by itself')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const BackupsView())),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.restore_from_trash_outlined),
+                title: Text(familyText(context, 'Corbeille', 'Trash')),
+                subtitle: Text(familyText(context, 'Fiches supprimées depuis moins de 30 jours', 'Records deleted in the last 30 days')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const TrashView())),
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.shelves),
+                title: Text(l10n.dataManagementOpenShelf),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => _showServiceOptions(
+                  context,
+                  title: l10n.dataManagementOpenShelf,
+                  importLabel: l10n.dataManagementRestoreBackup,
+                  importHint: l10n.dataManagementRestoreBackupHint,
+                  onImport: () => _handleNativeImport(context, ref),
+                  exportLabel: l10n.dataManagementCreateBackup,
+                  exportHint: l10n.dataManagementCreateBackupHint,
+                  onExport: () => _handleNativeExport(context, ref),
+                ),
+              ),
+              const Divider(height: 1, indent: 56),
+              SwitchListTile(
+                secondary: const Icon(Icons.notifications_outlined),
+                title: Text(familyText(context, 'Rappel des livres à rendre', 'Reminder of books to return')),
+                subtitle: Text(familyText(context, 'Deux jours avant la date, à 18 h', 'Two days before, at 6 pm')),
+                value: ref.watch(remindersProvider),
+                onChanged: (on) async {
+                  if (on) await ReminderService.askPermission();
+                  ref.read(remindersProvider.notifier).set(on);
+                },
+              ),
+              const Divider(height: 1, indent: 56),
+              ListTile(
+                leading: const Icon(Icons.tablet_android),
+                title: Text(familyText(context, 'Liseuse Kobo', 'Kobo e-reader')),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const KoboImportView())),
               ),
             ],
           ),

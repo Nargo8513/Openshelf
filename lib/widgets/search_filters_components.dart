@@ -383,7 +383,11 @@ class BooleanConditionRow extends StatelessWidget {
             flex: 4,
             child: FieldSelector<SearchField>(
               value: condition.field,
-              options: SearchField.values,
+              // The label that used to double the publisher is no longer offered.
+              options: [
+                for (final f in SearchField.values)
+                  if (f != SearchField.imprint || condition.field == f) f,
+              ],
               labelBuilder: (f) => f.label(context),
               onChanged: (f) => onChanged(condition.copyWith(
                 field: f,

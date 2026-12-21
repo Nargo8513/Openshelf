@@ -1,5 +1,3 @@
-import 'package:drift/drift.dart';
-
 import '../utils/text_fold.dart';
 import 'database.dart';
 
@@ -41,6 +39,13 @@ class IgnoredBooks {
         IgnoredBook(row.data['id'] as int, row.data['title'] as String, row.data['author'] as String,
             row.data['isbn'] as String?),
     ];
+  }
+
+  /// The book is back in the library.
+  static Future<void> forget(AppDatabase db, {required String title, required String author, String? isbn}) async {
+    await _create(db);
+    await db.customStatement('DELETE FROM family_ignored WHERE key = ?',
+        ['${foldText(title)}|${foldText(author)}|${isbn ?? ''}']);
   }
 
   static Future<void> remove(AppDatabase db, Iterable<int> ids) async {

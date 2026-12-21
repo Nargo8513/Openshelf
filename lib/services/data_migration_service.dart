@@ -12,6 +12,7 @@ import 'package:share_plus/share_plus.dart';
 
 import 'database.dart';
 import 'cover_service.dart';
+import 'family_library.dart';
 import 'import_export_base.dart';
 import '../models/search_filters.dart';
 import '../utils/pagination_helper.dart';
@@ -56,10 +57,15 @@ class DataMigrationService {
   // Export
   // ---------------------------------------------------------------------------
 
-  Future<File> createBackupFile({bool includeCovers = true, void Function(String)? onProgress}) async {
+  /// With [forFamily], the file goes to the shared folder: it has no private
+  /// book, personal note, reading diary or search history. With [target], it
+  /// is written there.
+  Future<File> createBackupFile(
+      {bool includeCovers = true, bool forFamily = false, File? target, void Function(String)? onProgress}) async {
     final tempDir = await getTemporaryDirectory();
-    final zipFile = File(p.join(tempDir.path, 'openshelf_full_backup.zip'));
+    final zipFile = target ?? File(p.join(tempDir.path, 'openshelf_full_backup.zip'));
     if (await zipFile.exists()) await zipFile.delete();
+    final hidden = forFamily ? await _privateIds() : const <int>{};
 
     final encoder = ZipFileEncoder();
     encoder.create(zipFile.path);
@@ -80,15 +86,16 @@ class DataMigrationService {
         'schemaVersion': _db.schemaVersion,
         'createdAt': DateTime.now().toIso8601String(),
       }));
-      await add('books.csv', await exportBooksToCsv());
+      await add('books.csv', await exportBooksToCsv(hidden: hidden, withNotes: !forFamily));
       await add('shelves.csv', await exportShelvesToCsv());
       await add('tags.csv', await exportTagsToCsv());
-      await add('history.csv', await exportHistoryToCsv());
-      await add('logs.csv', await exportLogsToCsv());
+      await add('history.csv', await exportHistoryToCsv(hidden: hidden));
+      if (!forFamily) await add('logs.csv', await exportLogsToCsv());
       await add('goals.csv', await exportGoalsToCsv());
-      await add('ownership.csv', await exportOwnershipToCsv());
+      await add('ownership.csv', await exportOwnershipToCsv(hidden: hidden));
       await add('widgets.csv', await exportWidgetsToCsv());
-      await add('search_history.csv', await exportSearchHistoryToCsv());
+      if (!forFamily) await add('search_history.csv', await exportSearchHistoryToCsv());
+      await add('family.json', await exportFamilyToJson(hidden: hidden));
 
       if (includeCovers) {
         onProgress?.call('media');
@@ -106,11 +113,55 @@ class DataMigrationService {
     return zipFile;
   }
 
+  Future<Set<int>> _privateIds() async => {
+        for (final row in await _db
+            .customSelect('SELECT b.id FROM books b WHERE NOT (${FamilyLibrary.notPrivateSql('b')})')
+            .get())
+          row.data['id'] as int,
+      };
+
+  /// What the family edition adds: players and time of the games, length of
+  /// the series.
+  Future<String> exportFamilyToJson({Set<int> hidden = const {}}) async {
+    await FamilyLibrary.createTables(_db);
+    Future<List<Map<String, Object?>>> rows(String sql) async =>
+        [for (final row in await _db.customSelect(sql).get()) row.data];
+    return jsonEncode({
+      'games': [
+        for (final row in await rows('SELECT g.* FROM family_games g JOIN books b ON b.id = g.book_id'))
+          if (!hidden.contains(row['book_id'])) row,
+      ],
+      'series': await rows('SELECT name, total, finished, modified FROM family_series'),
+    });
+  }
+
+  Future<void> _importFamilyJson(String content, Map<int, int> bookIdMap) async {
+    try {
+      await FamilyLibrary.createTables(_db);
+      final root = jsonDecode(content) as Map<String, Object?>;
+      for (final row in (root['games'] as List).cast<Map<String, Object?>>()) {
+        final id = bookIdMap[row['book_id']];
+        if (id == null) continue;
+        await _db.customStatement(
+            'INSERT OR REPLACE INTO family_games (book_id, min_players, max_players, minutes, age) VALUES (?, ?, ?, ?, ?)',
+            [id, row['min_players'], row['max_players'], row['minutes'], row['age']]);
+      }
+      for (final row in (root['series'] as List).cast<Map<String, Object?>>()) {
+        // What was said since the backup counts more.
+        await _db.customStatement(
+            'INSERT OR IGNORE INTO family_series (name, total, finished, modified) VALUES (?, ?, ?, ?)',
+            [row['name'], row['total'], row['finished'], row['modified']]);
+      }
+    } catch (e) {
+      debugPrint('DataMigrationService: skipped family.json: $e');
+    }
+  }
+
   Future<Map<int, Tag>> _tagsById() async =>
       {for (final t in await _db.select(_db.tags).get()) t.id: t};
 
-  Future<String> exportBooksToCsv() async {
-    final books = await _db.select(_db.books).get();
+  Future<String> exportBooksToCsv({Set<int> hidden = const {}, bool withNotes = true}) async {
+    final books = [for (final b in await _db.select(_db.books).get()) if (!hidden.contains(b.id)) b];
     final tagsById = await _tagsById();
     final linksByBook = groupBy(await _db.select(_db.bookTags).get(), (BookTag bt) => bt.bookId);
     final audioByBook = {for (final a in await _db.select(_db.audiobookInfo).get()) a.bookId: a};
@@ -149,7 +200,7 @@ class DataMigrationService {
         b.rating, b.bookFormat?.name,
         firstCollection?['name'] ?? b.collectionName ?? (b.collectionId != null ? tagsById[b.collectionId]?.name : null),
         firstCollection?['number'] ?? b.collectionNumber,
-        b.notes, b.startedAt?.toIso8601String(), b.finishedAt?.toIso8601String(),
+        withNotes ? b.notes : null, b.startedAt?.toIso8601String(), b.finishedAt?.toIso8601String(),
         b.createdAt.toIso8601String(), b.coverUrl,
         b.coverPath != null ? p.basename(b.coverPath!) : null,
         categories.map((t) => t.name).join('|'),
@@ -243,8 +294,8 @@ class DataMigrationService {
     return Csv().encode(rows);
   }
 
-  Future<String> exportHistoryToCsv() async {
-    final history = await _db.select(_db.readHistory).get();
+  Future<String> exportHistoryToCsv({Set<int> hidden = const {}}) async {
+    final history = [for (final h in await _db.select(_db.readHistory).get()) if (!hidden.contains(h.bookId)) h];
     final rows = <List<dynamic>>[[
       'bookId', 'readNumber', 'startedAt', 'finishedAt', 'sections', 'progress', 'segmentProgress',
       'audioProgress', 'audioSegmentProgress',
@@ -292,8 +343,8 @@ class DataMigrationService {
     return Csv().encode(rows);
   }
 
-  Future<String> exportOwnershipToCsv() async {
-    final events = await _db.select(_db.ownershipLog).get();
+  Future<String> exportOwnershipToCsv({Set<int> hidden = const {}}) async {
+    final events = [for (final e in await _db.select(_db.ownershipLog).get()) if (!hidden.contains(e.bookId)) e];
     final rows = <List<dynamic>>[['bookId', 'eventType', 'personName', 'date', 'notes']];
     for (final e in events) {
       rows.add([e.bookId, e.eventType.name, e.personName, e.date.toIso8601String(), e.notes]);
@@ -443,10 +494,13 @@ class DataMigrationService {
       final coverDir = (await CoverService.getCoverDirectory()).path;
 
       final csv = <String, ArchiveFile>{};
+      ArchiveFile? family;
       for (final file in archive) {
         if (!file.isFile) continue;
         if (file.name.toLowerCase().endsWith('.csv') && !file.name.contains('/')) {
           csv[file.name] = file;
+        } else if (file.name == 'family.json') {
+          family = file;
         } else if (file.name != 'manifest.json') {
           await _extractMedia(file, coverDir: coverDir, docDir: docDir, compress: compress);
         }
@@ -465,6 +519,7 @@ class DataMigrationService {
       final ownershipCsv = read('ownership.csv');
       final widgetsCsv = read('widgets.csv');
       final searchCsv = read('search_history.csv');
+      final familyJson = family == null ? null : _text(family);
 
       return await _db.transaction(() async {
         if (tagsCsv != null) await _importTagsCsvContent(tagsCsv, docDir: docDir);
@@ -477,6 +532,7 @@ class DataMigrationService {
         if (ownershipCsv != null) await _importOwnershipCsvContent(ownershipCsv, bookIdMap);
         if (widgetsCsv != null) await _importWidgetsCsvContent(widgetsCsv);
         if (searchCsv != null) await _importSearchHistoryCsvContent(searchCsv);
+        if (familyJson != null) await _importFamilyJson(familyJson, bookIdMap);
         return count;
       });
     } finally {
@@ -573,8 +629,10 @@ class DataMigrationService {
       final int bookId;
       if (exist != null) {
         bookId = exist.id;
-        // Never wipe a local cover just because the backup has none.
-        final update = comp.coverPath.value == null ? comp.copyWith(coverPath: const Value.absent()) : comp;
+        // Never wipe a local cover or note just because the backup has none.
+        final update = comp.copyWith(
+            coverPath: comp.coverPath.value == null ? const Value.absent() : comp.coverPath,
+            notes: comp.notes.value == null ? const Value.absent() : comp.notes);
         await (_db.update(_db.books)..where((t) => t.id.equals(bookId))).write(update);
       } else {
         bookId = await _db.into(_db.books).insert(comp);

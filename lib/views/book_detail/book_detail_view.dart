@@ -26,6 +26,7 @@ import '../book_form/widgets/form_components.dart' show DurationFormField;
 import 'widgets/ownership_event_sheet.dart';
 import '../../controllers/read_history_controller.dart';
 import '../../controllers/app_settings_controller.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 /// Comprehensive detailed view for a specific book.
 /// Provides access to all metadata, reading progress, and management options (edit/delete).
@@ -666,7 +667,10 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold>
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(context.l10n.bookDetailDeleteTitle),
-        content: Text(context.l10n.bookDetailDeleteConfirm(widget.book.title)),
+        content: Text(familyText(
+            context,
+            'Supprimer « ${widget.book.title} » ? La fiche reste 30 jours dans la corbeille (Réglages > Corbeille).',
+            'Delete "${widget.book.title}"? The record stays in the trash for 30 days (Settings > Trash).')),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),

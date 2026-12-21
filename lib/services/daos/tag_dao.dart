@@ -49,7 +49,39 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
         ..where((t) => t.name.contains(query) & t.type.equals(type.name)))
           .get();
 
-  Future<bool> updateTag(Tag tag) => update(tags).replace(tag);
+  /// Collections that still hold a book, for the suggestions of a form.
+  Future<List<Tag>> searchUsedCollections(String query) async {
+    final used = selectOnly(bookTags)..addColumns([bookTags.tagId]);
+    return (select(tags)
+          ..where((t) => t.name.contains(query) & t.type.equals(TagType.collection.name) & t.id.isInQuery(used)))
+        .get();
+  }
+
+  /// Forgets the series and the publisher labels that no book, shelf or goal
+  /// uses any more. A label with a picture is kept.
+  Future<void> pruneEmptyGroups({List<int>? candidateIds}) async {
+    final rows = await customSelect(
+            "SELECT id FROM tags WHERE (type = 'collection' OR (type = 'imprint' AND image_path IS NULL)) "
+            'AND id NOT IN (SELECT tag_id FROM book_tags) AND id NOT IN (SELECT tag_id FROM shelf_tags) '
+            'AND id NOT IN (SELECT collection_id FROM books WHERE collection_id IS NOT NULL) '
+            'AND id NOT IN (SELECT imprint_id FROM books WHERE imprint_id IS NOT NULL) '
+            'AND id NOT IN (SELECT collection_id FROM reading_goals WHERE collection_id IS NOT NULL)')
+        .get();
+    for (final row in rows) {
+      final id = row.data['id'] as int;
+      if (candidateIds != null && !candidateIds.contains(id)) continue;
+      await (delete(tags)..where((t) => t.id.equals(id))).go();
+    }
+  }
+
+  /// The name of a series is also written on each of its books.
+  Future<bool> updateTag(Tag tag) => transaction(() async {
+        if (tag.type == TagType.collection) {
+          await (update(books)..where((b) => b.collectionId.equals(tag.id)))
+              .write(BooksCompanion(collectionName: Value(tag.name)));
+        }
+        return update(tags).replace(tag);
+      });
 
   Future<void> deleteTag(int id) async {
     String? imagePath;
@@ -59,7 +91,8 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
       if (tag == null) return;
       // Clear every foreign key that points at this tag (none of them cascade).
       await (update(books)..where((b) => b.collectionId.equals(id)))
-          .write(const BooksCompanion(collectionId: Value(null)));
+          .write(const BooksCompanion(
+              collectionId: Value(null), collectionName: Value(null), collectionNumber: Value(null)));
       await (update(books)..where((b) => b.imprintId.equals(id)))
           .write(const BooksCompanion(imprintId: Value(null)));
       await (update(db.readingGoals)..where((g) => g.collectionId.equals(id)))
@@ -316,7 +349,7 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
       if (tag.type == TagType.collection) {
         // Primary collection reference
         await (update(books)..where((b) => b.id.equals(bookId) & b.collectionId.equals(tag.id))).write(const BooksCompanion(
-          collectionId: Value(null),
+          collectionId: Value(null), collectionName: Value(null), collectionNumber: Value(null),
         ));
         // Also secondary collection links in bookTags
         await (delete(bookTags)..where((bt) => bt.bookId.equals(bookId) & bt.tagId.equals(tag.id))).go();

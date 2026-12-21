@@ -29,23 +29,31 @@ String? placeLabel(BuildContext context, FamilyItem item) {
 
 /// Asks for a person and an optional return date. Null when cancelled.
 Future<(String, DateTime?)?> askLoan(BuildContext context,
-        {required String title, required String personLabel, required List<String> suggestions}) =>
+        {required String title,
+        required String personLabel,
+        required List<String> suggestions,
+        String person = '',
+        DateTime? due,
+        String? action}) =>
     showDialog<(String, DateTime?)>(
-        context: context, builder: (_) => _LoanDialog(title, personLabel, suggestions));
+        context: context, builder: (_) => _LoanDialog(title, personLabel, suggestions, person, due, action));
 
 class _LoanDialog extends StatefulWidget {
   final String title;
   final String personLabel;
   final List<String> suggestions;
-  const _LoanDialog(this.title, this.personLabel, this.suggestions);
+  final String person;
+  final DateTime? due;
+  final String? action;
+  const _LoanDialog(this.title, this.personLabel, this.suggestions, this.person, this.due, this.action);
 
   @override
   State<_LoanDialog> createState() => _LoanDialogState();
 }
 
 class _LoanDialogState extends State<_LoanDialog> {
-  final _person = TextEditingController();
-  DateTime? _due;
+  late final _person = TextEditingController(text: widget.person);
+  late DateTime? _due = widget.due;
 
   @override
   void dispose() {
@@ -57,7 +65,7 @@ class _LoanDialogState extends State<_LoanDialog> {
     final today = DateTime.now();
     final day = await showDatePicker(
       context: context,
-      initialDate: _due ?? today.add(const Duration(days: 28)),
+      initialDate: _due ?? today.add(const Duration(days: FamilyLibrary.loanDays)),
       firstDate: DateTime(today.year - 1),
       lastDate: DateTime(today.year + 5),
     );
@@ -116,7 +124,7 @@ class _LoanDialogState extends State<_LoanDialog> {
         TextButton(onPressed: () => Navigator.pop(context), child: Text(familyText(context, 'Annuler', 'Cancel'))),
         FilledButton(
           onPressed: person.isEmpty ? null : () => Navigator.pop(context, (person, _due)),
-          child: Text(familyText(context, 'Enregistrer', 'Save')),
+          child: Text(widget.action ?? familyText(context, 'Enregistrer', 'Save')),
         ),
       ],
     );
@@ -203,20 +211,26 @@ List<String> knownPeople(FamilyData? data, {bool library = false}) {
 }
 
 /// Edits the number of volumes of a series.
-Future<(int?, bool)?> askSeries(BuildContext context, SeriesInfo series) =>
-    showDialog<(int?, bool)>(context: context, builder: (_) => _SeriesDialog(series));
+/// [total], [finished] and [note] come from the catalogues, to be confirmed.
+Future<(int?, bool)?> askSeries(BuildContext context, SeriesInfo series, {int? total, bool? finished, String? note}) =>
+    showDialog<(int?, bool)>(
+        context: context,
+        builder: (_) => _SeriesDialog(series, total ?? series.total, finished ?? series.finished, note));
 
 class _SeriesDialog extends StatefulWidget {
   final SeriesInfo series;
-  const _SeriesDialog(this.series);
+  final int? total;
+  final bool finished;
+  final String? note;
+  const _SeriesDialog(this.series, this.total, this.finished, this.note);
 
   @override
   State<_SeriesDialog> createState() => _SeriesDialogState();
 }
 
 class _SeriesDialogState extends State<_SeriesDialog> {
-  late final _total = TextEditingController(text: widget.series.total?.toString() ?? '');
-  late bool _finished = widget.series.finished;
+  late final _total = TextEditingController(text: widget.total?.toString() ?? '');
+  late bool _finished = widget.finished;
 
   @override
   void dispose() {
@@ -229,7 +243,9 @@ class _SeriesDialogState extends State<_SeriesDialog> {
         title: Text(widget.series.name),
         content: Column(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (widget.note case final note?) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(note)),
             TextField(
               controller: _total,
               keyboardType: TextInputType.number,

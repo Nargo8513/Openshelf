@@ -13,7 +13,9 @@ import '../settings/sections/family_section.dart' show familyText;
 import 'family_add_flow.dart';
 import 'family_dialogs.dart';
 import 'group_books_view.dart';
+import 'loan_flow.dart';
 import 'pile_view.dart';
+import 'series_check.dart';
 
 /// Reading pile, series in progress, loans both ways and the wish list.
 class FamilyView extends ConsumerWidget {
@@ -52,6 +54,7 @@ class FamilyView extends ConsumerWidget {
               _ItemList(
                 [for (final i in family.items) if (i.place == ItemPlace.borrowed) i],
                 empty: t('Rien à rendre.', 'Nothing to return.'),
+                returned: [for (final i in family.items) if (i.place == ItemPlace.returned) i],
               ),
               _WishList(family),
               _ItemList(
@@ -193,7 +196,10 @@ class _SaleList extends ConsumerWidget {
 class _ItemList extends ConsumerWidget {
   final List<FamilyItem> items;
   final String empty;
-  const _ItemList(this.items, {required this.empty});
+
+  /// What was borrowed before. Null for our own books, lent to others.
+  final List<FamilyItem>? returned;
+  const _ItemList(this.items, {required this.empty, this.returned});
 
   /// Volumes of one series lent together, with the same return date.
   static List<List<FamilyItem>> _series(List<FamilyItem> items) {
@@ -208,7 +214,44 @@ class _ItemList extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (items.isEmpty) return _Empty(empty);
+    String t(String fr, String en) => familyText(context, fr, en);
+    final before = returned;
+    final borrowing = before != null;
+    final top = [
+      if (borrowing)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Wrap(spacing: 8, children: [
+            FilledButton.tonalIcon(
+                onPressed: () => scanAndBorrow(Navigator.of(context, rootNavigator: true)),
+                icon: const Icon(Icons.local_library_outlined),
+                label: Text(t('Emprunter', 'Borrow'))),
+            if (items.isNotEmpty)
+              OutlinedButton.icon(
+                  onPressed: () => scanAndReturn(Navigator.of(context, rootNavigator: true)),
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: Text(t('Rendre', 'Return'))),
+          ]),
+        ),
+    ];
+    final history = [
+      if (borrowing && before.isNotEmpty)
+        ListTile(
+          leading: const Icon(Icons.history),
+          title: Text(t('Déjà rendus (${before.length})', 'Returned before (${before.length})')),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => _ReturnedView(before))),
+        ),
+    ];
+    if (items.isEmpty) {
+      return borrowing
+          ? ListView(children: [
+              ...top,
+              Padding(padding: const EdgeInsets.all(32), child: Text(empty, textAlign: TextAlign.center)),
+              ...history,
+            ])
+          : _Empty(empty);
+    }
     final library = ref.read(familyLibraryProvider);
     final now = DateTime.now();
     final far = DateTime(9999);
@@ -226,11 +269,28 @@ class _ItemList extends ConsumerWidget {
       });
     final error = Theme.of(context).colorScheme.error;
     return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
       children: [
+        ...top,
         for (final person in people) ...[
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Text('$person (${groups[person]!.length})', style: Theme.of(context).textTheme.titleMedium),
+            padding: const EdgeInsets.fromLTRB(16, 16, 4, 4),
+            child: Row(
+              children: [
+                Expanded(
+                    child: Text('$person (${groups[person]!.length})', style: Theme.of(context).textTheme.titleMedium)),
+                if (borrowing)
+                  PopupMenuButton<bool>(
+                    tooltip: t('Tout rendre ou prolonger', 'Return all or extend'),
+                    onSelected: (all) =>
+                        all ? returnAll(context, ref, groups[person]!) : extendLoans(context, ref, groups[person]!),
+                    itemBuilder: (context) => [
+                      PopupMenuItem(value: false, child: Text(t('Prolonger', 'Extend'))),
+                      PopupMenuItem(value: true, child: Text(t('Tout rendre', 'Return all'))),
+                    ],
+                  ),
+              ],
+            ),
           ),
           for (final series in _series(groups[person]!))
             ListTile(
@@ -288,7 +348,36 @@ class _ItemList extends ConsumerWidget {
               ),
             ),
         ],
+        ...history,
       ],
+    );
+  }
+}
+
+/// Everything that was borrowed and given back, the latest first.
+class _ReturnedView extends StatelessWidget {
+  final List<FamilyItem> items;
+  const _ReturnedView(this.items);
+
+  @override
+  Widget build(BuildContext context) {
+    final sorted = [...items]..sort((a, b) => (b.since ?? DateTime(0)).compareTo(a.since ?? DateTime(0)));
+    return Scaffold(
+      appBar: AppBar(title: Text(familyText(context, 'Déjà rendus', 'Returned before'))),
+      body: ListView.builder(
+        itemCount: sorted.length,
+        itemBuilder: (context, index) {
+          final item = sorted[index];
+          return _ItemTile(
+            item,
+            subtitle: Text([
+              ?item.person,
+              if (item.since case final day?) familyText(context, 'rendu le ${formatDay(context, day)}', 'returned on ${formatDay(context, day)}'),
+              if (item.readByMe) familyText(context, 'lu', 'read'),
+            ].join(' · ')),
+          );
+        },
+      ),
     );
   }
 }
@@ -311,7 +400,8 @@ class _WishListState extends ConsumerState<_WishList> {
     String t(String fr, String en) => familyText(context, fr, en);
     final wishes = [for (final i in widget.family.items) if (i.place == ItemPlace.wish) i]
       ..sort((a, b) => a.book.title.toLowerCase().compareTo(b.book.title.toLowerCase()));
-    if (wishes.isEmpty) {
+    final incomplete = [for (final s in widget.family.series) if (s.missing.isNotEmpty) s];
+    if (wishes.isEmpty && incomplete.isEmpty) {
       return _Empty(t('La liste est vide. Scanne un livre ou un jeu, puis choisis « À acheter ».',
           'The list is empty. Scan a book or a game, then choose "To buy".'));
     }
@@ -322,8 +412,19 @@ class _WishListState extends ConsumerState<_WishList> {
     final library = ref.read(familyLibraryProvider);
     final me = ref.watch(familySyncProvider.select((s) => s.config?.name));
     return ListView(
+      padding: const EdgeInsets.only(bottom: 32),
       children: [
-        Padding(
+        if (incomplete.isNotEmpty)
+          ListTile(
+            leading: const Icon(Icons.checklist),
+            title: Text(t('Tomes manquants', 'Missing volumes')),
+            subtitle: Text(t('${incomplete.length} série(s), à ouvrir en librairie',
+                '${incomplete.length} series, to open at the bookshop')),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(
+                context, MaterialPageRoute<void>(builder: (_) => const MissingVolumesView())),
+          ),
+        if (wishes.isNotEmpty) Padding(
           padding: const EdgeInsets.all(16),
           child: Wrap(
             spacing: 8,
@@ -379,7 +480,6 @@ class _SeriesList extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     String t(String fr, String en) => familyText(context, fr, en);
-    final library = ref.read(familyLibraryProvider);
     final addButton = Padding(
       padding: const EdgeInsets.all(16),
       child: OutlinedButton.icon(
@@ -418,17 +518,13 @@ class _SeriesList extends ConsumerWidget {
                       onPressed: () => completeSeries(Navigator.of(context, rootNavigator: true), series.name),
                     ),
                     IconButton(
-                      icon: const Icon(Icons.tune),
-                      tooltip: t('Nombre de tomes', 'Number of volumes'),
-                      onPressed: () async {
-                        final answer = await askSeries(context, series);
-                        if (answer != null) {
-                          await library.setSeries(series.name, total: answer.$1, finished: answer.$2);
-                        }
-                      },
+                      icon: const Icon(Icons.fact_check_outlined),
+                      tooltip: t('Vérifier la série', 'Check the series'),
+                      onPressed: () => checkSeries(context, ref, series),
                     ),
                   ],
                 ),
+                if (seriesStateText(context, series) case final text?) text,
                 Text(t('Moi : ', 'Me: ') + _progress(context, series, series.mine)),
                 if (series.mine.gaps.isNotEmpty)
                   Text(t('Tomes sautés : ', 'Skipped volumes: ') + series.mine.gaps.take(20).join(', '),

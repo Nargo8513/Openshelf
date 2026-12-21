@@ -85,7 +85,10 @@ class _EntityFieldSelectorState extends ConsumerState<EntityFieldSelector> {
                 optionsBuilder: (textEditingValue) async {
                   final input = textEditingValue.text.trim();
                   if (input.isEmpty) return [];
-                  final results = await ref.read(databaseProvider).tagDao.searchTags(input, widget.type);
+                  final tags = ref.read(databaseProvider).tagDao;
+                  final results = await (widget.type == TagType.collection
+                      ? tags.searchUsedCollections(input)
+                      : tags.searchTags(input, widget.type));
                   return results.where((t) => !widget.selected.any((s) => s.id == t.id)).toList();
                 },
                 onSelected: (tag) {

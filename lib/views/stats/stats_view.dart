@@ -10,6 +10,7 @@ import '../../models/stats_widget.dart';
 import '../../l10n/l10n_extension.dart';
 import '../../widgets/add_entity_fab.dart';
 import '../../widgets/os_empty_state.dart';
+import '../family/owned_card.dart';
 import 'widgets/pages_tile.dart';
 import 'widgets/streak_tile.dart';
 import 'widgets/status_tile.dart';
@@ -105,10 +106,12 @@ class _StatsViewState extends ConsumerState<StatsView> {
         data: (configs) {
           _syncFromDb(configs);
 
-          if (_localConfigs.isEmpty && !_isEditing) {
-            return _buildEmptyState();
-          }
-          return _buildGrid();
+          return Column(
+            children: [
+              if (!_isEditing) const OwnedCard(),
+              Expanded(child: _localConfigs.isEmpty && !_isEditing ? _buildEmptyState() : _buildGrid()),
+            ],
+          );
         },
       ),
       floatingActionButton: _isEditing

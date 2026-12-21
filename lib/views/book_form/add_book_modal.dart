@@ -3,10 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../l10n/l10n_extension.dart';
 import 'book_form_view.dart';
 import '../book_search/book_search_view.dart';
-import '../barcode_scanner/barcode_scanner_view.dart';
 import '../search_history/search_history_view.dart';
 import '../family/family_add_flow.dart';
 import '../family/here_switch.dart';
+import '../family/loan_flow.dart';
 import '../settings/sections/family_section.dart' show familyText;
 
 class AddBookModal extends ConsumerWidget {
@@ -23,8 +23,20 @@ class AddBookModal extends ConsumerWidget {
     );
   }
 
+  /// The sheet is closed first: the rest works from the navigator below it.
+  static Future<void> _start(BuildContext context, Future<void> Function(NavigatorState) run) async {
+    final navigator = Navigator.of(context, rootNavigator: true);
+    Navigator.of(context).pop();
+    await Future.microtask(() {});
+    await run(navigator);
+  }
+
+  static Future<void> _open(NavigatorState navigator, Widget page) =>
+      navigator.push(MaterialPageRoute<void>(builder: (_) => page));
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    String t(String fr, String en) => familyText(context, fr, en);
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -52,13 +64,6 @@ class AddBookModal extends ConsumerWidget {
                       fontWeight: FontWeight.bold,
                     ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                context.l10n.addBookModalSubtitle,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.outline,
-                    ),
-              ),
               const SizedBox(height: 12),
               Row(
                 children: [
@@ -68,129 +73,80 @@ class AddBookModal extends ConsumerWidget {
               ),
               const SizedBox(height: 16),
 
-              // Opciones
-              _AddOption(
-                icon: Icons.edit_outlined,
-                title: context.l10n.addManually,
-                subtitle: context.l10n.addManuallySubtitle,
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    PageRouteBuilder(
-                      pageBuilder: (_, animation, _) => const BookFormView(),
-                      transitionsBuilder: (_, animation, _, child) {
-                        return SlideTransition(
-                          position: Tween<Offset>(
-                            begin: const Offset(0, 1),
-                            end: Offset.zero,
-                          ).animate(CurvedAnimation(
-                            parent: animation,
-                            curve: Curves.easeOutCubic,
-                          )),
-                          child: child,
-                        );
-                      },
-                      transitionDuration: const Duration(milliseconds: 350),
-                    ),
-                  );
-                },
-              ),
-              _AddOption(
-                icon: Icons.search,
-                title: context.l10n.searchBook,
-                subtitle: context.l10n.searchBookSubtitle,
-                onTap: () {
-                  Navigator.pop(context);
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => const BookSearchView(),
-                    ),
-                  );
-                },
-              ),
-              _AddOption(
-                icon: Icons.qr_code_scanner,
-                title: context.l10n.scanBarcode,
-                subtitle: familyText(context, 'Livre ou jeu de société', 'Book or board game'),
-                onTap: () async {
-                  // Captura el navigator del contexto raíz ANTES de cerrar el modal
-                  final rootNav = Navigator.of(context, rootNavigator: true);
-
-                  // Cierra el modal
-                  Navigator.of(context).pop();
-
-                  // Espera a que el modal termine de cerrar, luego abre el scanner
-                  await Future.microtask(() {});
-
-                  await scanAndAdd(rootNav);
-                },
-              ),
-              _AddOption(
-                icon: Icons.handshake_outlined,
-                title: familyText(context, 'Prêter', 'Lend'),
-                subtitle: familyText(context, 'Scanner ce que vous prêtez', 'Scan what you are lending'),
-                onTap: () async {
-                  final rootNav = Navigator.of(context, rootNavigator: true);
-                  Navigator.of(context).pop();
-                  await Future.microtask(() {});
-                  await scanAndLend(rootNav);
-                },
-              ),
-              _AddOption(
-                icon: Icons.casino_outlined,
-                title: familyText(context, 'Ajouter un jeu', 'Add a game'),
-                subtitle: familyText(context, 'Par son nom, sans code-barres', 'By its name, without a barcode'),
-                onTap: () async {
-                  final rootNav = Navigator.of(context, rootNavigator: true);
-                  Navigator.of(context).pop();
-                  await Future.microtask(() {});
-                  await addGameByHand(rootNav);
-                },
-              ),
-              _AddOption(
-                icon: Icons.document_scanner_outlined,
-                title: context.l10n.scanBatch,
-                subtitle: context.l10n.scanBatchSubtitle,
-                onTap: () async {
-                  final rootNav = Navigator.of(context, rootNavigator: true);
-                  Navigator.of(context).pop();
-                  await Future.microtask(() {});
-
-                  await rootNav.push(
-                    MaterialPageRoute(
-                      builder: (_) => const BarcodeScannerView(batchMode: true),
-                    ),
-                  );
-                },
-              ),
-              _AddOption(
-                icon: Icons.playlist_add,
-                title: familyText(context, 'Ajouter des tomes', 'Add volumes'),
-                subtitle: familyText(context, 'Plusieurs tomes d\'une série d\'un coup', 'Several volumes of a series at once'),
-                onTap: () async {
-                  final rootNav = Navigator.of(context, rootNavigator: true);
-                  Navigator.of(context).pop();
-                  await Future.microtask(() {});
-                  await addVolumes(rootNav);
-                },
-              ),
-              _AddOption(
-                icon: Icons.history,
-                title: context.l10n.searchHistoryTitle,
-                subtitle: context.l10n.searchHistorySubtitle,
-                onTap: () async {
-                  final rootNav = Navigator.of(context, rootNavigator: true);
-                  Navigator.of(context).pop();
-                  await Future.microtask(() {});
-
-                  await rootNav.push(
-                    MaterialPageRoute(
-                      builder: (_) => const SearchHistoryView(),
-                    ),
-                  );
-                },
+              for (final (icon, title, subtitle, run) in [
+                (
+                  Icons.qr_code_scanner,
+                  t('Ajouter', 'Add'),
+                  t('Scanner un livre ou un jeu', 'Scan a book or a game'),
+                  scanAndAdd
+                ),
+                (
+                  Icons.local_library_outlined,
+                  t('Emprunter', 'Borrow'),
+                  t('Toute une pile, avec une seule date de retour', 'A whole pile, with one return date'),
+                  scanAndBorrow
+                ),
+                (
+                  Icons.handshake_outlined,
+                  t('Prêter', 'Lend'),
+                  t('Scanner ce que vous prêtez', 'Scan what you are lending'),
+                  scanAndLend
+                ),
+                (
+                  Icons.assignment_return_outlined,
+                  t('Rendre', 'Return'),
+                  t('Scanner ce que vous rendez ou récupérez', 'Scan what goes back or comes back'),
+                  scanAndReturn
+                ),
+              ])
+                _AddOption(icon: icon, title: title, subtitle: subtitle, onTap: () => _start(context, run)),
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                  title: Text(t('Autres façons d\'ajouter', 'Other ways to add')),
+                  children: [
+                    for (final (icon, title, subtitle, run) in [
+                      (
+                        Icons.document_scanner_outlined,
+                        t('Plusieurs à la suite', 'Several in a row'),
+                        t('Vos livres, avec type et genre choisis une fois', 'Your books, with type and genre chosen once'),
+                        scanManyOwn
+                      ),
+                      (
+                        Icons.playlist_add,
+                        t('Ajouter des tomes', 'Add volumes'),
+                        t('Plusieurs tomes d\'une série d\'un coup', 'Several volumes of a series at once'),
+                        (NavigatorState n) => addVolumes(n)
+                      ),
+                      (
+                        Icons.casino_outlined,
+                        t('Ajouter un jeu', 'Add a game'),
+                        t('Par son nom, sans code-barres', 'By its name, without a barcode'),
+                        addGameByHand
+                      ),
+                      (
+                        Icons.search,
+                        context.l10n.searchBook,
+                        context.l10n.searchBookSubtitle,
+                        (NavigatorState n) => _open(n, const BookSearchView())
+                      ),
+                      (
+                        Icons.edit_outlined,
+                        context.l10n.addManually,
+                        context.l10n.addManuallySubtitle,
+                        (NavigatorState n) => openAfterAdd(n, const BookFormView())
+                      ),
+                      (
+                        Icons.history,
+                        context.l10n.searchHistoryTitle,
+                        context.l10n.searchHistorySubtitle,
+                        (NavigatorState n) => _open(n, const SearchHistoryView())
+                      ),
+                    ])
+                      _AddOption(icon: icon, title: title, subtitle: subtitle, onTap: () => _start(context, run)),
+                  ],
+                ),
               ),
             ],
           ),

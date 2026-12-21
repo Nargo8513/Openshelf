@@ -13,6 +13,7 @@ class GameDraw {
   static List<FamilyItem> atHand(Iterable<FamilyItem> items, {String? home}) => [
         for (final i in items)
           if (i.isGame &&
+              i.extensionOf == null &&
               (i.place == ItemPlace.borrowed ||
                   (i.place == ItemPlace.owned &&
                       (home == null || i.home == null || FamilyLibrary.sameLabel(i.home!, home)))))
@@ -20,10 +21,14 @@ class GameDraw {
       ];
 
   /// A game without the number of players or the time cannot be judged.
-  static bool fits(FamilyItem item, {int? players, int? minutes}) {
+  /// An expansion we have may allow more players.
+  static bool fits(FamilyItem item, {int? players, int? minutes, List<FamilyItem> extensions = const []}) {
     final time = item.game.minutes;
-    return (players == null || item.game.playableBy(players)) && (minutes == null || (time != null && time <= minutes));
+    return (players == null || item.game.playableBy(players) || extensionFor(players, extensions) != null) && (minutes == null || (time != null && time <= minutes));
   }
+
+  static FamilyItem? extensionFor(int players, List<FamilyItem> extensions) =>
+      extensions.where((e) => e.game.playableBy(players)).firstOrNull;
 
   static bool lacksDetails(FamilyItem item, {int? players, int? minutes}) =>
       (players != null && item.game.minPlayers == null && item.game.maxPlayers == null) ||

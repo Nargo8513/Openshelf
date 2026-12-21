@@ -67,12 +67,17 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 
 ## 5. Utilisation
 
-- **Scanner** (bouton +) : livre ou jeu. L'app dit si vous l'avez déjà, sinon elle demande : à nous, prêté ou à acheter. Pour un livre, la fiche de l'édition scannée s'ouvre directement.
+- **Menu + :** Ajouter, Emprunter, Prêter, Rendre. Le reste est sous « Autres façons d'ajouter ».
+- **Ajouter** (ou le grand bouton de scan) : livre ou jeu. L'app dit si vous l'avez déjà, sinon elle demande : à nous, prêté ou à acheter. Pour un livre, la fiche de l'édition scannée s'ouvre directement. Une fois enregistré, le livre ou le jeu ouvre sa fiche, pour vérifier ou continuer (prêter, mettre dans sa pile…).
+- **Emprunter :** choisis une fois la bibliothèque et la date de retour (28 jours par défaut), puis scanne toute la pile. Le bouton « Voir la liste » de l'appareil photo mène à la liste, où « Emprunter » enregistre tout. Scanne le code de l'éditeur (978 ou 979), pas l'étiquette de la bibliothèque. Un livre inconnu se tape à la main.
+- **Rendre :** scanne ce qui repart, ou ce qui revient d'un prêt. L'app dit ensuite ce qu'il reste à rendre. Dans Suivi > À rendre, le menu d'une bibliothèque propose aussi « Prolonger » et « Tout rendre ». « Déjà rendus » garde l'historique.
+- **Rappel :** une notification deux jours avant la date, à 18 h, une seule par bibliothèque. Si la date est trop proche, elle arrive le matin même. Android demande l'autorisation au premier emprunt. À couper dans Réglages > Rappel des livres à rendre.
+- **Plusieurs à la suite** (Autres façons d'ajouter) : vos propres livres, avec type, genre et « lu » choisis une seule fois.
 - **Série complète :** scanne un tome puis choisis « On a toute la série, ou plusieurs tomes ». Les titres, pages et couvertures arrivent ensuite, tome par tome. Pour une série déjà ajoutée : Suivi > Mes séries > flèches circulaires.
 - **Bibliothèque :** une carte par série (dès 2 tomes) et par livre seul, de A à Z, avec les lettres à droite. Onglets Tout, Séries et Auteurs. Une recherche montre chaque tome séparément.
 - **Plusieurs livres d'un coup :** appui long sur une carte, coche les autres, puis « Lu » pour les marquer comme lus, ou l'icône de liste : type et genre, prêter, récupérer, déplacer. Dans une série, « Plusieurs tomes » choisit du tome … au tome ….
 - **Date de lecture :** facultative. Sans date, un livre lu compte dans le total des statistiques, mais dans aucun mois ni aucune année.
-- **Scanner :** le grand bouton en bas à droite de la Bibliothèque et de la Ludothèque ouvre l'appareil photo. Le petit + donne les autres façons d'ajouter.
+- **Scanner :** le grand bouton en bas à droite de la Bibliothèque et de la Ludothèque ouvre l'appareil photo.
 - **Déjà lu :** juste après le scan, ou dans le formulaire d'un nouveau livre, « On l'a lu ensemble » le marque comme lu sur les deux téléphones.
 - **Type et genre :** à choisir juste après le scan, avec une proposition tirée des catalogues. Ensuite : sur la fiche (pour toute la série d'un coup) ou par appui long sur plusieurs livres. Les nouveaux tomes prennent ceux de la série. En haut de la Bibliothèque, les boutons Type et Genre filtrent la liste ; « À classer » montre ce qui reste. « Nouveau genre » en ajoute un, partagé avec l'autre téléphone.
 - **Prêter :** menu + > Prêter. Scanne les livres ou jeux à la suite, puis choisis la personne. Pour une série, un seul tome scanné suffit : coche les autres, ou tape « du tome … au tome … ».
@@ -87,8 +92,16 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Jeu inconnu, ou sans code-barres :** « Ajouter un jeu » dans le menu +. Après un scan, les boutons Livre et Jeu corrigent l'app si elle se trompe. Sur une fiche, « C'est un jeu » déplace un jeu enregistré comme livre.
 - **On joue à quoi ? :** dans la Ludothèque, tire un jeu au hasard selon le nombre de joueurs et la durée. Les jeux prêtés, ou rangés dans l'autre maison, sont laissés de côté.
 - **Étagères :** « Lu par » chacun et « Lu par les deux » se remplissent seules.
-- **Suivi :** Mes séries, À rendre, À acheter, Prêtés.
-- **Fiche :** « Je l'ai lu » (un appui pour l'annuler), Prêter, C'est un emprunt, À acheter.
+- **Regrouper en série :** appui long sur un livre, coche les autres, icône de liste, « Regrouper en série ». L'app propose le nom et les numéros, à corriger si besoin.
+- **Vérifier la série** (Suivi > Mes séries) : cherche le nombre de tomes à la BnF et, pour un manga, si la série est terminée sur AniList. C'est une proposition : tu confirmes. Chaque série est ensuite complète, à jour, ou montre ce qui manque.
+- **Tomes manquants :** en haut de Suivi > À acheter, à ouvrir en librairie. Seulement pour les séries dont vous possédez au moins un tome.
+- **Collections de jeux et extensions :** sur la fiche d'un jeu, « Plus… ». Une collection (Unlock!…) n'a qu'une carte dans la Ludothèque. Une extension se range sous son jeu, n'est jamais tirée au sort seule, et peut augmenter le nombre de joueurs.
+- **Éditeurs** (Étagères) : la liste se remplit avec le champ « Éditeur ». Le menu de chacun permet de le renommer, de le fusionner avec un autre ou de lui donner un logo.
+- **Nombre de livres et de jeux :** en haut de la Bibliothèque (selon les filtres) et de la Ludothèque, et en détail dans Statistiques. Les prêts comptent, pas les emprunts.
+- **Corbeille** (Réglages) : une fiche supprimée, ici ou sur l'autre téléphone, se reprend pendant 30 jours avec ses lectures. Elle revient alors sur les deux téléphones.
+- **Sauvegardes** (Réglages) : une copie par semaine, sur le téléphone (complète, sans les images) et dans le dossier partagé (sans les notes, le journal de lecture ni les livres gardés pour soi). Ces fichiers s'appellent `sauvegarde-…zip`.
+- **Suivi :** À lire, Mes séries, À rendre, À acheter, Prêtés, À vendre.
+- **Fiche :** les boutons utiles tous les jours, et « Plus… » pour le reste : type et genre, maison, conseiller, vendre, garder pour moi, actualiser.
 - **Actualiser la fiche :** compare avec les sources en ligne. Les champs vides sont cochés, le reste est à choisir.
 - **Compléter toutes les fiches** (Réglages > Recherche) : remplit seulement ce qui manque. Laisse l'écran ouvert jusqu'à la fin.
 - « Lu » et la note ne concernent que la personne qui utilise ce téléphone.
@@ -103,4 +116,6 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - La modification la plus récente l'emporte. Supprimer un livre le supprime aussi chez l'autre, avec ses commentaires et son historique. Au-delà de 5 livres et de 20 % de la bibliothèque, une confirmation est demandée.
 - Le mot de passe est enregistré sur le téléphone, dans l'espace privé de l'app, hors des sauvegardes Android.
 - Un scan de livre envoie son ISBN à la BnF et aux sources activées dans les réglages (Google Books, Open Library, Inventaire).
+- « Vérifier la série » envoie le nom de la série à la BnF et, pour un manga, à AniList, seulement quand on touche le bouton.
+- Les rappels restent dans le téléphone.
 - Le scan des jeux envoie le code-barres à GameUPC, par son accès de test public. Avec un token, le nom du jeu est aussi envoyé à BoardGameGeek.

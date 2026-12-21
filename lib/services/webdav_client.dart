@@ -23,6 +23,9 @@ abstract interface class FamilyStore {
   /// Null when the file does not exist.
   Future<Uint8List?> get(String name);
   Future<void> put(String name, List<int> bytes, {required String contentType});
+
+  /// Only used for the old backups of this phone.
+  Future<void> delete(String name);
   void close();
 }
 
@@ -121,6 +124,13 @@ class WebDavClient implements FamilyStore {
   @override
   Future<void> put(String name, List<int> bytes, {required String contentType}) async {
     final response = await _send('PUT', _uri(name), body: bytes, headers: {'Content-Type': contentType});
+    if (response.statusCode < 200 || response.statusCode > 299) _fail(response.statusCode);
+  }
+
+  @override
+  Future<void> delete(String name) async {
+    final response = await _send('DELETE', _uri(name));
+    if (response.statusCode == 404) return;
     if (response.statusCode < 200 || response.statusCode > 299) _fail(response.statusCode);
   }
 }

@@ -28,6 +28,19 @@ class MainActivity : FlutterActivity() {
             }
         }
 
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.ftena.openshelf/reminders").setMethodCallHandler { call, result ->
+            if (call.method == "set") {
+                Reminders.set(
+                    applicationContext,
+                    call.argument<List<Map<String, Any?>>>("reminders") ?: emptyList(),
+                    call.argument<String>("channelName") ?: "Pages et Pions"
+                )
+                result.success(null)
+            } else {
+                result.notImplemented()
+            }
+        }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "openAllFilesSettings" -> {

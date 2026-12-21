@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -7,7 +6,6 @@ import '../../../l10n/l10n_extension.dart';
 import '../../../controllers/read_history_controller.dart';
 import '../../../controllers/books_controller.dart';
 import '../../../controllers/ownership_controller.dart';
-import '../../../widgets/imprint_placeholder.dart';
 import '../../../widgets/status_chip_field.dart';
 import '../../../widgets/read_only_field.dart';
 import '../../../widgets/section_header.dart';
@@ -201,91 +199,6 @@ class DetailsTab extends ConsumerWidget {
                   );
                 },
                 orElse: () => Text(book.collectionName ?? '—', style: Theme.of(context).textTheme.bodyLarge),
-              );
-            }),
-
-            const SizedBox(height: 24),
-
-            // Imprint section
-            SectionHeader(label: context.l10n.bookDetailFieldImprintSection),
-            const SizedBox(height: 8),
-            Consumer(builder: (context, ref, _) {
-              final imprintAsync = ref.watch(bookImprintProvider(book.id));
-              return imprintAsync.when(
-                loading: () => const SizedBox.shrink(),
-                error: (_, _) => const Text('—'),
-                data: (imprint) {
-                  if (imprint == null) {
-                    return Text('—', style: Theme.of(context).textTheme.bodyLarge);
-                  }
-                  return GestureDetector(
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TagBooksView(tag: imprint),
-                      ),
-                    ),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                      decoration: BoxDecoration(
-                        color: colorScheme.surface,
-                        border: Border.all(
-                          color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                        ),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Row(
-                        children: [
-                          // Thumbnail or initials
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(8),
-                            child: imprint.imagePath != null
-                                ? Image.file(
-                              File(imprint.imagePath!),
-                              width: 40,
-                              height: 40,
-                              fit: BoxFit.cover,
-                              alignment: Alignment.topCenter,
-                              errorBuilder: (context, error, stackTrace) => ImprintPlaceholder(size: 40, iconSize: 20, name: imprint.name),
-                            )
-                                : ImprintPlaceholder(size: 40, iconSize: 20, name: imprint.name),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  imprint.name,
-                                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    fontWeight: FontWeight.w600,
-                                    ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                                const SizedBox(height: 2),
-                                Consumer(builder: (context, ref, _) {
-                                  final countAsync =
-                                  ref.watch(imprintBookCountProvider(imprint.id));
-                                  return countAsync.maybeWhen(
-                                    data: (count) => Text(
-                                      context.l10n.imprintBookCount(count),
-                                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                        color: colorScheme.outline,
-                                      ),
-                                    ),
-                                    orElse: () => const SizedBox.shrink(),
-                                  );
-                                }),
-                              ],
-                            ),
-                          ),
-                          Icon(Icons.chevron_right, color: colorScheme.outline, size: 20),
-                        ],
-                      ),
-                    ),
-                  );
-                },
               );
             }),
 

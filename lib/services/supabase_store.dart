@@ -105,4 +105,10 @@ class SupabaseStore implements FamilyStore {
         body: bytes, headers: {'Content-Type': contentType, 'x-upsert': 'true', 'cache-control': 'max-age=0'});
     if (response.statusCode != 200) _fail(response);
   }
+
+  @override
+  Future<void> delete(String name) async {
+    final response = await _send('DELETE', ['storage', 'v1', 'object', bucket, name]);
+    if (response.statusCode != 200 && response.statusCode != 404) _fail(response);
+  }
 }

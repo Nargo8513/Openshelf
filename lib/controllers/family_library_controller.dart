@@ -60,8 +60,12 @@ class PendingAddController extends Notifier<PendingAdd?> {
 
   void set(PendingAdd? value) => state = value;
 
+  /// The last record made by a form, to open it once the form is closed.
+  int? savedId;
+
   /// [found] is the online record the book was made from.
   Future<void> applyTo(int bookId, {BookSearchResult? found}) async {
+    savedId = bookId;
     final pending = state;
     final library = ref.read(familyLibraryProvider);
     if (pending?.classes case final chosen?) {

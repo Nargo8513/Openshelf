@@ -11,7 +11,6 @@ import '../../controllers/fab_visibility_controller.dart';
 import '../../widgets/add_entity_fab.dart';
 import '../../widgets/shelves_section.dart';
 import '../../widgets/categories_cloud.dart';
-import '../../widgets/imprints_list.dart';
 import '../../widgets/collections_list.dart';
 import '../../widgets/shelf_form_sheet.dart';
 import '../../widgets/tag_form_dialog.dart';
@@ -20,7 +19,9 @@ import '../../controllers/search_filters_controller.dart';
 import '../../controllers/shelf_creation_buffer_controller.dart';
 import '../../widgets/shelves_settings_menu.dart';
 import '../../controllers/library_navigation_controller.dart';
+import '../family/publishers_list.dart';
 import '../family/read_by_shelves.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 enum _ShelvesTab { shelves, categories, imprints, collections }
 
@@ -197,7 +198,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
     final sectionLabels = {
       _ShelvesTab.shelves: context.l10n.shelvesSectionMine,
       _ShelvesTab.categories: context.l10n.managementCategories,
-      _ShelvesTab.imprints: context.l10n.managementImprints,
+      _ShelvesTab.imprints: familyText(context, 'Éditeurs', 'Publishers'),
       _ShelvesTab.collections: context.l10n.managementCollections,
     };
 
@@ -219,7 +220,6 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
 
     final shelvesAsync = ref.watch(allShelvesWithStatsProvider);
     final tagsAsync = ref.watch(allTagsWithCountsProvider);
-    final imprintsAsync = ref.watch(allImprintsWithCountsProvider);
     final collectionsAsync = ref.watch(allCollectionsWithCountsProvider);
 
     bool isEmpty = false;
@@ -231,7 +231,8 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
         isEmpty = tagsAsync.maybeWhen(data: (l) => l.isEmpty, orElse: () => false);
         break;
       case _ShelvesTab.imprints:
-        isEmpty = imprintsAsync.maybeWhen(data: (l) => l.isEmpty, orElse: () => false);
+        // Filled from the books: there is nothing to add by hand.
+        isEmpty = true;
         break;
       case _ShelvesTab.collections:
         isEmpty = collectionsAsync.maybeWhen(data: (l) => l.isEmpty, orElse: () => false);
@@ -305,7 +306,7 @@ class _TabContent extends StatelessWidget {
     switch (activeTab) {
       case _ShelvesTab.shelves: return ShelvesSection(scrollController: scrollController);
       case _ShelvesTab.categories: return CategoriesCloud(scrollController: scrollController);
-      case _ShelvesTab.imprints: return ImprintsList(scrollController: scrollController);
+      case _ShelvesTab.imprints: return PublishersList(scrollController: scrollController);
       case _ShelvesTab.collections: return CollectionsList(scrollController: scrollController);
     }
   }

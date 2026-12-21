@@ -262,9 +262,10 @@ class _GoogleBooksApiKeyCardState extends State<_GoogleBooksApiKeyCard> {
           children: [
             Row(
               children: [
-                Text(context.l10n.settingsApiKeyTitle,
-                    style: Theme.of(context).textTheme.titleSmall),
-                const Spacer(),
+                Expanded(
+                  child: Text(context.l10n.settingsApiKeyTitle,
+                      style: Theme.of(context).textTheme.titleSmall),
+                ),
                 TextButton.icon(
                   icon: const Icon(Icons.help_outline, size: 16),
                   label: Text(context.l10n.settingsApiKeyHowTo),

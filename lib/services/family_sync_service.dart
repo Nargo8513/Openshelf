@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'cover_service.dart';
 import 'database.dart';
 import 'family_library.dart';
+import 'family_trash.dart';
 import 'webdav_client.dart';
 
 /// What another family member thinks of a book.
@@ -202,6 +203,7 @@ class FamilySyncService {
 
     final replacedCovers = <String>[];
     final removedIds = <int>[];
+    final removedBy = <int, (String, String)>{};
     var received = 0;
     var postponed = 0;
     await db.transaction(() async {
@@ -282,7 +284,9 @@ class FamilySyncService {
               continue;
             }
             final uid = local?.uid ?? book.uid;
-            final bookId = await _apply(book, local?.bookId, directory, replacedCovers, restore: isOwn);
+            // Back from the trash, with what was personal here.
+            final known = local?.bookId ?? await FamilyTrash.revive(db, uid);
+            final bookId = await _apply(book, known, directory, replacedCovers, restore: isOwn);
             final stored = await _readShared(bookId);
             await db.customStatement(
                 'INSERT OR REPLACE INTO family_books (book_id, uid, modified, hash) VALUES (?, ?, ?, ?)',
@@ -313,6 +317,7 @@ class FamilySyncService {
           final local = locals[entry.key];
           if (local == null || entry.value <= local.modified) continue;
           removedIds.add(local.bookId);
+          removedBy[local.bookId] = (entry.key, remote.name);
           locals.remove(entry.key);
           await db.customStatement('DELETE FROM family_books WHERE book_id = ?', [local.bookId]);
           await db.customStatement('INSERT OR REPLACE INTO family_deleted (uid, modified) VALUES (?, ?)',
@@ -352,7 +357,8 @@ class FamilySyncService {
         if (!removedIds.contains(id)) await library.receiveAdvice(id, at, from);
       }
       for (final id in removedIds) {
-        await db.bookDao.deleteBook(id, pruneEnabled: false);
+        await db.bookDao
+            .deleteBook(id, pruneEnabled: false, trashUid: removedBy[id]?.$1, deletedBy: removedBy[id]?.$2);
       }
     });
     if (received > 0) {

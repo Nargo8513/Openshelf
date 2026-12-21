@@ -169,6 +169,8 @@ class _SortBottomSheetState extends ConsumerState<SortBottomSheet> {
             onReorderItem: widget.onReorder,
             shrinkWrap: true,
             children: currentOrder.map((criteria) {
+              // Kept in its place, but there is nothing to show for it.
+              if (!widget.labels.containsKey(criteria)) return SizedBox.shrink(key: ValueKey(criteria));
               final isAsc = currentDirections[criteria] ?? true;
               final isAlphabetical = ['name', 'title', 'author', 'publisher', 'collection', 'imprint'].contains(criteria);
 

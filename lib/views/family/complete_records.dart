@@ -24,52 +24,33 @@ String sourcesText(BuildContext context, BookSearchResult? found) {
 }
 
 /// Looks one book up again and lets the user choose what to replace.
-class RefreshRecordButton extends ConsumerStatefulWidget {
-  final Book book;
-  const RefreshRecordButton({super.key, required this.book});
-
-  @override
-  ConsumerState<RefreshRecordButton> createState() => _RefreshRecordButtonState();
-}
-
-class _RefreshRecordButtonState extends ConsumerState<RefreshRecordButton> {
-  bool _busy = false;
-
-  Future<void> _run() async {
-    final messenger = ScaffoldMessenger.of(context);
-    final service = RecordRefreshService(ref.read(databaseProvider), ref.read(appSettingsProvider));
-    final failed = familyText(context, 'La mise à jour a échoué.', 'The update failed.');
-    setState(() => _busy = true);
-    try {
-      final found = await service.lookup(widget.book.isbn ?? '');
-      if (!mounted) return;
-      if (found == null) {
-        messenger.showSnackBar(SnackBar(content: Text(sourcesText(context, null))));
-        return;
-      }
-      await service.classify(widget.book.id, found);
-      final fields = await service.compare(widget.book, found);
-      if (!mounted) return;
-      final chosen = await showDialog<Set<RecordField>>(
-          context: context, builder: (context) => _RefreshDialog(fields, sourcesText(context, found)));
-      if (chosen == null || chosen.isEmpty) return;
-      await service.apply(widget.book.id, found, chosen);
-    } catch (e) {
-      debugPrint('Refreshing a record failed: $e');
-      messenger.showSnackBar(SnackBar(content: Text(failed)));
-    } finally {
-      if (mounted) setState(() => _busy = false);
+Future<void> refreshRecord(BuildContext context, WidgetRef ref, Book book) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final service = RecordRefreshService(ref.read(databaseProvider), ref.read(appSettingsProvider));
+  final failed = familyText(context, 'La mise à jour a échoué.', 'The update failed.');
+  messenger.showSnackBar(SnackBar(
+      duration: const Duration(minutes: 1),
+      content: Text(familyText(context, 'Recherche du livre…', 'Looking for the book…'))));
+  try {
+    final found = await service.lookup(book.isbn ?? '');
+    messenger.hideCurrentSnackBar();
+    if (!context.mounted) return;
+    if (found == null) {
+      messenger.showSnackBar(SnackBar(content: Text(sourcesText(context, null))));
+      return;
     }
+    await service.classify(book.id, found);
+    final fields = await service.compare(book, found);
+    if (!context.mounted) return;
+    final chosen = await showDialog<Set<RecordField>>(
+        context: context, builder: (context) => _RefreshDialog(fields, sourcesText(context, found)));
+    if (chosen == null || chosen.isEmpty) return;
+    await service.apply(book.id, found, chosen);
+  } catch (e) {
+    debugPrint('Refreshing a record failed: $e');
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(content: Text(failed)));
   }
-
-  @override
-  Widget build(BuildContext context) => OutlinedButton.icon(
-        onPressed: _busy ? null : _run,
-        icon: _busy
-            ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Icon(Icons.sync),
-        label: Text(familyText(context, 'Actualiser la fiche', 'Refresh details')),
-      );
 }
 
 class _RefreshDialog extends StatefulWidget {

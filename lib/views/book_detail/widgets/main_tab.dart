@@ -2,6 +2,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/database.dart';
+import '../../../services/family_library.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../utils/pagination_helper.dart';
 import '../../../controllers/read_history_controller.dart';
@@ -144,7 +145,8 @@ class MainTab extends StatelessWidget {
           builder: (context, ref, _) {
             final tagsAsync = ref.watch(bookTagsProvider(book.id));
             return tagsAsync.maybeWhen(
-              data: (tags) {
+              data: (all) {
+                final tags = [for (final t in all) if (!FamilyLibrary.isInternal(t.name)) t];
                 if (tags.isEmpty) {
                   return Text('—', style: Theme.of(context).textTheme.bodyLarge);
                 }

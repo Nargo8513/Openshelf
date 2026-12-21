@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:drift/drift.dart';
 
 import '../utils/book_classes.dart';
+import '../utils/text_fold.dart';
 import 'database.dart';
 
 /// Where a book or game stands for the family.
@@ -106,6 +107,23 @@ class FamilyItem {
 
   BookClass get classes => BookClass.of(categories);
 
+  /// Ours, wherever it is now.
+  bool get isOwned => place == ItemPlace.owned || place == ItemPlace.lent;
+
+  /// Name of the game it completes, for an expansion.
+  String? get extensionOf {
+    for (final c in categories) {
+      if (FamilyLibrary.isExtension(c)) return c.trim().substring(FamilyLibrary.extensionPrefix.length).trim();
+    }
+    return null;
+  }
+
+  /// "Unlock!" and the like: games that are kept together.
+  String? get gameCollection {
+    final name = isGame ? book.collectionName?.trim() : null;
+    return name == null || name.isEmpty ? null : name;
+  }
+
   /// Members who asked for it.
   List<String> get wantedBy => [
         for (final c in categories)
@@ -137,6 +155,40 @@ class SeriesProgress {
   }
 }
 
+/// Whether we have every volume: of a finished series, or of those published
+/// so far.
+enum SeriesState { complete, upToDate, missing }
+
+/// Books to give back to one person on one day, and when to say so.
+class LoanReminder {
+  final String person;
+  final DateTime due;
+  final int count;
+  final DateTime at;
+  const LoanReminder(this.person, this.due, this.count, this.at);
+
+  /// Two days before, in the evening. Too late for that: the very morning.
+  static List<LoanReminder> of(Iterable<FamilyItem> items, DateTime now) {
+    final groups = <(String, DateTime), int>{};
+    for (final i in items) {
+      if (i.place != ItemPlace.borrowed) continue;
+      final due = i.due;
+      if (due != null) groups.update((i.person ?? '?', due), (n) => n + 1, ifAbsent: () => 1);
+    }
+    final result = <LoanReminder>[];
+    for (final MapEntry(key: (person, due), value: count) in groups.entries) {
+      final early = DateTime(due.year, due.month, due.day - 2, 18);
+      final late = DateTime(due.year, due.month, due.day, 9);
+      final at = early.isAfter(now) ? early : late;
+      if (at.isAfter(now)) result.add(LoanReminder(person, due, count, at));
+    }
+    return result..sort((a, b) => a.at.compareTo(b.at));
+  }
+}
+
+/// How many books or games are ours, e-books apart.
+typedef OwnedCount = ({int paper, int digital});
+
 class SeriesInfo {
   final String name;
 
@@ -166,6 +218,29 @@ class SeriesInfo {
     return '';
   }
 
+  /// Volumes that are ours.
+  Set<int> get owned => {
+        for (final MapEntry(:key, :value) in volumes.entries)
+          if (key > 0 && value.any((i) => i.isOwned)) key,
+      };
+
+  /// What to look for to have the whole series. Nothing for a series that we
+  /// only borrow.
+  List<int> get missing {
+    final ours = owned;
+    if (ours.isEmpty) return const [];
+    final last = max(total ?? 0, ours.reduce(max));
+    return [for (var n = 1; n <= last; n++) if (!ours.contains(n)) n];
+  }
+
+  /// Without a number of volumes, only holes can be seen.
+  SeriesState? get state {
+    if (owned.isEmpty) return null;
+    if (missing.isNotEmpty) return SeriesState.missing;
+    if (total == null) return null;
+    return finished ? SeriesState.complete : SeriesState.upToDate;
+  }
+
   /// The most useful copy of a volume: at home first, then the other cases.
   FamilyItem? volume(int number) {
     final items = [...?volumes[number]];
@@ -183,7 +258,34 @@ class FamilyData {
 
   /// Names of the other members, as seen in the last sync.
   final List<String> members;
-  const FamilyData(this.items, this.series, this.members);
+  FamilyData(this.items, this.series, this.members);
+
+  static OwnedCount count(Iterable<FamilyItem> items) {
+    var paper = 0, digital = 0;
+    for (final i in items) {
+      if (!i.isOwned) continue;
+      i.book.bookFormat == BookFormat.digital ? digital++ : paper += max(1, i.book.copies);
+    }
+    return (paper: paper, digital: digital);
+  }
+
+  /// Expansions of a game, from A to Z.
+  List<FamilyItem> extensionsOf(FamilyItem game) => [
+        for (final i in _extensions[foldText(game.book.title)] ?? const <FamilyItem>[])
+          if (i.book.id != game.book.id) i,
+      ];
+
+  late final Map<String, List<FamilyItem>> _extensions = () {
+    final result = <String, List<FamilyItem>>{};
+    for (final i in items) {
+      if (!i.isGame) continue;
+      if (i.extensionOf case final base?) result.putIfAbsent(foldText(base), () => []).add(i);
+    }
+    for (final list in result.values) {
+      list.sort((a, b) => foldText(a.book.title).compareTo(foldText(b.book.title)));
+    }
+    return result;
+  }();
 
   /// First in, first out.
   List<FamilyItem> get pile => [for (final i in items) if (i.inPile) i]
@@ -209,8 +311,22 @@ class FamilyLibrary {
   static const wantedPrefix = 'Envie : ';
   static const privateCategory = 'Garder pour moi';
   static const saleCategory = 'À vendre';
+  static const extensionPrefix = 'Extension de : ';
+
+  /// Usual length of a loan at the library, in days.
+  static const loanDays = 28;
   static const mainHome = 'Chez papa';
   static const otherHome = 'Chez maman';
+
+  static bool isExtension(String category) =>
+      category.trim().toLowerCase().startsWith(extensionPrefix.trim().toLowerCase());
+
+  /// Categories that only serve the app: nobody needs to see them.
+  static bool isInternal(String category) =>
+      isHome(category) ||
+      isExtension(category) ||
+      category.startsWith(wantedPrefix) ||
+      const [wishCategory, gameCategory, privateCategory, saleCategory].any((c) => sameLabel(c, category));
 
   static bool isHome(String category) => category.trim().toLowerCase().startsWith('chez ');
 
@@ -461,14 +577,17 @@ class FamilyLibrary {
     return clean.replaceFirst(RegExp(r'^0+'), '');
   }
 
+  /// Those with this barcode, an ISBN-10 and its ISBN-13 being the same.
+  static List<FamilyItem> withCode(Iterable<FamilyItem> items, String code) {
+    final wanted = normalizeCode(code);
+    return [if (wanted.isNotEmpty) for (final i in items) if (normalizeCode(i.book.isbn) == wanted) i]
+      ..sort((a, b) => a.place.index.compareTo(b.place.index));
+  }
+
   /// With a copy in each house, the one of [home] comes first.
   Future<FamilyItem?> findByCode(String code, {String? home}) async {
-    final wanted = normalizeCode(code);
-    if (wanted.isEmpty) return null;
-    final matches = [
-      for (final item in (await load()).items)
-        if (normalizeCode(item.book.isbn) == wanted) item,
-    ];
+    if (normalizeCode(code).isEmpty) return null;
+    final matches = withCode((await load()).items, code);
     // A copy we own matters more than an old loan of the same book.
     int away(FamilyItem i) => home == null || (i.home != null && sameLabel(i.home!, home)) ? 0 : 1;
     matches.sort((a, b) {
@@ -510,6 +629,23 @@ class FamilyLibrary {
   Future<void> giveBack(int bookId) => db.transaction(() async {
         final latest = await _latest(bookId);
         await _event(bookId, OwnershipStatus.returned, person: latest?.personName);
+      });
+
+  /// It was not given back after all.
+  Future<void> undoGiveBack(int bookId) => db.transaction(() async {
+        final latest = await _latest(bookId);
+        if (latest != null && latest.eventType == OwnershipStatus.returned) await db.ownershipDao.removeEvent(latest);
+      });
+
+  /// Changes the return date of a loan under way.
+  Future<void> setDue(int bookId, DateTime? due) => db.transaction(() async {
+        final latest = await _latest(bookId);
+        if (latest == null ||
+            (latest.eventType != OwnershipStatus.borrowed && latest.eventType != OwnershipStatus.other)) {
+          return;
+        }
+        await (db.update(db.ownershipLog)..where((l) => l.id.equals(latest.id)))
+            .write(OwnershipLogCompanion(notes: Value(dueNote(due))));
       });
 
   /// [date] restores an earlier loan.
@@ -752,11 +888,83 @@ class FamilyLibrary {
   /// Moves something saved as a book to the games, or back.
   Future<void> setIsGame(int bookId, bool game) async {
     await db.transaction(() async {
-      await _removeCategories(bookId, (c) => sameLabel(c, gameCategory) || (game && BookClass.isClass(c)));
+      await _removeCategories(bookId, (c) => sameLabel(c, gameCategory) || isExtension(c) || (game && BookClass.isClass(c)));
       if (game) await _link(bookId, await db.tagDao.getOrCreateCategory(gameCategory));
     });
     _refresh();
   }
+
+  Future<void> _setCollection(int bookId, String? name, int? number) async {
+    await db.customStatement(
+        "DELETE FROM book_tags WHERE book_id = ? AND tag_id IN (SELECT id FROM tags WHERE type = 'collection')", [bookId]);
+    final id = name == null ? null : await db.tagDao.getOrCreateCollection(name);
+    if (id != null) await _link(bookId, id, number: number);
+    await (db.update(db.books)..where((b) => b.id.equals(bookId))).write(BooksCompanion(
+        collectionId: Value(id), collectionName: Value(name), collectionNumber: Value(name == null ? null : number)));
+  }
+
+  /// The spelling already used for a series, or the typed one.
+  Future<String> seriesName(String typed) async {
+    final name = typed.trim().replaceAll(RegExp(r'\s+'), ' ');
+    for (final tag in await db.tagDao.getTagsByType(TagType.collection)) {
+      if (foldText(tag.name) == foldText(name)) return tag.name;
+    }
+    return name;
+  }
+
+  /// Puts books in one series, each with its number. A null [series] takes
+  /// them out. Also used for the collections of games, without numbers.
+  Future<void> setSeriesOf(String? series, Map<int, int?> numbers) async {
+    final name = series == null || series.trim().isEmpty ? null : await seriesName(series);
+    await db.transaction(() async {
+      for (final MapEntry(key: id, value: number) in numbers.entries) {
+        await _setCollection(id, name, number);
+      }
+      await db.tagDao.pruneEmptyGroups();
+    });
+    _refresh();
+  }
+
+  /// Says which game an expansion completes, or that it is a game of its own.
+  Future<void> setExtensionOf(int bookId, String? game) async {
+    await db.transaction(() async {
+      await _removeCategories(bookId, isExtension);
+      if (game != null) await _link(bookId, await db.tagDao.getOrCreateCategory('$extensionPrefix${game.trim()}'));
+    });
+    _refresh();
+  }
+
+  /// Expansions are tied to the name of their game.
+  Future<void> renameGame(String from, String to) async {
+    if (foldText(from) == foldText(to)) return;
+    for (final item in (await load()).items) {
+      if (item.extensionOf case final base? when foldText(base) == foldText(from)) await setExtensionOf(item.book.id, to);
+    }
+  }
+
+  // Publishers
+
+  /// Gives one name to the books of several publishers.
+  Future<void> renamePublisher(Set<String> from, String to) async {
+    final keys = {for (final name in from) foldText(name)};
+    await db.transaction(() async {
+      for (final book in await db.select(db.books).get()) {
+        final publisher = book.publisher;
+        if (publisher == null || publisher == to.trim() || !keys.contains(foldText(publisher))) continue;
+        await (db.update(db.books)..where((b) => b.id.equals(book.id)))
+            .write(BooksCompanion(publisher: Value(to.trim())));
+      }
+    });
+  }
+
+  /// The app used to have two fields for the publisher. What was only written
+  /// in the one that is gone moves to the other.
+  Future<void> adoptImprints() => db.customUpdate(
+        'UPDATE books SET publisher = (SELECT name FROM tags WHERE id = imprint_id) '
+        "WHERE imprint_id IS NOT NULL AND TRIM(COALESCE(publisher, '')) = ''",
+        updates: {db.books},
+        updateKind: UpdateKind.update,
+      );
 
   Future<void> setVolume(int bookId, String series, int number) async {
     final id = await db.tagDao.getOrCreateCollection(series);

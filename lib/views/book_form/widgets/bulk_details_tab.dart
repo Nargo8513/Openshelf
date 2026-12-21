@@ -1,11 +1,9 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/database.dart';
 import '../../../services/daos/book_dao.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../widgets/entity_field_selector.dart';
-import '../../../widgets/imprint_placeholder.dart';
 import '../../../widgets/date_picker_field.dart';
 import 'form_components.dart';
 import 'padlock_field_wrapper.dart';
@@ -48,10 +46,6 @@ class BulkDetailsTab extends ConsumerWidget {
   final List<(Tag, int?)> selectedCollections;
   final ValueChanged<List<(Tag, int?)>> onCollectionsChanged;
 
-  final bool isImprintLocked;
-  final ValueChanged<bool> onImprintLockChanged;
-  final Tag? selectedImprint;
-  final ValueChanged<Tag?> onImprintChanged;
 
   final bool isNotesLocked;
   final ValueChanged<bool> onNotesLockChanged;
@@ -102,10 +96,6 @@ class BulkDetailsTab extends ConsumerWidget {
     required this.onCollectionsLockChanged,
     required this.selectedCollections,
     required this.onCollectionsChanged,
-    required this.isImprintLocked,
-    required this.onImprintLockChanged,
-    required this.selectedImprint,
-    required this.onImprintChanged,
     required this.isNotesLocked,
     required this.onNotesLockChanged,
     required this.notesCtrl,
@@ -348,76 +338,6 @@ class BulkDetailsTab extends ConsumerWidget {
                 label: l10n.fieldCollection,
                 icon: Icons.layers_outlined,
                 multiSelection: true,
-                useSquareButton: true,
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 24),
-
-        // Imprint
-        BulkSectionHeader(label: l10n.sectionImprint),
-        const SizedBox(height: 12),
-        PadlockFieldWrapper(
-          isLocked: isImprintLocked,
-          onLockChanged: onImprintLockChanged,
-          child: Column(
-            children: [
-              if (selectedImprint != null)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12.0),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(color: colorScheme.outlineVariant),
-                    ),
-                    child: Row(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(8),
-                          child: selectedImprint!.imagePath != null
-                              ? Image.file(
-                                  File(selectedImprint!.imagePath!),
-                                  width: 40,
-                                  height: 40,
-                                  fit: BoxFit.cover,
-                                  alignment: Alignment.topCenter,
-                                  errorBuilder: (context, error, stackTrace) =>
-                                      ImprintPlaceholder(size: 40, iconSize: 20, name: selectedImprint!.name),
-                                )
-                              : ImprintPlaceholder(size: 40, iconSize: 20, name: selectedImprint!.name),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: Text(
-                            selectedImprint!.name,
-                            style: theme.textTheme.bodyLarge?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        IconButton(
-                          icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                          onPressed: () => onImprintChanged(null),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              EntityFieldSelector(
-                key: const ValueKey('bulk_imprint_selector'),
-                selected: const [],
-                onChanged: (list) {
-                  onImprintChanged(list.firstOrNull);
-                },
-                type: TagType.imprint,
-                label: l10n.imprintSearch,
-                icon: Icons.business_outlined,
-                multiSelection: false,
                 useSquareButton: true,
               ),
             ],

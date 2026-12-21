@@ -65,7 +65,7 @@ class _ShelfFormSheetState extends ConsumerState<ShelfFormSheet> with SingleTick
     _isbnCtrl = TextEditingController(text: s?.filterIsbn ?? f?.isbn ?? '');
     _langCtrl = TextEditingController(text: s?.filterLanguage ?? f?.language ?? '');
     _notesCtrl = TextEditingController(text: s?.filterNotes ?? f?.notes ?? '');
-    _tabController = TabController(length: 5, vsync: this);
+    _tabController = TabController(length: 4, vsync: this);
     
     if (s?.filterStatus != null) {
       _status = ReadingStatus.values.where((r) => r.name == s!.filterStatus).firstOrNull;
@@ -406,7 +406,6 @@ class _ShelfFormSheetState extends ConsumerState<ShelfFormSheet> with SingleTick
                                 Tab(text: context.l10n.searchTabStatus),
                                 Tab(text: context.l10n.searchTabCategory),
                                 Tab(text: context.l10n.searchTabCollection),
-                                Tab(text: context.l10n.searchTabImprint),
                               ],
                             ),
                             const Divider(height: 1),
@@ -497,16 +496,6 @@ class _ShelfFormSheetState extends ConsumerState<ShelfFormSheet> with SingleTick
                                       onChanged: (list) => setState(() => _selectedCollections = list),
                                       provider: allCollectionsProvider,
                                       type: TagType.collection,
-                                    ),
-                                  ),
-                                  SingleChildScrollView(
-                                    padding: const EdgeInsets.all(12),
-                                    child: EntitySelectorGrid(
-                                      selected: _selectedImprints,
-                                      onChanged: (list) => setState(() => _selectedImprints = list),
-                                      provider: allImprintsProvider,
-                                      type: TagType.imprint,
-                                      isImprint: true,
                                     ),
                                   ),
                                 ],

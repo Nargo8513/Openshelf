@@ -71,17 +71,33 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
           padding: const EdgeInsets.all(16),
           child: Column(
             children: [
-              const AppearanceSection(),
-              const SizedBox(height: 24),
               const FamilySection(),
               const SizedBox(height: 24),
-              const StorageSection(),
-              const SizedBox(height: 24),
-              const AutomationSection(),
+              DataSection(onLoading: _setLoading),
               const SizedBox(height: 24),
               const SearchSection(),
               const SizedBox(height: 24),
-              DataSection(onLoading: _setLoading),
+              const AppearanceSection(),
+              const SizedBox(height: 24),
+              // Rarely useful, and sometimes risky.
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ExpansionTile(
+                  leading: const Icon(Icons.build_outlined),
+                  title: Text(familyText(context, 'Avancé', 'Advanced')),
+                  subtitle: Text(familyText(context, 'Stockage, automatisation, fichiers d\'autres apps',
+                      'Storage, automation, files of other apps')),
+                  childrenPadding: const EdgeInsets.all(12),
+                  children: [
+                    const StorageSection(),
+                    const SizedBox(height: 24),
+                    const AutomationSection(),
+                    const SizedBox(height: 24),
+                    DataSection(onLoading: _setLoading, advanced: true),
+                  ],
+                ),
+              ),
               const SizedBox(height: 24),
               // The licence asks to name the original work and give the source.
               Card(

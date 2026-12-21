@@ -1,11 +1,9 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/database.dart';
 import '../../../controllers/database_provider.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../widgets/entity_field_selector.dart';
-import '../../../widgets/imprint_placeholder.dart';
 import '../../../widgets/date_picker_field.dart';
 
 import 'form_components.dart';
@@ -24,14 +22,12 @@ class DetailsTab extends ConsumerWidget {
   final ValueChanged<OwnershipStatus?> onOwnershipStatusChanged;
   final TextEditingController personNameCtrl;
   final List<(Tag, int?)> selectedCollections;
-  final Tag? selectedImprint;
   final DateTime? startedAt;
   final DateTime? finishedAt;
   final String? finishedAtHint;
   final ValueChanged<DateTime?> onStartedAtChanged;
   final ValueChanged<DateTime?> onFinishedAtChanged;
   final ValueChanged<List<(Tag, int?)>> onCollectionsChanged;
-  final ValueChanged<Tag?> onImprintChanged;
   final TextEditingController copiesCtrl;
 
   const DetailsTab({
@@ -49,14 +45,12 @@ class DetailsTab extends ConsumerWidget {
     required this.onOwnershipStatusChanged,
     required this.personNameCtrl,
     required this.selectedCollections,
-    required this.selectedImprint,
     this.startedAt,
     this.finishedAt,
     this.finishedAtHint,
     required this.onStartedAtChanged,
     required this.onFinishedAtChanged,
     required this.onCollectionsChanged,
-    required this.onImprintChanged,
     required this.copiesCtrl,
     this.showCopies = true,
   });
@@ -262,67 +256,6 @@ class DetailsTab extends ConsumerWidget {
           label: context.l10n.fieldCollection,
           icon: Icons.layers_outlined,
           multiSelection: true,
-          useSquareButton: true,
-        ),
-        const SizedBox(height: 24),
-
-        SectionHeader(label: context.l10n.sectionImprint),
-        const SizedBox(height: 12),
-        if (selectedImprint != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12.0),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: colorScheme.outlineVariant),
-              ),
-              child: Row(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: selectedImprint!.imagePath != null
-                        ? Image.file(
-                            File(selectedImprint!.imagePath!),
-                            width: 40,
-                            height: 40,
-                            fit: BoxFit.cover,
-                            alignment: Alignment.topCenter,
-                            errorBuilder: (context, error, stackTrace) =>
-                                ImprintPlaceholder(size: 40, iconSize: 20, name: selectedImprint!.name),
-                          )
-                        : ImprintPlaceholder(size: 40, iconSize: 20, name: selectedImprint!.name),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      selectedImprint!.name,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
-                    onPressed: () => onImprintChanged(null),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        EntityFieldSelector(
-          key: const ValueKey('imprint_selector'),
-          selected: const [],
-          onChanged: (list) {
-            onImprintChanged(list.firstOrNull);
-          },
-          type: TagType.imprint,
-          label: context.l10n.imprintSearch,
-          icon: Icons.business_outlined,
-          multiSelection: false,
           useSquareButton: true,
         ),
         const SizedBox(height: 24),

@@ -15,7 +15,7 @@ import 'shelf_automation_controller.dart';
 import 'books_controller.dart';
 
 class ImportController {
-  static void _refreshAllProviders(WidgetRef ref) {
+  static void refreshAll(WidgetRef ref) {
     ref.invalidate(allBooksProvider);
     ref.invalidate(allShelvesProvider);
     ref.invalidate(allShelvesWithStatsProvider);
@@ -79,7 +79,7 @@ class ImportController {
         compress: ref.read(appSettingsProvider).compressImages,
       );
 
-      _refreshAllProviders(ref);
+      refreshAll(ref);
 
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -113,7 +113,7 @@ class ImportController {
       final importService = BookshelfImportService(db);
       final importResult = await importService.importFromFile(file);
 
-      _refreshAllProviders(ref);
+      refreshAll(ref);
 
       if (context.mounted) {
         final message = importResult.skipped == 0
@@ -151,7 +151,7 @@ class ImportController {
       final importService = GoodreadsImportService(db);
       final importResult = await importService.importFromFile(file);
 
-      _refreshAllProviders(ref);
+      refreshAll(ref);
 
       if (context.mounted) {
         final message = importResult.skipped == 0
@@ -189,7 +189,7 @@ class ImportController {
       final importService = LibrarythingImportService(db);
       final importResult = await importService.importFromFile(file);
 
-      _refreshAllProviders(ref);
+      refreshAll(ref);
 
       if (context.mounted) {
         final message = importResult.skipped == 0

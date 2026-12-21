@@ -14,9 +14,10 @@ import '../../utils/book_classes.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'class_chooser.dart';
 import 'family_dialogs.dart';
+import 'group_series_dialog.dart';
 import 'pile_view.dart';
 
-enum _Bulk { classify, pile, advise, lend, recover, move, read, together, sell, part, keep, share, edit }
+enum _Bulk { classify, series, pile, advise, lend, recover, move, read, together, sell, part, keep, share, edit }
 
 /// Asks which volumes are concerned, every one by default.
 Future<(int, int)?> askRange(BuildContext context, Set<int> numbers) =>
@@ -225,6 +226,13 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
                     style: Theme.of(context).textTheme.titleMedium)),
             for (final (action, icon, label, count) in [
               (_Bulk.classify, Icons.category_outlined, t('Type et genre', 'Type and genre'), books.length),
+              if (books.length > 1)
+                (
+                  _Bulk.series,
+                  Icons.library_books_outlined,
+                  t('Regrouper en série', 'Group as a series'),
+                  books.length
+                ),
               (_Bulk.pile, Icons.playlist_add, t('Mettre dans ma pile à lire', 'Add to my reading pile'), toRead.length),
               (
                 _Bulk.advise,
@@ -287,6 +295,13 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
           BookClass(chosen.kind ? chosen.value.kind : i.classes.kind,
               chosen.genres ? chosen.value.genres : i.classes.genres));
       undo = (i) => library.setClasses(i.book.id, i.classes);
+    case _Bulk.series:
+      final chosen = await askSeriesOf(navigator.context, books);
+      if (chosen == null) return;
+      done = books;
+      message = t('${done.length} tomes dans la série ${chosen.name}', '${done.length} volumes in ${chosen.name}');
+      apply = (i) => library.setSeriesOf(chosen.name, {i.book.id: chosen.numbers[i.book.id]});
+      undo = (i) => library.setSeriesOf(i.book.collectionName, {i.book.id: i.book.collectionNumber});
     case _Bulk.pile:
       await library.addToPile([for (final i in toRead) i.book.id]);
       container.read(bookSelectionProvider.notifier).clear();

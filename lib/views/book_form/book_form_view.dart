@@ -77,6 +77,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
   bool _together = false;
   List<Tag> _selectedTags = [];        
   List<(Tag, int?)> _selectedCollections = [];
+  /// No longer shown: kept as it was stored.
   Tag? _selectedImprint;
   PaginationConfig? _paginationConfig;
   Map<int, int>? _segmentProgress;
@@ -760,7 +761,6 @@ class _BookFormViewState extends ConsumerState<BookFormView>
                 onOwnershipStatusChanged: (s) => setState(() => _ownershipStatus = s),
                 personNameCtrl: _personNameCtrl,
                 selectedCollections: _selectedCollections,
-                selectedImprint: _selectedImprint,
                 startedAt: _startedAt,
                 finishedAt: _finishedAt,
                 finishedAtHint: _status == ReadingStatus.read && _finishedAt == null
@@ -772,7 +772,6 @@ class _BookFormViewState extends ConsumerState<BookFormView>
                 onStartedAtChanged: (d) => setState(() => _startedAt = d),
                 onFinishedAtChanged: (d) => setState(() => _finishedAt = d),
                 onCollectionsChanged: (list) => setState(() => _selectedCollections = list),
-                onImprintChanged: (tag) => setState(() => _selectedImprint = tag),
                 copiesCtrl: _copiesCtrl,
                 showCopies: _mediaType != MediaType.audio,
               ),

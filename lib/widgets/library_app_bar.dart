@@ -46,7 +46,8 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
       toolbarHeight: 88,
       actions: [
         BoxedIconButton(
-          icon: searchVisible ? Icons.close : Icons.search,
+          icon: Icons.search,
+          isActive: searchVisible,
           onPressed: onSearchToggle,
         ),
         const SizedBox(width: 8),

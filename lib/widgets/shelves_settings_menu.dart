@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/display_preferences_controller.dart';
 import '../l10n/l10n_extension.dart';
+import '../views/settings/sections/family_section.dart' show familyText;
 import '../views/settings/settings_view.dart';
 
 class ShelvesSettingsMenu extends ConsumerWidget {
@@ -28,7 +29,7 @@ class ShelvesSettingsMenu extends ConsumerWidget {
     final sectionLabels = {
       'shelves': l10n.shelvesSectionMine,
       'categories': l10n.managementCategories,
-      'imprints': l10n.managementImprints,
+      'imprints': familyText(context, 'Éditeurs', 'Publishers'),
       'collections': l10n.managementCollections,
     };
 

@@ -2,6 +2,7 @@ import 'package:drift/drift.dart';
 import 'package:rxdart/rxdart.dart';
 import 'package:collection/collection.dart';
 import '../database.dart';
+import '../family_trash.dart';
 import '../ignored_books.dart';
 import '../cover_service.dart';
 import '../../models/search_filters.dart';
@@ -55,11 +56,15 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     });
   }
 
-  Future<void> deleteBook(int id, {required bool pruneEnabled, List<int>? excludedIds}) async {
+  /// The book stays in the trash for a while. [trashUid] and [deletedBy] are
+  /// given by the sync, when it was deleted on another phone.
+  Future<void> deleteBook(int id,
+      {required bool pruneEnabled, List<int>? excludedIds, String? trashUid, String? deletedBy}) async {
     final cover = await (selectOnly(books)..addColumns([books.coverPath])..where(books.id.equals(id)))
         .map((r) => r.read(books.coverPath))
         .getSingleOrNull();
     await transaction(() async {
+      await FamilyTrash.put(db, id, uid: trashUid, origin: deletedBy);
       await IgnoredBooks.addDeleted(db, [id]);
       // 1. Get tags before they are deleted by cascade or manual delete
       final linked = await (select(bookTags)
@@ -82,6 +87,7 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
         excludedIds: excludedIds,
         candidateIds: tagIds,
       );
+      await db.tagDao.pruneEmptyGroups(candidateIds: tagIds);
     });
     await CoverService.deleteUnreferencedCovers(db, [cover]);
   }
@@ -473,6 +479,9 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
         .map((r) => r.read(books.coverPath))
         .get();
     await transaction(() async {
+      for (final id in ids) {
+        await FamilyTrash.put(db, id);
+      }
       await IgnoredBooks.addDeleted(db, ids);
       final allTagIds = <int>{};
       for (final id in ids) {
@@ -492,6 +501,7 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
         excludedIds: excludedIds,
         candidateIds: allTagIds.toList(),
       );
+      await db.tagDao.pruneEmptyGroups(candidateIds: allTagIds.toList());
     });
     await CoverService.deleteUnreferencedCovers(db, covers);
   }

@@ -150,7 +150,7 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
               top: 4,
               bottom: 4,
               width: 28,
-              child: _LetterRail(
+              child: LetterRail(
                 present: offsets.keys.toSet(),
                 touched: _touched,
                 onLetter: (letter) => _jump(letter, offsets),
@@ -172,14 +172,15 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
   }
 }
 
-class _LetterRail extends StatelessWidget {
+/// Letters to jump to, along the side of a list sorted by name.
+class LetterRail extends StatelessWidget {
   static final _letters = ['#', ...List.generate(26, (i) => String.fromCharCode(65 + i))];
 
   final Set<String> present;
   final String? touched;
   final ValueChanged<String> onLetter;
   final VoidCallback onEnd;
-  const _LetterRail({required this.present, required this.touched, required this.onLetter, required this.onEnd});
+  const LetterRail({super.key, required this.present, required this.touched, required this.onLetter, required this.onEnd});
 
   @override
   Widget build(BuildContext context) {

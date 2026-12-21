@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:image_cropper/image_cropper.dart';
 import 'package:image/image.dart' as img;
 import 'database.dart';
+import 'family_trash.dart';
 import 'http_utils.dart';
 
 /// Service for managing book covers and imprint images locally.
@@ -310,7 +311,7 @@ class CoverService {
             ..where((b) => b.coverPath.equals(path))
             ..limit(1))
           .getSingleOrNull();
-      if (stillUsed == null) await _deleteQuietly(path);
+      if (stillUsed == null && !await FamilyTrash.usesCover(db, path)) await _deleteQuietly(path);
     }
   }
 

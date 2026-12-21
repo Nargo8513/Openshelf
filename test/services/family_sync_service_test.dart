@@ -9,6 +9,7 @@ import 'package:http/testing.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/family_sync_service.dart';
+import 'package:openshelf/services/family_trash.dart';
 import 'package:openshelf/services/webdav_client.dart';
 import 'package:path/path.dart' as p;
 
@@ -213,6 +214,50 @@ void main() {
     await dad();
     expect((await all(sonDb)).single.title, 'A2');
     expect((await all(dadDb)).single.title, 'A2');
+  });
+
+  test('taking a book back from the trash brings it back on both phones, readings included', () async {
+    final id = await add(dadDb, 'A', isbn: '9782070612758', status: ReadingStatus.read, rating: 4);
+    final series = await dadDb.tagDao.getOrCreateCollection('Cycle');
+    await dadDb.tagDao.setBookTags(id, const [], collections: [(series, 2)]);
+    await dad();
+    await son();
+    final sonId = (await all(sonDb)).single.id;
+    await FamilyLibrary(sonDb, now: () => clock).setRead(sonId, true, at: DateTime(2025, 5, 5));
+    await son();
+    await dadDb.bookDao.deleteBook(id, pruneEnabled: false);
+    await dad();
+    await son();
+    expect(await all(sonDb), isEmpty);
+    expect(await dadDb.tagDao.getTagsByType(TagType.collection), isEmpty);
+    final there = (await FamilyTrash.all(sonDb)).single;
+    expect((there.title, there.deletedBy), ('A', 'Papa'));
+
+    expect(await FamilyTrash.restore(dadDb, id, now: () => clock), isTrue);
+    for (var i = 0; i < 2; i++) {
+      await dad();
+      await son();
+    }
+    final here = (await all(dadDb)).single;
+    expect((here.id, here.status, here.rating), (id, ReadingStatus.read, 4.0));
+    final back = (await all(sonDb)).single;
+    expect((back.id, back.status, back.finishedAt), (sonId, ReadingStatus.read, DateTime(2025, 5, 5)));
+    expect((await sonDb.readHistoryDao.getHistoryForBook(sonId)).length, 1);
+    expect((await FamilyLibrary(sonDb).load()).series.single.volumes.keys, [2]);
+    expect(await FamilyTrash.all(dadDb), isEmpty);
+    expect(await FamilyTrash.all(sonDb), isEmpty);
+  });
+
+  test('a book taken back before any sync changes nothing for the others', () async {
+    final id = await add(dadDb, 'A');
+    await dad();
+    await son();
+    await dadDb.bookDao.deleteBook(id, pruneEnabled: false);
+    await FamilyTrash.restore(dadDb, id, now: () => clock);
+    await dad();
+    await son();
+    expect((await all(dadDb)).single.id, id);
+    expect((await all(sonDb)).length, 1);
   });
 
   test('many deletions need a confirmation', () async {
