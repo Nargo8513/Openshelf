@@ -135,6 +135,31 @@ void main() {
       expect(results.any((b) => b.id == b2), isFalse);
     });
 
+    test('watchBooksFiltered - authors, whatever the accents, spaces and order', () async {
+      for (final author in ['René Goscinny', 'J.K. Rowling', 'Hergé']) {
+        await bookDao.insertBook(BooksCompanion(
+          title: Value('Livre de $author'),
+          author: Value(author),
+          status: const Value(ReadingStatus.wantToRead),
+        ));
+      }
+      Future<List<String>> byQuery(String q) async =>
+          [for (final b in await bookDao.watchBooksFiltered(query: q).first) b.author];
+      Future<List<String>> byAuthor(String a) async =>
+          [for (final b in await bookDao.watchBooksFiltered(author: a).first) b.author];
+
+      for (final text in ['goscinny', 'Goscinny ', 'Rene Goscinny', 'Goscinny René', 'GOSCINNY, rené']) {
+        expect(await byQuery(text), ['René Goscinny'], reason: text);
+        expect(await byAuthor(text), ['René Goscinny'], reason: text);
+      }
+      for (final text in ['JK Rowling', 'J. K. Rowling', 'jk rowl']) {
+        expect(await byQuery(text), ['J.K. Rowling'], reason: text);
+      }
+      expect(await byAuthor('herge'), ['Hergé']);
+      expect(await byAuthor('Uderzo'), isEmpty);
+      expect(await byQuery('  '), hasLength(3));
+    });
+
     test('watchBooksFiltered - tag filter', () async {
       final tagId = await db.into(db.tags).insert(TagsCompanion.insert(
         name: 'Tech',

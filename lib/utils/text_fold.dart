@@ -12,6 +12,16 @@ List<String> authorsOnly(Iterable<String> authors, String? translator) {
   return kept.isEmpty ? authors.toList() : kept;
 }
 
+/// Whether [text] has every word of [query], in any order, whatever the
+/// accents, capitals and punctuation: "goscinny rene" finds "René Goscinny",
+/// and "JK Rowling" finds "J. K. Rowling".
+bool matchesWords(String text, String query) {
+  final folded = foldText(text);
+  final wanted = foldText(query);
+  return wanted.split(' ').every(folded.contains) ||
+      folded.replaceAll(' ', '').contains(wanted.replaceAll(' ', ''));
+}
+
 /// Lower case, without accents or punctuation, to compare names written in
 /// slightly different ways: "Ragnar Jónasson" and "Ragnar Jonasson".
 String foldText(String text) {

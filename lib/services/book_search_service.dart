@@ -36,7 +36,9 @@ class BookSearchService {
 
     // 2. Title Guard
     if (query.hasTitle && query.title!.trim().isNotEmpty) {
-      if (!_matchTitle(candidate.title, query.title!, candidate.subtitle)) {
+      // An author typed in the title field still finds their books.
+      final isAuthor = !query.hasAuthor && matchesWords(candidate.authors.join(' '), query.title!);
+      if (!isAuthor && !_matchTitle(candidate.title, query.title!, candidate.subtitle)) {
         return false;
       }
     }
@@ -409,10 +411,7 @@ class BookSearchService {
   }
 
   static String _normalize(String s) {
-    var norm = s.toLowerCase()
-      .replaceAll('á', 'a').replaceAll('é', 'e').replaceAll('í', 'i').replaceAll('ó', 'o').replaceAll('ú', 'u')
-      .replaceAll('ü', 'u').replaceAll('ñ', 'n');
-    return norm.replaceAll(RegExp(r'[^\w\s]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    return foldText(s).replaceAll(RegExp(r'[^\w\s]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
   }
 
   static Future<List<BookSearchResult>> _performServerSearch(

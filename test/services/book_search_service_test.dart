@@ -61,6 +61,12 @@ void main() {
       expect(BookSearchService.isEligible(res, query), false);
     });
 
+    test('isEligible keeps the books of an author typed in the title field', () {
+      const res = BookSearchResult(title: 'Le Petit Nicolas', authors: ['René Goscinny'], source: 'Google Books');
+      expect(BookSearchService.isEligible(res, const BookSearchQuery(title: 'rene goscinny')), true);
+      expect(BookSearchService.isEligible(res, const BookSearchQuery(title: 'Uderzo')), false);
+    });
+
     test('isEligible returns true when both title and author match', () {
       final res = BookSearchResult(
         title: 'Don Quijote de la Mancha',

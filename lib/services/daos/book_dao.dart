@@ -7,6 +7,7 @@ import '../ignored_books.dart';
 import '../cover_service.dart';
 import '../../models/search_filters.dart';
 import '../../utils/date_range.dart';
+import '../../utils/text_fold.dart';
 
 part 'book_dao.g.dart';
 
@@ -157,26 +158,11 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     final q = select(books)
       ..where((b) {
         Expression<bool> expr = const Constant(true);
-        if (query != null && query.isNotEmpty) {
-          expr = expr & (b.title.contains(query) | b.author.contains(query) | b.isbn.contains(query));
-        }
-        if (author != null && author.isNotEmpty) {
-          expr = expr & b.author.contains(author);
-        }
-        if (subtitle != null && subtitle.isNotEmpty) {
-          expr = expr & b.subtitle.contains(subtitle);
-        }
-        if (publisher != null && publisher.isNotEmpty) {
-          expr = expr & b.publisher.contains(publisher);
-        }
         if (isbn != null && isbn.isNotEmpty) {
           expr = expr & b.isbn.contains(isbn);
         }
         if (language != null && language.isNotEmpty) {
           expr = expr & b.language.contains(language);
-        }
-        if (translator != null && translator.isNotEmpty) {
-          expr = expr & b.translator.contains(translator);
         }
         if (notes != null && notes.isNotEmpty) {
           expr = expr & b.notes.contains(notes);
@@ -246,11 +232,22 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
         return expr;
       });
 
+    // SQLite compares accents, spaces and word order to the letter, so names are
+    // compared here instead.
+    bool has(String? text, String? wanted) =>
+        wanted == null || wanted.trim().isEmpty || matchesWords(text ?? '', wanted);
+    bool matches(Book b) =>
+        has('${b.title} ${b.author} ${b.isbn ?? ''}', query) &&
+        has(b.author, author) &&
+        has(b.subtitle, subtitle) &&
+        has(b.publisher, publisher) &&
+        has(b.translator, translator);
+
     // Forced Reactivity Signal: Combine with bookTags stream to guarantee updates on M:M changes
     return CombineLatestStream.combine2(
       q.watch(),
       (select(bookTags)..limit(1)).watch(),
-      (books, _) => books,
+      (books, _) => books.where(matches).toList(),
     );
   }
 
