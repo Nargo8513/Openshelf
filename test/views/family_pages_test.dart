@@ -206,6 +206,21 @@ void main() {
     await tester.tap(find.text('Noter une partie'));
     await settle(tester);
     expect(find.text('Qui a joué ?'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await settle(tester);
+    // Counting offers those who already played this game.
+    await tester.ensureVisible(find.text('Compter les points'));
+    await tester.tap(find.text('Compter les points'));
+    await settle(tester);
+    await tester.tap(find.text('Bob'));
+    await tester.tap(find.text('Ann'));
+    await settle(tester);
+    await tester.tap(find.text('Commencer'));
+    await settle(tester);
+    expect(find.text('Pierres restantes'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    expect(find.text('Reprendre le comptage'), findsOneWidget);
     await close(tester);
   });
 

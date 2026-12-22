@@ -99,7 +99,8 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Voir sur Bedetheque :** sur les BD et mangas, ouvre la recherche du site dans le navigateur.
 - **Tomes manquants :** en haut de Suivi > À acheter, à ouvrir en librairie. Seulement pour les séries dont vous possédez au moins un tome.
 - **Collections de jeux et extensions :** menu ⋮ de la fiche d'un jeu. Une collection (Unlock!…) n'a qu'une carte dans la Ludothèque. Une extension se range sous son jeu, n'est jamais tirée au sort seule, et peut augmenter le nombre de joueurs.
-- **Parties :** sur la fiche d'un jeu, « Noter une partie » garde la date, les joueurs et le gagnant, sur les deux téléphones. Avec une adresse dans Réglages > Feuilles de scores, « Compter les points » ouvre cette page.
+- **Parties :** sur la fiche d'un jeu, « Noter une partie » garde la date, les joueurs et le gagnant, sur les deux téléphones.
+- **Compter les points :** sur la fiche d'un jeu, une feuille calcule les totaux, puis enregistre la partie avec le gagnant et les scores. Akropolis, Carcassonne, Les Aventuriers du Rail (États-Unis et Europe), Faraway et Naishi ont leur propre feuille. Les autres jeux se comptent par manche. Un comptage interrompu se reprend sur le même téléphone. Une adresse dans Réglages > Feuilles de scores ajoute un bouton vers une page web.
 - **Éditeurs** (Étagères) : la liste se remplit avec le champ « Éditeur ». Le menu de chacun permet de le renommer, de le fusionner avec un autre ou de lui donner un logo.
 - **Nombre de livres et de jeux :** en haut de la Bibliothèque (selon les filtres) et de la Ludothèque, et en détail dans Statistiques. Les prêts comptent, pas les emprunts.
 - **Corbeille** (Réglages) : une fiche supprimée, ici ou sur l'autre téléphone, se reprend pendant 30 jours avec ses lectures. Elle revient alors sur les deux téléphones.

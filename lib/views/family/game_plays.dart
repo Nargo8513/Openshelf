@@ -11,6 +11,7 @@ import '../../services/permission_service.dart';
 import '../../utils/text_fold.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'family_dialogs.dart' show formatDay;
+import 'score_sheet_view.dart';
 
 /// Address of the web page of the score sheets, if any.
 class ScorePageController extends Notifier<String?> {
@@ -50,26 +51,52 @@ class GamePlays extends ConsumerWidget {
   final List<String> members;
   const GamePlays({super.key, required this.book, required this.members});
 
-  Future<void> _add(BuildContext context, WidgetRef ref) async {
-    final library = ref.read(familyLibraryProvider);
+  /// Names to offer, and those who usually play.
+  Future<({List<String> names, Set<String> usual})> _people(WidgetRef ref) async {
     final me = ref.read(familySyncProvider).config?.name;
-    final known = [for (final p in await library.plays()) ...p.players];
-    if (!context.mounted) return;
+    final known = [for (final p in await ref.read(familyLibraryProvider).plays()) ...p.players];
     final names = <String>[];
     for (final name in [?me, ...members, ...known]) {
       if (names.length < 12 && !names.any((n) => foldText(n) == foldText(name))) names.add(name);
     }
-    final answer = await showDialog<({DateTime at, List<String> players, List<String> winners, String note})>(
-        context: context, builder: (_) => _PlayDialog(names, {?me, ...members}));
-    if (answer == null) return;
+    return (names: names, usual: {?me, ...members});
+  }
+
+  Future<void> _record(FamilyLibrary library, String? me,
+      {required DateTime at, required List<String> players, required List<String> winners, required String note}) async {
     await library.addPlay(book.id,
-        id: FamilySyncService.randomId(),
-        at: answer.at,
-        players: answer.players,
-        winners: answer.winners,
-        note: answer.note);
+        id: FamilySyncService.randomId(), at: at, players: players, winners: winners, note: note);
     // Played: no need to say it twice.
-    if (me == null || answer.players.contains(me)) await library.setRead(book.id, true, at: answer.at);
+    if (me == null || players.contains(me)) await library.setRead(book.id, true, at: at);
+  }
+
+  Future<void> _add(BuildContext context, WidgetRef ref) async {
+    final library = ref.read(familyLibraryProvider);
+    final me = ref.read(familySyncProvider).config?.name;
+    final people = await _people(ref);
+    if (!context.mounted) return;
+    final answer = await showDialog<({DateTime at, List<String> players, List<String> winners, String note})>(
+        context: context, builder: (_) => _PlayDialog(people.names, people.usual));
+    if (answer == null) return;
+    await _record(library, me,
+        at: answer.at, players: answer.players, winners: answer.winners, note: answer.note);
+  }
+
+  Future<void> _count(BuildContext context, WidgetRef ref) async {
+    final library = ref.read(familyLibraryProvider);
+    final me = ref.read(familySyncProvider).config?.name;
+    final drafts = ref.read(scoreDraftsProvider.notifier);
+    final people = await _people(ref);
+    if (!context.mounted) return;
+    final play = await Navigator.push(
+        context,
+        MaterialPageRoute<CountedPlay>(
+            builder: (_) => ScoreSheetView(book: book, names: people.names, usual: people.usual)));
+    if (play == null) return;
+    await _record(library, me,
+        at: DateUtils.dateOnly(DateTime.now()), players: play.players, winners: play.winners, note: play.note);
+    // Only once the play is safe.
+    drafts.remove(book.id);
   }
 
   @override
@@ -77,6 +104,7 @@ class GamePlays extends ConsumerWidget {
     String t(String fr, String en) => familyText(context, fr, en);
     final plays = ref.watch(gamePlaysProvider(book.id)).value ?? const <GamePlay>[];
     final page = ref.watch(scorePageProvider);
+    final counting = ref.watch(scoreDraftsProvider).containsKey('${book.id}');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -88,11 +116,15 @@ class GamePlays extends ConsumerWidget {
               onPressed: () => _add(context, ref),
               icon: const Icon(Icons.add),
               label: Text(t('Noter une partie', 'Record a play'))),
+          OutlinedButton.icon(
+              onPressed: () => _count(context, ref),
+              icon: const Icon(Icons.calculate_outlined),
+              label: Text(counting ? t('Reprendre le comptage', 'Go on counting') : t('Compter les points', 'Keep score'))),
           if (page != null)
-            OutlinedButton.icon(
+            TextButton.icon(
                 onPressed: () => PermissionService.openWebPage(page),
-                icon: const Icon(Icons.calculate_outlined),
-                label: Text(t('Compter les points', 'Keep score'))),
+                icon: const Icon(Icons.open_in_new),
+                label: Text(t('Page web des scores', 'Web score page'))),
           if (plays.length > 3)
             TextButton(
                 onPressed: () => Navigator.push(
