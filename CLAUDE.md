@@ -1,0 +1,46 @@
+# Pages et Pions
+
+Fork familial d'[Openshelf](README-OPENSHELF.md) (Flutter, GPL-3.0) : une bibliothèque de livres, BD, mangas et jeux de société partagée entre un père et son fils, chacun sur son téléphone Android. Gratuit, sans serveur à soi. Guide d'utilisation : [GUIDE-FAMILLE.md](GUIDE-FAMILLE.md).
+
+Ce dépôt est **public** : ni prénom, ni adresse, ni identifiant, ni clé dans les fichiers, les commits ou les messages.
+
+## Règles de travail
+
+- On code et on teste d'abord. On **publie seulement sur accord explicite** : un push sur `famille` crée une version que les téléphones installent.
+- Pour essayer sans publier : pousser sur la branche `essai`, puis `gh workflow run famille.yml --ref essai`. Les tests et l'APK tournent, sans créer de version.
+- Flutter n'est pas installé en local : l'analyse, les tests et la construction ne tournent que sur GitHub Actions. Avant de pousser, vérifier au moins la syntaxe des fichiers modifiés.
+- Une version est prête quand `flutter analyze` ne donne aucune erreur ni aucun avertissement et que tous les tests passent.
+- Ne jamais conseiller de désinstaller l'app : les données sont sur le téléphone.
+- Les textes de l'app sont en français et en anglais, avec `familyText(context, 'fr', 'en')` ([family_section.dart](lib/views/settings/sections/family_section.dart)). Le français est la langue utilisée : il doit être naturel et court.
+- Les commentaires du code sont en anglais et disent pourquoi, pas quoi.
+
+## Publication
+
+- `.github/workflows/famille.yml` : à chaque push sur `famille`, analyse, tests, APK signé, puis version GitHub `3.0.<numéro du run>` avec `openshelf-famille-<version>.apk`.
+- Les téléphones se mettent à jour avec Obtainium, depuis les versions GitHub.
+- Ce qui ne doit jamais être dans le dépôt : la clé de signature, les mots de passe kDrive, la clé Google Books, le jeton BoardGameGeek. Ils sont dans les secrets GitHub ou saisis dans l'app.
+- Une erreur 429 ou réseau pendant Gradle n'est pas un bug : relancer avec `gh run rerun <id> --failed`.
+
+## Architecture
+
+- Flutter 3.47, Riverpod 3, Drift 2 (SQLite). Le code d'Openshelf est gardé tel quel autant que possible. Les ajouts familiaux sont surtout dans `lib/services/family_*`, `lib/views/family/` et `lib/utils/`.
+- **Partage** ([family_sync_service.dart](lib/services/family_sync_service.dart)) : chaque membre écrit son propre `openshelf-<nom>.json` dans un dossier WebDAV partagé (kDrive) et lit ceux des autres. Le plus récent gagne, et les suppressions sont propagées. Les données de la famille sont dans les tables `family_*`, créées par `FamilyLibrary.createTables`, en dehors du schéma Drift.
+- **Rangement par catégories** ([family_library.dart](lib/services/family_library.dart)) : jeu, à acheter, à vendre, gardé pour moi, maison (`Chez …`), type et genre, extension (`Extension de : …`). Ces catégories internes sont masquées par `FamilyLibrary.isInternal`.
+- **Où est un objet** (`ItemPlace`) : à nous, prêté, emprunté, rendu, à acheter, parti. Il se déduit du journal de propriété (`ownership_log`). La date de retour est stockée dans la note de l'événement (`dueNote`).
+- **Séries** : nom et numéro dans `book_tags` et sur le livre (`collectionName`, `collectionNumber`). Le nombre de tomes et « terminée » sont dans `family_series`, partagée.
+- **Corbeille** ([family_trash.dart](lib/services/family_trash.dart)) : une fiche supprimée est gardée 30 jours, avec ses lectures. La restaurer la fait revenir chez tous.
+- **Sauvegardes** ([backup_keeper.dart](lib/services/backup_keeper.dart)) : une par semaine sur le téléphone, et une dans le dossier partagé sans les notes, le journal ni les livres privés. Seuls les fichiers `sauvegarde-<membre>-<date>.zip` du membre peuvent être effacés.
+- **Entretien au démarrage** ([maintenance_controller.dart](lib/controllers/maintenance_controller.dart)) : éditeurs, séries vides, corbeille, sauvegardes, rappels.
+- **Rappels** : code Android natif ([Reminders.kt](android/app/src/main/kotlin/org/ftena/openshelf/Reminders.kt)) via le canal `org.ftena.openshelf/reminders`.
+- **Sources** : Google Books, Open Library, Inventaire, BnF (SRU, licence ouverte Etalab), BoardGameGeek, GameUPC, AniList (mangas). Bedetheque et BDGest n'ont pas d'accès public : on ne lit pas leurs pages automatiquement, on se contente d'un lien.
+
+## Tests
+
+- `test/services/` pour la logique, `test/views/` pour les écrans. Les tests d'écran ouvrent les pages sur un écran étroit en français, et rien ne doit déborder.
+- Les requêtes en direct de Drift ne se terminent jamais sous l'horloge simulée des tests d'écran. Il faut écrire les données directement et avancer avec `pump(durée)`, pas avec `pumpAndSettle`.
+- Tout changement de la synchronisation se teste avec deux bases, sur le modèle de `family_sync_service_test.dart`.
+
+## Données personnelles
+
+- `KoboReader.sqlite` contient des clés de compte et une adresse e-mail. On n'en lit que la liste des livres, on n'affiche jamais le reste, et le fichier n'entre ni dans le dépôt ni dans le dossier partagé.
+- Rien ne quitte le téléphone sans action de l'utilisateur, sauf la synchronisation et les recherches dans les catalogues.
