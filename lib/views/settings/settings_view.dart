@@ -10,6 +10,7 @@ import 'sections/search_section.dart';
 import 'sections/automation_section.dart';
 import 'sections/data_section.dart';
 import 'sections/family_section.dart';
+import '../family/game_plays.dart' show scorePageProvider;
 
 /// Main settings view for global application configuration.
 /// Refactored to use modular sections and specialized controllers.
@@ -79,6 +80,19 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
               const SizedBox(height: 24),
               const AppearanceSection(),
               const SizedBox(height: 24),
+              Card(
+                margin: EdgeInsets.zero,
+                clipBehavior: Clip.antiAlias,
+                child: ListTile(
+                  leading: const Icon(Icons.calculate_outlined),
+                  title: Text(familyText(context, 'Feuilles de scores', 'Score sheets')),
+                  subtitle: Text(ref.watch(scorePageProvider) ??
+                      familyText(context, 'Adresse d\'une page web, ouverte depuis la fiche d\'un jeu',
+                          'Address of a web page, opened from the record of a game')),
+                  onTap: () => showDialog<void>(context: context, builder: (_) => const _ScorePageDialog()),
+                ),
+              ),
+              const SizedBox(height: 24),
               // Rarely useful, and sometimes risky.
               Card(
                 margin: EdgeInsets.zero,
@@ -120,4 +134,42 @@ class _SettingsViewState extends ConsumerState<SettingsView> {
       ),
     );
   }
+}
+
+class _ScorePageDialog extends ConsumerStatefulWidget {
+  const _ScorePageDialog();
+
+  @override
+  ConsumerState<_ScorePageDialog> createState() => _ScorePageDialogState();
+}
+
+class _ScorePageDialogState extends ConsumerState<_ScorePageDialog> {
+  late final _address = TextEditingController(text: ref.read(scorePageProvider) ?? '');
+  bool _wrong = false;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(familyText(context, 'Feuilles de scores', 'Score sheets')),
+        content: TextField(
+          controller: _address,
+          keyboardType: TextInputType.url,
+          decoration: InputDecoration(
+              labelText: familyText(context, 'Adresse (https://…)', 'Address (https://…)'),
+              errorText: _wrong ? familyText(context, 'Adresse inutilisable', 'This address cannot be used') : null),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(familyText(context, 'Annuler', 'Cancel'))),
+          FilledButton(
+              onPressed: () => ref.read(scorePageProvider.notifier).set(_address.text)
+                  ? Navigator.pop(context)
+                  : setState(() => _wrong = true),
+              child: Text(familyText(context, 'Enregistrer', 'Save'))),
+        ],
+      );
 }

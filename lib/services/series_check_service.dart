@@ -17,7 +17,10 @@ class SeriesCheck {
 
   /// Whether the original edition is over. Null when nobody knows.
   final bool? over;
-  const SeriesCheck({this.published, this.original, this.over});
+
+  /// Volumes the BnF really has.
+  final Set<int> numbers;
+  const SeriesCheck({this.published, this.original, this.over, this.numbers = const {}});
 
   bool get isEmpty => published == null && over == null;
 
@@ -52,7 +55,10 @@ class SeriesCheckService {
       }
     }
     final result = SeriesCheck(
-        published: highest(known, original: origin?.original), original: origin?.original, over: origin?.over);
+        published: highest(known, original: origin?.original),
+        original: origin?.original,
+        over: origin?.over,
+        numbers: known);
     if (result.isEmpty && failure != null) throw failure;
     return result;
   }

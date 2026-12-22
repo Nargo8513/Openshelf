@@ -399,7 +399,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get requiredField => 'Champ obligatorio';
 
   @override
-  String get statusWantToRead => 'À lire';
+  String get statusWantToRead => 'Pas lu';
 
   @override
   String get statusReading => 'En cours de lecture';
@@ -641,7 +641,7 @@ class AppLocalizationsFr extends AppLocalizations {
   }
 
   @override
-  String get shelfWantToRead => 'À lire';
+  String get shelfWantToRead => 'Pas lu';
 
   @override
   String get shelfAbandoned => 'Abandonnés';
@@ -739,7 +739,7 @@ class AppLocalizationsFr extends AppLocalizations {
   String get shelfStatusLabelRead => 'Lus';
 
   @override
-  String get shelfStatusLabelWantToRead => 'À lire';
+  String get shelfStatusLabelWantToRead => 'Pas lu';
 
   @override
   String get shelfStatusLabelAbandoned => 'Abandonnés';
@@ -860,28 +860,28 @@ class AppLocalizationsFr extends AppLocalizations {
 
   @override
   String get onboardingWelcomeSub =>
-      'Votre bibliothèque personnelle, réimaginée';
+      'Vos livres, BD, mangas et jeux de société, partagés en famille';
 
   @override
-  String get onboardingOrganizeTitle => 'Organisez votre monde';
+  String get onboardingOrganizeTitle => 'Une seule bibliothèque pour deux';
 
   @override
   String get onboardingOrganizeSub =>
-      'Créez des étagères intelligentes et des collections thématiques';
+      'Chaque téléphone voit ce que l’autre ajoute, prête ou rend';
 
   @override
-  String get onboardingProgressTitle => 'Suivez vos progrès';
+  String get onboardingProgressTitle => 'Ta pile et tes séries';
 
   @override
   String get onboardingProgressSub =>
-      'Objectifs de lecture et statistiques détaillées';
+      'Ce que tu lis, ce qui te manque et ce qu’il faut rendre';
 
   @override
-  String get onboardingAddTitle => 'Ajoutez instantanément';
+  String get onboardingAddTitle => 'Scanne pour ajouter';
 
   @override
   String get onboardingAddSub =>
-      'Scannez des codes-barres ou recherchez dans le cloud';
+      'Le code-barres d’un livre ou d’un jeu suffit';
 
   @override
   String get onboardingNext => 'Suivant';
@@ -907,7 +907,7 @@ class AppLocalizationsFr extends AppLocalizations {
       'Ajustez le nombre de livres par ligne dans la vue en grille';
 
   @override
-  String get settingsTitle => 'Paramètres';
+  String get settingsTitle => 'Réglages';
 
   @override
   String get settingsSectionAppearance => 'Apparence';

@@ -25,12 +25,15 @@ Ce dépôt est **public** : ni prénom, ni adresse, ni identifiant, ni clé dans
 
 - Flutter 3.47, Riverpod 3, Drift 2 (SQLite). Le code d'Openshelf est gardé tel quel autant que possible. Les ajouts familiaux sont surtout dans `lib/services/family_*`, `lib/views/family/` et `lib/utils/`.
 - **Partage** ([family_sync_service.dart](lib/services/family_sync_service.dart)) : chaque membre écrit son propre `openshelf-<nom>.json` dans un dossier WebDAV partagé (kDrive) et lit ceux des autres. Le plus récent gagne, et les suppressions sont propagées. Les données de la famille sont dans les tables `family_*`, créées par `FamilyLibrary.createTables`, en dehors du schéma Drift.
-- **Rangement par catégories** ([family_library.dart](lib/services/family_library.dart)) : jeu, à acheter, à vendre, gardé pour moi, maison (`Chez …`), type et genre, extension (`Extension de : …`). Ces catégories internes sont masquées par `FamilyLibrary.isInternal`.
+- **Rangement par catégories** ([family_library.dart](lib/services/family_library.dart)) : jeu, à acheter, à vendre, gardé pour moi, maison (`Chez …`), type et genre, extension (`Extension de : …`), nouveau tome. Ces catégories internes sont masquées par `FamilyLibrary.isInternal`.
 - **Où est un objet** (`ItemPlace`) : à nous, prêté, emprunté, rendu, à acheter, parti. Il se déduit du journal de propriété (`ownership_log`). La date de retour est stockée dans la note de l'événement (`dueNote`).
-- **Séries** : nom et numéro dans `book_tags` et sur le livre (`collectionName`, `collectionNumber`). Le nombre de tomes et « terminée » sont dans `family_series`, partagée.
+- **Séries** : nom et numéro dans `book_tags` et sur le livre (`collectionName`, `collectionNumber`). Le nombre de tomes et « terminée » sont dans `family_series`, partagée. La vérification hebdomadaire ([series_watch_service.dart](lib/services/series_watch_service.dart)) note dans `family_follow`, partagée aussi, la date, le dernier tome proposé et « ne plus suivre ». Elle ne baisse jamais ce qui a été saisi.
+- **Parties** : `family_plays`, partagées avec le jeu. Une partie effacée reste avec `active = 0`, pour l'effacer ailleurs.
+- **Ajout par scan** ([add_scan_view.dart](lib/views/family/add_scan_view.dart)) : un seul écran, que seuls ses boutons d'enregistrement ferment.
+- **Statuts** : « pas lu » et « en pause » ne sont plus affichés. `wantToRead` reste la valeur de départ en base.
 - **Corbeille** ([family_trash.dart](lib/services/family_trash.dart)) : une fiche supprimée est gardée 30 jours, avec ses lectures. La restaurer la fait revenir chez tous.
 - **Sauvegardes** ([backup_keeper.dart](lib/services/backup_keeper.dart)) : une par semaine sur le téléphone, et une dans le dossier partagé sans les notes, le journal ni les livres privés. Seuls les fichiers `sauvegarde-<membre>-<date>.zip` du membre peuvent être effacés.
-- **Entretien au démarrage** ([maintenance_controller.dart](lib/controllers/maintenance_controller.dart)) : éditeurs, séries vides, corbeille, sauvegardes, rappels.
+- **Entretien au démarrage** ([maintenance_controller.dart](lib/controllers/maintenance_controller.dart)) : éditeurs, séries vides, corbeille, sauvegardes, rappels, nouveaux tomes.
 - **Rappels** : code Android natif ([Reminders.kt](android/app/src/main/kotlin/org/ftena/openshelf/Reminders.kt)) via le canal `org.ftena.openshelf/reminders`.
 - **Sources** : Google Books, Open Library, Inventaire, BnF (SRU, licence ouverte Etalab), BoardGameGeek, GameUPC, AniList (mangas). Bedetheque et BDGest n'ont pas d'accès public : on ne lit pas leurs pages automatiquement, on se contente d'un lien.
 
@@ -43,4 +46,4 @@ Ce dépôt est **public** : ni prénom, ni adresse, ni identifiant, ni clé dans
 ## Données personnelles
 
 - `KoboReader.sqlite` contient des clés de compte et une adresse e-mail. On n'en lit que la liste des livres, on n'affiche jamais le reste, et le fichier n'entre ni dans le dépôt ni dans le dossier partagé.
-- Rien ne quitte le téléphone sans action de l'utilisateur, sauf la synchronisation et les recherches dans les catalogues.
+- Rien ne quitte le téléphone sans action de l'utilisateur, sauf la synchronisation, les recherches dans les catalogues et la vérification hebdomadaire des séries.

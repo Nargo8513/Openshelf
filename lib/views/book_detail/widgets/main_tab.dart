@@ -2,28 +2,18 @@ import 'package:collection/collection.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../services/database.dart';
-import '../../../services/family_library.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../utils/pagination_helper.dart';
 import '../../../controllers/read_history_controller.dart';
-import '../../../controllers/books_controller.dart';
-import '../../../widgets/tag_chip.dart';
-import '../../../widgets/status_chip_field.dart';
-import '../../../widgets/read_only_field.dart';
 import '../../../widgets/section_header.dart';
-import '../../../widgets/book_rating_bar.dart';
-import '../../../models/extensions/reading_status_ext.dart';
-import '../../../models/extensions/book_format_ext.dart';
-import '../../shelves/shelf_books_view.dart';
 import '../../../utils/media_progress.dart';
 import '../../../utils/time_map.dart';
 import '../../../controllers/audiobook_info_provider.dart';
 import '../../../controllers/reading_log_controller.dart';
 import '../../../widgets/mixed_progress_bars.dart';
-import 'family_card.dart';
-import '../../family/games_view.dart';
 
-class MainTab extends StatelessWidget {
+/// How far the reading has gone. A tap changes the page.
+class ReadingProgressSection extends StatelessWidget {
   final Book book;
   final VoidCallback onTapPages;
 
@@ -31,7 +21,7 @@ class MainTab extends StatelessWidget {
   final VoidCallback? onTapAudio;
   final Function(int) onTapSection;
 
-  const MainTab({
+  const ReadingProgressSection({
     super.key,
     required this.book,
     required this.onTapPages,
@@ -39,139 +29,8 @@ class MainTab extends StatelessWidget {
     required this.onTapSection,
   });
 
-  void _showFullDescription(BuildContext context, String description) {
-    showDialog(
-      context: context,
-      builder: (ctx) => Dialog(
-        insetPadding: const EdgeInsets.all(24),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  SectionHeader(label: context.l10n.fieldDescription),
-                  IconButton(
-                    onPressed: () => Navigator.pop(ctx),
-                    icon: const Icon(Icons.close, size: 20),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Flexible(
-                child: SingleChildScrollView(
-                  child: Text(
-                    description,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
-  Widget build(BuildContext context) => Consumer(
-        builder: (context, ref, _) =>
-            (ref.watch(gameIdsProvider).value ?? const <int>{}).contains(book.id) ? GameTab(book: book) : _buildBook(context),
-      );
-
-  Widget _buildBook(BuildContext context) {
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        ReadOnlyField(label: context.l10n.fieldTitle, value: book.title),
-        const SizedBox(height: 20),
-        if (book.subtitle != null) ...[
-          ReadOnlyField(label: context.l10n.fieldSubtitle, value: book.subtitle!),
-          const SizedBox(height: 20),
-        ],
-        ReadOnlyField(label: context.l10n.fieldAuthor, value: book.author),
-        const SizedBox(height: 20),
-        FamilyCard(book: book),
-        ReadOnlyField(label: context.l10n.fieldPublisher, value: book.publisher ?? '—'),
-        const SizedBox(height: 20),
-        
-        if (book.description != null && book.description!.isNotEmpty) ...[
-          GestureDetector(
-            onTap: () => _showFullDescription(context, book.description!),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SectionHeader(label: context.l10n.fieldDescription),
-                const SizedBox(height: 8),
-                Container(
-                  width: double.infinity,
-                  constraints: const BoxConstraints(maxHeight: 120),
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .surfaceContainerHighest
-                        .withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .outlineVariant
-                            .withValues(alpha: 0.5)),
-                  ),
-                  child: Text(
-                    book.description!,
-                    style: Theme.of(context).textTheme.bodyMedium,
-                    maxLines: 5,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 20),
-        ],
-
-        // Categories (Tags) - Moved up
-        SectionHeader(label: context.l10n.bookDetailFieldCategories),
-        const SizedBox(height: 8),
-        Consumer(
-          builder: (context, ref, _) {
-            final tagsAsync = ref.watch(bookTagsProvider(book.id));
-            return tagsAsync.maybeWhen(
-              data: (all) {
-                final tags = [for (final t in all) if (!FamilyLibrary.isInternal(t.name)) t];
-                if (tags.isEmpty) {
-                  return Text('—', style: Theme.of(context).textTheme.bodyLarge);
-                }
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: tags.map((tag) => TagChip(
-                    label: tag.name,
-                    colorHex: tag.color,
-                    onTap: () => Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => TagBooksView(tag: tag),
-                      ),
-                    ),
-                  )).toList(),
-                );
-              },
-              orElse: () => const Text('—'),
-            );
-          },
-        ),
-        const SizedBox(height: 20),
-
-        // Progress Section - Tap to edit
+  Widget build(BuildContext context) =>
         GestureDetector(
           onTap: onTapPages,
           behavior: HitTestBehavior.opaque,
@@ -375,50 +234,7 @@ class MainTab extends StatelessWidget {
               }),
             ],
           ),
-        ),
-
-        const SizedBox(height: 20),
-        Row(
-          children: [
-            Expanded(
-              child: StatusChipField(
-                label: context.l10n.bookDetailFieldFormat,
-                value: book.bookFormat.label(context),
-                icon: book.bookFormat.icon,
-              ),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: StatusChipField(
-                label: context.l10n.sectionReadingStatus,
-                value: book.status.label(context),
-                icon: book.status.icon,
-                color: book.status.color,
-                onTap: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => StatusBooksView(
-                        status: book.status,
-                        title: book.status.label(context),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-
-        // Star Rating
-        SectionHeader(label: context.l10n.bookDetailFieldRating),
-        const SizedBox(height: 4),
-        BookRatingBar(rating: book.rating ?? 0),
-        const SizedBox(height: 32),
-      ],
-    );
-  }
+        );
 }
 
 class _MarkersAndSegmentsTile extends StatefulWidget {

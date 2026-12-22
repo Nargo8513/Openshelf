@@ -10,6 +10,7 @@ import '../controllers/book_selection_controller.dart';
 import '../views/book_detail/book_detail_view.dart';
 import '../l10n/l10n_extension.dart';
 import '../utils/book_sorting.dart';
+import '../utils/text_fold.dart';
 import 'book_list_tile.dart';
 import 'book_grid_card.dart';
 import 'os_empty_state.dart';
@@ -165,7 +166,10 @@ class BooksListOrGrid extends ConsumerWidget {
     // Sort items
     final items = List<Book>.from(bookList);
     if (isCollection) {
-      items.sort((a, b) => (a.collectionNumber ?? 0).compareTo(b.collectionNumber ?? 0));
+      items.sort((a, b) {
+        final byNumber = (a.collectionNumber ?? 0).compareTo(b.collectionNumber ?? 0);
+        return byNumber != 0 ? byNumber : naturalKey(a.title).compareTo(naturalKey(b.title));
+      });
     } else {
       final imprintsAsync = ref.watch(allImprintsProvider);
       final imprintNames = imprintsAsync.maybeWhen(
@@ -192,6 +196,7 @@ class BooksListOrGrid extends ConsumerWidget {
       return ListView.builder(
         key: const ValueKey('list_layout'),
         controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: EdgeInsets.zero,
         itemCount: items.length,
         itemBuilder: (context, index) {
@@ -244,6 +249,7 @@ class BooksListOrGrid extends ConsumerWidget {
       return GridView.builder(
         key: const ValueKey('grid_layout'),
         controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(12),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: gridColumns,

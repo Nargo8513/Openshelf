@@ -70,16 +70,19 @@ class BookCover extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           if (author != null)
-            Text(
-              author!,
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+            // A long name in larger letters does not push the icon out.
+            Flexible(
+              child: Text(
+                author!,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                  color: colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                ),
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
               ),
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
             ),
           const SizedBox(height: 8),
           Icon(

@@ -328,8 +328,11 @@ final filteredBooksProvider = StreamProvider<List<Book>>((ref) {
 
   return stream.asyncMap((allBooks) async {
     final family = FamilyLibrary(db);
-    // Games have their own screen.
-    final hidden = {...await family.gameIds(), if (hideAway) ...await family.hiddenBookIds()};
+    // Games have their own screen, but one search finds everything.
+    final hidden = {
+      if (isBoolean || filters.query.trim().isEmpty) ...await family.gameIds(),
+      if (hideAway) ...await family.hiddenBookIds(),
+    };
     var filtered = allBooks.where((b) => !hidden.contains(b.id)).toList();
 
     // Sort

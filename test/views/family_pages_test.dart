@@ -11,8 +11,10 @@ import 'package:openshelf/l10n/app_localizations.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/views/book_detail/book_detail_view.dart';
-import 'package:openshelf/views/book_detail/widgets/family_card.dart';
+import 'package:openshelf/models/book_search_result.dart';
+import 'package:openshelf/views/family/add_scan_view.dart';
 import 'package:openshelf/views/family/family_add_flow.dart' show openAfterAdd;
+import 'package:openshelf/views/family/more_view.dart';
 import 'package:openshelf/views/book_form/add_book_modal.dart';
 import 'package:openshelf/views/family/family_view.dart';
 import 'package:openshelf/views/family/games_view.dart';
@@ -21,6 +23,7 @@ import 'package:openshelf/views/family/library_browser.dart';
 import 'package:openshelf/views/family/publishers_list.dart';
 import 'package:openshelf/views/family/series_check.dart';
 import 'package:openshelf/views/family/trash_view.dart';
+import 'package:openshelf/views/library/library_view.dart';
 import 'package:openshelf/views/settings/settings_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -124,8 +127,6 @@ void main() {
     await loan(await add('En cours'), 'Bibliothèque', DateTime(2099, 1, 1));
     await loan(await add('Ancien'), 'Marc', null, back: true);
     await open(tester, const FamilyView());
-    await tester.ensureVisible(find.text('À rendre'));
-    await settle(tester);
     await tester.tap(find.text('À rendre'));
     await settle(tester);
     expect(find.text('Bibliothèque (1)'), findsOneWidget);
@@ -165,17 +166,204 @@ void main() {
     await close(tester);
   });
 
-  testWidgets('a record shows few buttons, the others behind More', (tester) async {
+  testWidgets('a record is one page: few buttons, the others in the menu', (tester) async {
     final id = await add('Livre');
     final book = (await db.bookDao.getBook(id))!;
-    await open(tester, Scaffold(body: SingleChildScrollView(child: FamilyCard(book: book))));
-    expect(find.text('Prêter'), findsOneWidget);
-    expect(find.text('Ma pile'), findsOneWidget);
+    await open(tester, BookDetailView(book: book));
+    for (final text in ['Commencer à lire', 'Lu', 'Ma pile', 'Prêter', 'Informations', 'Ajouter une note']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    // Said once, and nothing empty.
+    expect(find.text('Auteur'), findsOneWidget);
+    expect(find.text('—'), findsNothing);
     expect(find.text('Garder pour moi'), findsNothing);
-    await tester.tap(find.text('Plus…'));
+    await tester.tap(find.byTooltip('Autres actions'));
     await settle(tester);
-    expect(find.text('Garder pour moi'), findsOneWidget);
-    expect(find.text('C\'est un emprunt'), findsOneWidget);
+    for (final text in ['Rangement', 'Garder pour moi', 'C\'est un emprunt', 'Départ', 'Mettre à vendre']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    await tester.tapAt(const Offset(5, 5));
+    await settle(tester);
+    await tester.ensureVisible(find.text('Informations'));
+    await tester.tap(find.text('Informations'));
+    await settle(tester);
+    expect(find.text('C\'est un jeu'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('the record of a game has its plays', (tester) async {
+    final id = await add('Akropolis');
+    await tag(id, FamilyLibrary.gameCategory);
+    await FamilyLibrary.createTables(db);
+    await db.customStatement("INSERT INTO family_plays (id, book_id, at, players, winners, note, modified, active) "
+        "VALUES ('x', ?, 0, 'Ann\nBob', 'Bob', '', 0, 1)", [id]);
+    await open(tester, BookDetailView(book: (await db.bookDao.getBook(id))!));
+    expect(find.text('Joué'), findsOneWidget);
+    expect(find.text('Commencer à lire'), findsNothing);
+    expect(find.text('Parties (1)'), findsOneWidget);
+    expect(find.text('Ann, Bob\nGagné par Bob'), findsOneWidget);
+    await tester.ensureVisible(find.text('Noter une partie'));
+    await tester.tap(find.text('Noter une partie'));
+    await settle(tester);
+    expect(find.text('Qui a joué ?'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('scanning: options never close the page, and are all kept', (tester) async {
+    AddOutcome? outcome;
+    await open(
+        tester,
+        Builder(
+            builder: (context) => TextButton(
+                onPressed: () async => outcome = await Navigator.push<AddOutcome>(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => AddItemView(
+                            code: '9782070612758',
+                            lookup: (code) async => (
+                                  book: BookSearchResult(
+                                      title: 'Le phare du nord',
+                                      authors: const ['Anna Morel'],
+                                      isbn: code,
+                                      source: 'BnF',
+                                      series: 'Les îles perdues',
+                                      seriesNumber: 2),
+                                  game: null,
+                                  failed: false
+                                )))),
+                child: const Text('scan'))));
+    await tester.tap(find.text('scan'));
+    await settle(tester);
+    expect(find.text('Le phare du nord'), findsOneWidget);
+    expect(find.textContaining('Les îles perdues, tome 2'), findsOneWidget);
+    for (final text in ['Emprunté', 'À nous', 'Je l\'ai lu', 'Je le commence', 'Dans ma pile', 'À acheter']) {
+      await tester.ensureVisible(find.text(text));
+      await tester.pump();
+      await tester.tap(find.text(text));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('Enregistrer'), findsOneWidget, reason: text);
+    }
+    // Nothing is started, or put in the pile, before it is bought.
+    expect(find.text('Je le commence'), findsNothing);
+    await tester.ensureVisible(find.text('Emprunté'));
+    await tester.tap(find.text('Emprunté'));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.textContaining('Retour le'), findsOneWidget);
+    await tester.tap(find.text('Enregistrer'));
+    await settle(tester);
+    expect(find.text('Indique à qui il est.'), findsOneWidget);
+    expect(outcome, isNull);
+    await close(tester);
+  });
+
+  testWidgets('scanning: what was chosen is saved, ready for the next scan', (tester) async {
+    AddOutcome? outcome;
+    await open(
+        tester,
+        Builder(
+            builder: (context) => TextButton(
+                onPressed: () async => outcome = await Navigator.push<AddOutcome>(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) => AddItemView(
+                            code: '9782070612758',
+                            defaults: const AddDefaults(added: 2),
+                            lookup: (code) async => (
+                                  book: BookSearchResult(
+                                      title: 'Trouvé', authors: const ['Anna Morel'], isbn: code, source: 'BnF'),
+                                  game: null,
+                                  failed: false
+                                )))),
+                child: const Text('scan'))));
+    await tester.tap(find.text('scan'));
+    await settle(tester);
+    expect(find.text('2 ajouté(s)'), findsOneWidget);
+    await tester.ensureVisible(find.text('Dans ma pile'));
+    await tester.tap(find.text('Dans ma pile'));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Enregistrer et scanner le suivant'));
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+    });
+    await settle(tester);
+    expect((outcome!.next, outcome!.keep.added, outcome!.keep.target), (true, 3, AddTarget.library));
+    final rows = await tester.runAsync(() => db.customSelect(
+        'SELECT b.title, b.author, b.isbn, p.active FROM books b JOIN family_pile p ON p.book_id = b.id').get());
+    expect(rows!.single.data, {'title': 'Trouvé', 'author': 'Anna Morel', 'isbn': '9782070612758', 'active': 1});
+    await close(tester);
+  });
+
+  testWidgets('four tabs, and the way to the shelves and back', (tester) async {
+    await loan(await add('En retard'), 'Bibliothèque', DateTime(2020, 1, 1));
+    await open(tester, const LibraryView());
+    expect(find.byType(NavigationDestination), findsNWidgets(4));
+    // One loan is late.
+    expect(find.descendant(of: find.byType(Badge), matching: find.text('1')), findsWidgets);
+    for (final tab in ['Ludothèque', 'Suivi', 'Plus']) {
+      await tester.tap(find.text(tab).last);
+      await settle(tester);
+    }
+    await tester.tap(find.text('Étagères'));
+    await settle(tester);
+    expect(find.text('Synchroniser'), findsNothing);
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    expect(find.text('Synchroniser'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('scanning: an unknown book asks its title, one we have says so', (tester) async {
+    Future<AddLookup> nothing(String code) async => (book: null, game: null, failed: false);
+    await open(tester, AddItemView(code: '9782070612758', lookup: nothing));
+    expect(find.textContaining('Livre introuvable'), findsOneWidget);
+    await tester.tap(find.text('Enregistrer'));
+    await settle(tester);
+    expect(find.text('Écris d\'abord le titre.'), findsOneWidget);
+    final id = await add('Déjà là');
+    await db.customStatement("UPDATE books SET isbn = '9782070612758' WHERE id = ?", [id]);
+    await open(tester, AddItemView(code: '9782070612758', lookup: nothing));
+    expect(find.text('Vous l\'avez déjà'), findsOneWidget);
+    expect(find.text('Prêter'), findsOneWidget);
+    expect(find.text('Scanner le suivant'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('tracking: one line per list, and the volumes of a series together', (tester) async {
+    for (final n in [3, 10]) {
+      final id = await add('Cycle $n');
+      await tag(id, 'Cycle', type: TagType.collection, number: n);
+      await tag(id, FamilyLibrary.wishCategory);
+      await tag(id, FamilyLibrary.newVolumeCategory);
+    }
+    await loan(await add('En retard'), 'Bibliothèque', DateTime(2020, 1, 1));
+    await open(tester, const FamilyView());
+    for (final text in ['À rendre', 'Ma pile', 'Mes séries', 'À acheter', 'Prêtés', 'À vendre']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    expect(find.text('1 en retard'), findsOneWidget);
+    expect(find.text('2 nouveau(x) tome(s)'), findsOneWidget);
+    await tester.tap(find.text('À acheter'));
+    await settle(tester);
+    await tester.tap(find.text('Cycle'));
+    await settle(tester);
+    expect(find.text('Cycle 3'), findsOneWidget);
+    expect(find.text('On ne suit plus cette série'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    await tester.tap(find.text('Mes séries'));
+    await settle(tester);
+    expect(find.text('Série terminée'), findsOneWidget);
+    await tester.tap(find.byTooltip('Que faire avec cette série'));
+    await settle(tester);
+    expect(find.text('Vérifier maintenant'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('the More page opens', (tester) async {
+    await open(tester, const MoreView());
+    for (final text in ['Je l\'ai déjà ?', 'Étagères', 'Statistiques', 'Réglages', 'Corbeille']) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
     await close(tester);
   });
 
@@ -208,7 +396,8 @@ void main() {
     await tester.ensureVisible(find.text('Autres façons d\'ajouter'));
     await tester.tap(find.text('Autres façons d\'ajouter'));
     await settle(tester);
-    expect(find.text('Plusieurs à la suite'), findsOneWidget);
+    expect(find.text('Ajouter des tomes'), findsOneWidget);
+    expect(find.text('Plusieurs à la suite'), findsNothing);
     await open(tester, const SettingsView());
     expect(find.text('Corbeille'), findsOneWidget);
     await close(tester);

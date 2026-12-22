@@ -5,10 +5,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../controllers/family_library_controller.dart';
 import '../../services/family_library.dart';
+import '../../services/permission_service.dart';
 import '../../services/series_check_service.dart';
 import '../../utils/book_groups.dart' show numberRanges;
 import '../settings/sections/family_section.dart' show familyText;
-import 'family_add_flow.dart' show runWaiting;
+import 'family_add_flow.dart' show addVolumes, completeSeries, runWaiting;
 import 'family_dialogs.dart';
 import 'group_books_view.dart';
 
@@ -67,6 +68,118 @@ Future<void> checkSeries(BuildContext context, WidgetRef ref, SeriesInfo series)
   if (answer != null) await library.setSeries(series.name, total: answer.$1, finished: answer.$2);
 }
 
+/// Opens the search page of Bedetheque: there is no public access to its data,
+/// so the app only leads there.
+Future<void> openBedetheque(String series) => PermissionService.openWebPage(
+    Uri.https('www.bedetheque.com', '/search/tout', {'RechTexte': series, 'RechWhere': '0'}).toString());
+
+/// Asks before throwing away the volumes offered by the weekly check.
+Future<void> stopFollowing(BuildContext context, WidgetRef ref, String series) async {
+  String t(String fr, String en) => familyText(context, fr, en);
+  final sure = await showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text(t('Ne plus suivre $series ?', 'Stop following $series?')),
+      content: Text(t(
+          'Les nouveaux tomes ne seront plus proposés, et ceux que l\'app a ajoutés quittent « À acheter ». Vos tomes restent.',
+          'New volumes are no longer offered, and those the app added leave "To buy". Your volumes stay.')),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context, false), child: Text(t('Annuler', 'Cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(context, true), child: Text(t('Ne plus suivre', 'Stop'))),
+      ],
+    ),
+  );
+  if (sure == true) await ref.read(familyLibraryProvider).stopFollowing(series);
+}
+
+/// Everything that can be done with a series, by name rather than by icon.
+class SeriesMenu extends ConsumerWidget {
+  final SeriesInfo series;
+  const SeriesMenu(this.series, {super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final root = Navigator.of(context, rootNavigator: true);
+    return PopupMenuButton<VoidCallback>(
+      tooltip: t('Que faire avec cette série', 'What to do with this series'),
+      onSelected: (run) => run(),
+      itemBuilder: (_) => [
+        for (final (icon, label, run) in <(IconData, String, VoidCallback)>[
+          (Icons.playlist_add, t('Ajouter des tomes', 'Add volumes'), () => addVolumes(root, series: series)),
+          (Icons.sync, t('Compléter les fiches', 'Complete records'), () => completeSeries(root, series.name)),
+          (Icons.fact_check_outlined, t('Vérifier maintenant', 'Check now'), () => checkSeries(context, ref, series)),
+          if (series.isComic)
+            (Icons.open_in_new, t('Voir sur Bedetheque', 'See on Bedetheque'), () => openBedetheque(series.name)),
+          if (!series.finished)
+            series.follow.stopped
+                ? (
+                    Icons.notifications_active_outlined,
+                    t('Suivre à nouveau', 'Follow again'),
+                    () => ref.read(familyLibraryProvider).setFollow(series.name, stopped: false)
+                  )
+                : (
+                    Icons.notifications_off_outlined,
+                    t('Ne plus suivre', 'Stop following'),
+                    () => stopFollowing(context, ref, series.name)
+                  ),
+        ])
+          PopupMenuItem(
+              value: run,
+              child: Row(children: [Icon(icon, size: 20), const SizedBox(width: 12), Flexible(child: Text(label))])),
+      ],
+    );
+  }
+}
+
+/// The box "finished" and the number of volumes, always at hand.
+class SeriesFinished extends ConsumerWidget {
+  final SeriesInfo series;
+  const SeriesFinished(this.series, {super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final library = ref.read(familyLibraryProvider);
+    final checked = series.follow.checked;
+    final source = series.follow.source;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            FilterChip(
+              label: Text(t('Série terminée', 'Series finished')),
+              selected: series.finished,
+              onSelected: (v) => library.setSeries(series.name, total: series.total, finished: v),
+            ),
+            TextButton(
+              onPressed: () async {
+                final answer = await askSeries(context, series);
+                if (answer != null) await library.setSeries(series.name, total: answer.$1, finished: answer.$2);
+              },
+              child: Text(series.total == null
+                  ? t('Tomes parus : ?', 'Volumes out: ?')
+                  : t('Tomes parus : ${series.total}', 'Volumes out: ${series.total}')),
+            ),
+          ],
+        ),
+        if (series.follow.stopped && !series.finished)
+          Text(t('Plus suivie : pas de nouveaux tomes proposés', 'Not followed: no new volumes offered'),
+              style: Theme.of(context).textTheme.bodySmall)
+        else if (checked != null && !series.finished)
+          Text(
+              source.isEmpty
+                  ? t('Vérifiée le ${formatDay(context, checked)}, inconnue des catalogues',
+                      'Checked on ${formatDay(context, checked)}, unknown to the catalogues')
+                  : t('Vérifiée le ${formatDay(context, checked)} ($source)', 'Checked on ${formatDay(context, checked)} ($source)'),
+              style: Theme.of(context).textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
 /// One line per series that is not complete, to open at the bookshop.
 class MissingVolumesView extends ConsumerWidget {
   const MissingVolumesView({super.key});
@@ -89,8 +202,8 @@ class MissingVolumesView extends ConsumerWidget {
                       return Padding(
                         padding: const EdgeInsets.all(16),
                         child: Text(t(
-                            'Une série sans nombre de tomes ne montre que ses trous. « Vérifier la série », dans Suivi > Mes séries, va plus loin.',
-                            'A series without a number of volumes only shows its gaps. "Check the series", in Tracking > Series, goes further.')),
+                            'Une série sans nombre de tomes ne montre que ses trous. « Vérifier maintenant », dans Suivi > Mes séries, va plus loin.',
+                            'A series without a number of volumes only shows its gaps. "Check now", in Tracking > Series, goes further.')),
                       );
                     }
                     final s = series[index];

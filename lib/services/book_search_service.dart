@@ -173,6 +173,9 @@ class BookSearchService {
     if (candidate.publishYear != null) score += 50.0;
     if (candidate.pageCount != null) score += 50.0;
 
+    // The BnF describes the French edition itself.
+    if (candidate.source == 'BnF' && preferredLanguage?.toLowerCase().startsWith('fr') == true) score += 400.0;
+
     // 6. Self-publishing / Vanity publisher penalty
     if (_isSelfPublished(candidate.publisher)) {
       score -= 500.0;
@@ -207,9 +210,14 @@ class BookSearchService {
       return;
     }
 
-    // The BnF is always asked for a precise ISBN, next to the chosen servers.
+    // The BnF is always asked, next to the chosen servers.
     final searches = <(String, Future<List<BookSearchResult>>)>[
-      if (query.hasIsbn) ('bnf', BnfService.getByIsbn(query.isbn!).then((r) => [?r])),
+      (
+        'bnf',
+        query.hasIsbn
+            ? BnfService.getByIsbn(query.isbn!).then((r) => [?r])
+            : BnfService.search(title: query.title ?? query.rawQuery, author: query.author, publisher: query.publisher)
+      ),
       for (final server in servers)
         (server.name, _performServerSearch(server, query, googleApiKey, preferredLanguage)),
     ];

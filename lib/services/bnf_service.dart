@@ -40,6 +40,36 @@ class BnfService {
     return parse(utf8.decode(response.bodyBytes, allowMalformed: true), clean);
   }
 
+  /// Finds books by title, author or publisher. An author typed as a title is
+  /// found too. Throws when the service is unreachable.
+  static Future<List<BookSearchResult>> search({String? title, String? author, String? publisher, http.Client? client}) async {
+    String clean(String? text) => (text ?? '').replaceAll(RegExp(r'["\\]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+    // "Naruto tome 3": the number is compared afterwards.
+    final volume = RegExp(r'[,:;-]?\s*\b(?:tome|t\.|volume|vol\.?|n°)\s*(\d+)\b', caseSensitive: false);
+    final number = int.tryParse(volume.firstMatch(title ?? '')?.group(1) ?? '');
+    final (name, writer, house) = (clean((title ?? '').replaceAll(volume, ' ')), clean(author), clean(publisher));
+    final parts = [
+      if (name.isNotEmpty) writer.isEmpty ? '(bib.title all "$name" or bib.author all "$name")' : 'bib.title all "$name"',
+      if (writer.isNotEmpty) 'bib.author all "$writer"',
+      if (house.isNotEmpty) 'bib.publisher all "$house"',
+    ];
+    if (name.isEmpty && writer.isEmpty) return const [];
+    final uri = Uri.https('catalogue.bnf.fr', '/api/SRU', {
+      'version': '1.2',
+      'operation': 'searchRetrieve',
+      'maximumRecords': '50',
+      'recordSchema': 'unimarcXchange',
+      'query': '${parts.join(' and ')} and bib.doctype any "a"',
+    });
+    final response = await (client ?? sharedHttpClient).get(uri, headers: kDefaultHeaders).timeout(_timeout);
+    if (response.statusCode != 200) throw http.ClientException('HTTP ${response.statusCode}', uri);
+    final found = [
+      for (final record in _records(utf8.decode(response.bodyBytes, allowMalformed: true))) ?_parseRecord(record, null),
+    ];
+    final exact = [if (number != null) for (final r in found) if (r.seriesNumber == number) r];
+    return exact.isEmpty ? found : exact;
+  }
+
   /// Every known edition of the volumes of [series], by volume number.
   ///
   /// Searched by title and publisher rather than author, because long series

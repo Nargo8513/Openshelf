@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../controllers/book_selection_controller.dart';
 import '../../controllers/books_controller.dart';
+import '../../controllers/family_library_controller.dart';
 import '../../services/database.dart';
 import '../../services/family_library.dart';
 import '../../utils/book_groups.dart';
@@ -11,6 +12,7 @@ import '../../widgets/selection_app_bar.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'bulk_actions.dart';
 import 'library_browser.dart';
+import 'series_check.dart' show SeriesFinished, SeriesMenu;
 
 /// A page with its own list of books, where several can be selected.
 class _SelectionPage extends ConsumerWidget {
@@ -50,6 +52,12 @@ class SeriesBooksView extends ConsumerWidget {
         ? null
         : seriesEntries(books).where((g) => foldText(g.name) == foldText(name)).firstOrNull;
     final volumes = group?.books ?? const <Book>[];
+    final info = ref
+        .watch(familyDataProvider)
+        .value
+        ?.series
+        .where((s) => foldText(s.name) == foldText(name))
+        .firstOrNull;
     final numbers = {for (final b in volumes) ?b.collectionNumber};
     final last = numbers.isEmpty ? 0 : numbers.reduce((a, b) => a > b ? a : b);
     final missing = [for (var n = 1; n < last; n++) if (!numbers.contains(n)) n];
@@ -95,7 +103,12 @@ class SeriesBooksView extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 if (lines.isNotEmpty)
-                  Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 8), child: Text(lines.join('\n'))),
+                  Padding(padding: const EdgeInsets.fromLTRB(16, 4, 16, 0), child: Text(lines.join('\n'))),
+                if (info != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 4, 4),
+                    child: Row(children: [Expanded(child: SeriesFinished(info)), SeriesMenu(info)]),
+                  ),
                 Expanded(
                   child: LibraryBrowser(
                       groups: [for (final b in volumes) BookGroup(titleKey(b.title), b.title, [b])], numbered: true),

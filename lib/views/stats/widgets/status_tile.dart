@@ -31,7 +31,7 @@ class StatusDistributionTile extends ConsumerWidget {
                 children: [
                   WidgetHeader(title: context.l10n.statsStatusTitle, icon: Icons.pie_chart_outline),
                   const Spacer(),
-                  ...ReadingStatus.values.map((s) => Padding(
+                  ...const [ReadingStatus.reading, ReadingStatus.read, ReadingStatus.abandoned].map((s) => Padding(
                     padding: EdgeInsets.only(bottom: 2 * scale),
                     child: Row(
                       children: [

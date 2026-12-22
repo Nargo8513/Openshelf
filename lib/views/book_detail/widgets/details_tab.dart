@@ -6,25 +6,27 @@ import '../../../l10n/l10n_extension.dart';
 import '../../../controllers/read_history_controller.dart';
 import '../../../controllers/books_controller.dart';
 import '../../../controllers/ownership_controller.dart';
-import '../../../widgets/status_chip_field.dart';
-import '../../../widgets/read_only_field.dart';
 import '../../../widgets/section_header.dart';
+import '../../../widgets/tag_chip.dart';
+import '../../../models/extensions/book_format_ext.dart';
+import '../../../services/family_library.dart';
+import '../../../utils/book_classes.dart';
+import '../../settings/sections/family_section.dart' show familyText;
 import '../../../models/extensions/ownership_status_ext.dart';
 import '../../shelves/shelf_books_view.dart';
 import '../../../utils/media_progress.dart';
 import '../../../controllers/reading_log_controller.dart';
 
-class DetailsTab extends ConsumerWidget {
+/// Everything there is to know about a book, only where there is something.
+class RecordDetails extends ConsumerWidget {
   final Book book;
-  final VoidCallback onTapNotes;
-  final VoidCallback onStartNewReading;
+  final bool game;
   final Function(ReadHistoryData) onLongPressHistory;
   final Function(OwnershipLogData) onLongPressOwnership;
-  const DetailsTab({
+  const RecordDetails({
     super.key,
     required this.book,
-    required this.onTapNotes,
-    required this.onStartNewReading,
+    this.game = false,
     required this.onLongPressHistory,
     required this.onLongPressOwnership,
   });
@@ -32,249 +34,58 @@ class DetailsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final historyAsync = ref.watch(readHistoryProvider(book.id));
-    final ownershipAsync = ref.watch(ownershipLogProvider(book.id));
+    final history = ref.watch(readHistoryProvider(book.id)).value ?? const <ReadHistoryData>[];
+    final log = ref.watch(ownershipLogProvider(book.id)).value ?? const <OwnershipLogData>[];
     final logs = ref.watch(bookLogsProvider(book.id)).value ?? const <ReadingLogData>[];
-
-    return historyAsync.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => Center(child: Text(e.toString())),
-      data: (history) {
-        return ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ReadOnlyField(label: context.l10n.fieldIsbn, value: book.isbn ?? '—'),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: ReadOnlyField(
-                    label: context.l10n.fieldYear,
-                    value: book.publishYear?.toString() ?? '—',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ReadOnlyField(label: context.l10n.fieldLanguage, value: book.language ?? '—'),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: StatusChipField(
-                    label: context.l10n.fieldOwnershipStatus,
-                    value: book.ownershipStatus.label(context),
-                    icon: book.ownershipStatus.icon,
-                    color: book.ownershipStatus.color,
-                    onTap: () {
-                      // TODO: Navigate to filtered view for ownership status
-                    },
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            if (book.originalTitle != null && book.originalTitle!.isNotEmpty) ...[
-              ReadOnlyField(label: context.l10n.fieldOriginalTitle, value: book.originalTitle!),
-              const SizedBox(height: 20),
-            ],
-            if ((book.originalLanguage != null && book.originalLanguage!.isNotEmpty) || 
-                (book.translator != null && book.translator!.isNotEmpty)) ...[
-              Row(
+    final tags = [
+      for (final t in ref.watch(bookTagsProvider(book.id)).value ?? const <Tag>[])
+        if (!FamilyLibrary.isInternal(t.name) && !BookClass.isClass(t.name)) t,
+    ];
+    final day = DateFormat.yMd(Localizations.localeOf(context).toString());
+    final l10n = context.l10n;
+    final fields = <(String, String?)>[
+      if (!game) (l10n.fieldPublisher, book.publisher),
+      (l10n.fieldYear, book.publishYear?.toString()),
+      if (!game && (book.totalPages ?? 0) > 0) (l10n.bookDetailFieldPages, '${book.totalPages}'),
+      (game ? familyText(context, 'Code-barres', 'Barcode') : l10n.fieldIsbn, book.isbn),
+      (l10n.fieldLanguage, book.language),
+      (l10n.fieldTranslator, book.translator),
+      (l10n.fieldOriginalTitle, book.originalTitle),
+      (l10n.fieldOriginalLanguage, book.originalLanguage),
+      if (!game && book.bookFormat != null) (l10n.bookDetailFieldFormat, book.bookFormat.label(context)),
+      if (book.copies > 1) (l10n.fieldCopies, '${book.copies}'),
+      (l10n.bookDetailFieldAdded, day.format(book.createdAt)),
+    ];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (label, value) in fields)
+          if (value != null && value.trim().isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 5),
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (book.originalLanguage != null && book.originalLanguage!.isNotEmpty)
-                    Expanded(
-                      child: ReadOnlyField(label: context.l10n.fieldOriginalLanguage, value: book.originalLanguage!),
-                    ),
-                  if (book.originalLanguage != null && book.originalLanguage!.isNotEmpty && 
-                      book.translator != null && book.translator!.isNotEmpty)
-                    const SizedBox(width: 16),
-                  if (book.translator != null && book.translator!.isNotEmpty)
-                    Expanded(
-                      child: ReadOnlyField(label: context.l10n.fieldTranslator, value: book.translator!),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 24),
-            ],
-
-            SectionHeader(label: context.l10n.fieldCollection),
-            const SizedBox(height: 8),
-            Consumer(builder: (context, ref, _) {
-              final collectionsAsync = ref.watch(bookCollectionsProvider(book.id));
-              return collectionsAsync.maybeWhen(
-                data: (list) {
-                  if (list.isEmpty) {
-                    if (book.collectionName != null && book.collectionName!.isNotEmpty) {
-                       return Text(book.collectionName!, style: Theme.of(context).textTheme.bodyLarge);
-                    }
-                    return Text('—', style: Theme.of(context).textTheme.bodyLarge);
-                  }
-                  
-                  return Column(
-                    children: list.map((item) {
-                      final collection = item.$1;
-                      final number = item.$2;
-                      
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 8.0),
-                        child: GestureDetector(
-                          onTap: () => Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => TagBooksView(tag: collection),
-                            ),
-                          ),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                            decoration: BoxDecoration(
-                              color: colorScheme.surface,
-                              border: Border.all(
-                                color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 48,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Center(
-                                    child: Text(
-                                      number?.toString() ?? '#',
-                                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                        fontWeight: FontWeight.bold,
-                                        color: colorScheme.onSurface.withValues(alpha: 0.5),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        collection.name,
-                                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Consumer(builder: (context, ref, _) {
-                                        final countAsync = ref.watch(booksByCollectionProvider(collection.id));
-                                        return countAsync.maybeWhen(
-                                          data: (list) => Text(
-                                            context.l10n.imprintBookCount(list.length),
-                                            style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                                              color: colorScheme.outline,
-                                            ),
-                                          ),
-                                          orElse: () => const SizedBox.shrink(),
-                                        );
-                                      }),
-                                    ],
-                                  ),
-                                ),
-                                Icon(Icons.chevron_right, color: colorScheme.outline, size: 20),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    }).toList(),
-                  );
-                },
-                orElse: () => Text(book.collectionName ?? '—', style: Theme.of(context).textTheme.bodyLarge),
-              );
-            }),
-
-            const SizedBox(height: 24),
-
-            // Personal Notes
-            GestureDetector(
-              onTap: onTapNotes,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      SectionHeader(label: context.l10n.bookDetailFieldPersonalNotes),
-                      const SizedBox(width: 4),
-                      Icon(
-                        Icons.edit_outlined,
-                        size: 12,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Container(
-                    width: double.infinity,
-                    constraints: const BoxConstraints(minHeight: 100),
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceContainerHighest
-                          .withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: Theme.of(context).colorScheme.outlineVariant,
-                      ),
-                    ),
-                    child: Text(
-                      book.notes ?? context.l10n.bookDetailNotesEmpty,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: book.notes == null
-                            ? Theme.of(context).colorScheme.outline
-                            : null,
-                      ),
-                    ),
-                  ),
+                  SizedBox(
+                      width: 116, child: Text(label, style: TextStyle(color: colorScheme.onSurfaceVariant))),
+                  Expanded(child: SelectableText(value)),
                 ],
               ),
             ),
-            const SizedBox(height: 20),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: ReadOnlyField(
-                    label: context.l10n.bookDetailFieldAdded,
-                    value: DateFormat.yMd(Localizations.localeOf(context).toString()).format(book.createdAt),
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: ReadOnlyField(
-                    label: context.l10n.fieldCopies,
-                    value: '${book.copies}',
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 24),
-
-            // Reading History Section
+        if (tags.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final tag in tags)
+              TagChip(
+                  label: tag.name,
+                  colorHex: tag.color,
+                  onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => TagBooksView(tag: tag)))),
+          ]),
+        ],
+        if (history.isNotEmpty) ...[
+          const SizedBox(height: 20),
             SectionHeader(label: context.l10n.bookDetailReadHistoryTitle),
             const SizedBox(height: 8),
-            if (history.isEmpty)
-              Text('—', style: Theme.of(context).textTheme.bodyLarge)
-            else
               Container(
                 decoration: BoxDecoration(
                   color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
@@ -344,18 +155,12 @@ class DetailsTab extends ConsumerWidget {
                   }).toList(),
                 ),
               ),
-
-            const SizedBox(height: 24),
-
-            // Ownership History Section
-            SectionHeader(label: context.l10n.ownershipHistoryTitle),
-            const SizedBox(height: 8),
-            ownershipAsync.when(
-              loading: () => const SizedBox.shrink(),
-              error: (_, _) => const Text('—'),
-              data: (log) {
-                if (log.isEmpty) return Text('—', style: Theme.of(context).textTheme.bodyLarge);
-                return Container(
+        ],
+        if (log.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          SectionHeader(label: context.l10n.ownershipHistoryTitle),
+          const SizedBox(height: 8),
+                Container(
                   decoration: BoxDecoration(
                     color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(12),
@@ -405,31 +210,15 @@ class DetailsTab extends ConsumerWidget {
                       );
                     }).toList(),
                   ),
-                );
-              },
-            ),
-
-            const SizedBox(height: 24),
-
-            // Start New Reading Button
-            if (book.status != ReadingStatus.reading)
-              Padding(
-                padding: const EdgeInsets.only(top: 8.0),
-                child: OutlinedButton.icon(
-                  onPressed: onStartNewReading,
-                  icon: const Icon(Icons.add, size: 18),
-                  label: Text(context.l10n.bookDetailStartNewReadingButton),
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(double.infinity, 48),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                  ),
                 ),
-              ),
-
-            const SizedBox(height: 32),
-          ],
-        );
-      },
+        ],
+        if (history.isNotEmpty || log.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(familyText(context, 'Appuie longtemps sur une ligne pour la corriger.', 'Long press a line to correct it.'),
+                style: Theme.of(context).textTheme.bodySmall),
+          ),
+      ],
     );
   }
 }

@@ -18,16 +18,14 @@ import '../../utils/game_draw.dart';
 import '../../utils/text_fold.dart';
 import '../../widgets/add_entity_fab.dart';
 import '../../widgets/book_cover.dart';
-import '../../widgets/read_only_field.dart';
 import '../book_detail/book_detail_view.dart';
-import '../book_detail/widgets/family_card.dart';
-import '../book_form/widgets/form_components.dart' show RatingSelector;
 import '../settings/sections/family_section.dart' show familyText;
 import 'bgg_widgets.dart';
 import 'family_dialogs.dart';
 import 'game_draw_view.dart';
 import 'game_picker_view.dart';
 import 'library_browser.dart' show LetterRail;
+import 'sync_status.dart';
 import 'package:drift/drift.dart' show Value;
 
 /// "2-4 joueurs · 45 min · 10+", from what is known.
@@ -119,7 +117,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
       rows.add(_GameRow(g.book.title, [g], game: g, extensions: extensions));
     }
     for (final group in collections.values) {
-      group.sort((a, b) => foldText(a.book.title).compareTo(foldText(b.book.title)));
+      group.sort((a, b) => naturalKey(a.book.title).compareTo(naturalKey(b.book.title)));
       rows.add(group.length == 1
           ? _GameRow(group.single.book.title, group, game: group.single, extensions: family.extensionsOf(group.single))
           : _GameRow(group.first.gameCollection!, group));
@@ -180,6 +178,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
       appBar: AppBar(
         title: Text(only ?? t('Ludothèque', 'Games')),
         actions: [
+          const SyncAlert(),
           if (only == null)
             TextButton.icon(
               onPressed: () => Navigator.push(context,
@@ -219,6 +218,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
           }
           final list = CustomScrollView(
             controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
               SliverToBoxAdapter(
                 child: Column(
@@ -314,7 +314,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
           );
           return Stack(
             children: [
-              list,
+              PullToSync(child: list),
               if (rail)
                 Positioned(
                   right: 0,
@@ -375,62 +375,6 @@ class ChipRow<T> extends StatelessWidget {
           ],
         ),
       );
-}
-
-/// Details of a game: no pages, translator or reading progress.
-class GameTab extends ConsumerWidget {
-  final Book book;
-  const GameTab({super.key, required this.book});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final family = ref.watch(familyDataProvider).value;
-    final item = family?.items.where((i) => i.book.id == book.id).firstOrNull;
-    final game = item?.game ?? const GameDetails();
-    final extensions = item == null ? const <FamilyItem>[] : family!.extensionsOf(item);
-    final summary = gameSummary(context, game);
-    final db = ref.read(databaseProvider);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        FamilyCard(book: book, game: true),
-        for (final extension in extensions)
-          ListTile(
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.extension_outlined),
-            title: Text(extension.book.title),
-            subtitle: Text([gameSummary(context, extension.game), ?placeLabel(context, extension)]
-                .where((s) => s.isNotEmpty)
-                .join(' · ')),
-            onTap: () => Navigator.push(
-                context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: extension.book))),
-          ),
-        ReadOnlyField(
-            label: familyText(context, 'Joueurs, durée, âge', 'Players, time, age'), value: summary.isEmpty ? '—' : summary),
-        const SizedBox(height: 20),
-        if (book.author.trim().isNotEmpty) ...[
-          ReadOnlyField(label: familyText(context, 'Auteur ou éditeur', 'Author or publisher'), value: book.author),
-          const SizedBox(height: 20),
-        ],
-        if (book.description case final text? when text.isNotEmpty) ...[
-          ReadOnlyField(label: context.l10n.fieldDescription, value: text),
-          const SizedBox(height: 20),
-        ],
-        RatingSelector(
-          rating: book.rating,
-          onChanged: (rating) => (db.update(db.books)..where((b) => b.id.equals(book.id)))
-              .write(BooksCompanion(rating: Value(rating))),
-        ),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: () =>
-              Navigator.push(context, MaterialPageRoute<void>(builder: (_) => GameFormView(existing: book, game: game))),
-          icon: const Icon(Icons.edit_outlined),
-          label: Text(familyText(context, 'Modifier le jeu', 'Edit game')),
-        ),
-      ],
-    );
-  }
 }
 
 /// Adds or edits a game.

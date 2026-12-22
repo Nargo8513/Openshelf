@@ -7,6 +7,7 @@ import '../../../widgets/entity_field_selector.dart';
 import '../../../widgets/date_picker_field.dart';
 
 import 'form_components.dart';
+import '../../settings/sections/family_section.dart' show familyText;
 
 class DetailsTab extends ConsumerWidget {
   final TextEditingController notesCtrl;
@@ -226,7 +227,7 @@ class DetailsTab extends ConsumerWidget {
                       },
                     ),
                   ),
-                  IconButton(
+                  IconButton(tooltip: familyText(context, 'Enlever', 'Remove'),
                     icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
                     onPressed: () {
                       final newList = List<(Tag, int?)>.from(selectedCollections);

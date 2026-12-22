@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../l10n/l10n_extension.dart';
 import '../views/book_form/add_book_modal.dart';
-import '../views/family/family_add_flow.dart';
+import '../views/family/add_scan_view.dart' show scanAndAdd;
 
 /// A reusable FloatingActionButton that handles adding books or other entities.
 /// Supports a custom [onPressed] to override the default "Add Book" behavior.

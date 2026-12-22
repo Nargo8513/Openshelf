@@ -16,6 +16,7 @@ import 'widget_header.dart';
 import 'stats_scale_helper.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../utils/media_progress.dart';
+import '../../settings/sections/family_section.dart' show familyText;
 
 class GoalTile extends ConsumerStatefulWidget {
   final StatWidgetConfig config;
@@ -147,7 +148,7 @@ class _GoalTileState extends ConsumerState<GoalTile> {
                   icon: Icons.track_changes,
                   trailing: Material(
                     type: MaterialType.transparency,
-                    child: IconButton(
+                    child: IconButton(tooltip: familyText(context, 'Ajouter un objectif', 'Add a goal'),
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
@@ -196,7 +197,7 @@ class _GoalTileState extends ConsumerState<GoalTile> {
               children: [
                 Material(
                   type: MaterialType.transparency,
-                  child: IconButton(
+                  child: IconButton(tooltip: familyText(context, 'Ajouter un objectif', 'Add a goal'),
                     visualDensity: VisualDensity.compact,
                     padding: EdgeInsets.zero,
                     constraints: const BoxConstraints(),

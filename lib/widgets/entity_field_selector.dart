@@ -5,6 +5,7 @@ import '../controllers/database_provider.dart';
 import '../l10n/l10n_extension.dart';
 import 'tag_chip.dart';
 import 'tag_form_dialog.dart';
+import '../views/settings/sections/family_section.dart' show familyText;
 
 /// A field-based selector with chips for Tags, Imprints, or Collections.
 class EntityFieldSelector extends ConsumerStatefulWidget {
@@ -105,7 +106,7 @@ class _EntityFieldSelectorState extends ConsumerState<EntityFieldSelector> {
                       labelText: widget.label,
                       prefixIcon: Icon(widget.icon),
                       border: const OutlineInputBorder(),
-                      suffixIcon: (!widget.useSquareButton) ? IconButton(
+                      suffixIcon: (!widget.useSquareButton) ? IconButton(tooltip: familyText(context, 'Ajouter', 'Add'),
                         icon: const Icon(Icons.add),
                         onPressed: () async {
                           final name = controller.text.trim();

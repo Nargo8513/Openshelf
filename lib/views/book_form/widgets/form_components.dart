@@ -8,6 +8,7 @@ import '../../../models/extensions/media_type_ext.dart';
 import '../../../utils/media_progress.dart';
 import '../../../models/extensions/ownership_status_ext.dart';
 import '../../../widgets/section_header.dart' as shared;
+import '../../settings/sections/family_section.dart' show familyText;
 
 class SectionHeader extends StatelessWidget {
   final String label;
@@ -75,7 +76,7 @@ class StatusSelector extends StatelessWidget {
     return Wrap(
       spacing: 8,
       runSpacing: 8,
-      children: ReadingStatus.values.map((status) {
+      children: ReadingStatus.values.where((s) => s != ReadingStatus.paused || s == selected).map((status) {
         final isSelected = selected == status;
         final color = status.color;
         
@@ -259,7 +260,7 @@ class RatingSelector extends StatelessWidget {
       children: [
         ...List.generate(5, (i) {
           final star = i + 1;
-          return IconButton(
+          return IconButton(tooltip: familyText(context, '$star étoile(s)', '$star star(s)'),
             icon: Icon(
               rating != null && rating! >= star
                   ? Icons.star

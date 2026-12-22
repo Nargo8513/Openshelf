@@ -7,6 +7,7 @@ import '../../services/book_search_service.dart';
 import '../../controllers/app_settings_controller.dart';
 import '../../l10n/l10n_extension.dart';
 import '../book_search/book_search_view.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 class SearchHistoryView extends ConsumerStatefulWidget {
   const SearchHistoryView({super.key});
@@ -252,7 +253,7 @@ class _SearchHistoryViewState extends ConsumerState<SearchHistoryView> {
                           tooltip: context.l10n.retry,
                           onPressed: _isRetrying ? null : () => _retryItem(item),
                         ),
-                      IconButton(
+                      IconButton(tooltip: familyText(context, 'Supprimer', 'Delete'),
                         icon: const Icon(Icons.delete_outline, color: Colors.grey),
                         onPressed: () => historyDao.deleteEntry(item.id),
                       ),

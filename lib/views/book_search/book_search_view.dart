@@ -4,6 +4,7 @@ import '../../controllers/book_search_controller.dart';
 import '../../l10n/l10n_extension.dart';
 import 'widgets/book_search_body.dart';
 import 'widgets/book_search_form.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 /// Screen for searching books across multiple online providers.
 class BookSearchView extends ConsumerStatefulWidget {
@@ -65,7 +66,7 @@ class _BookSearchViewState extends ConsumerState<BookSearchView> {
             listenable: controller,
             builder: (context, _) {
               if (!controller.hasAnyInput) return const SizedBox.shrink();
-              return IconButton(
+              return IconButton(tooltip: familyText(context, 'Tout effacer', 'Clear all'),
                 icon: const Icon(Icons.close),
                 onPressed: controller.clearAll,
               );

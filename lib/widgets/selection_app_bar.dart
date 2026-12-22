@@ -33,6 +33,7 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
       backgroundColor: colorScheme.surfaceContainerHighest,
       leading: BoxedIconButton(
         icon: Icons.close,
+        tooltip: familyText(context, 'Terminer', 'Done'),
         onPressed: () => selectionController.clear(),
       ),
       title: Text(
@@ -46,6 +47,9 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
         // Select All / Deselect All
         BoxedIconButton(
           icon: isAllSelected ? Icons.deselect : Icons.select_all,
+          tooltip: isAllSelected
+              ? familyText(context, 'Tout décocher', 'Select none')
+              : familyText(context, 'Tout cocher', 'Select all'),
           onPressed: () {
             selectionController.toggleAll(visibleBookIds);
           },
@@ -55,6 +59,7 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
         // Lend, move, mark as read, or edit the records
         BoxedIconButton(
           icon: Icons.checklist,
+          tooltip: familyText(context, 'Que faire avec la sélection', 'What to do with the selection'),
           onPressed: () => showBulkActions(context, selectedIds),
         ),
         const SizedBox(width: 8),
@@ -73,6 +78,7 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
         // Bulk Delete Action
         BoxedIconButton(
           icon: Icons.delete_outline,
+          tooltip: l10n.delete,
           onPressed: () => _confirmBulkDelete(context, ref, selectedIds.toList()),
         ),
         const SizedBox(width: 16),

@@ -103,7 +103,7 @@ class ShelfBooksView extends ConsumerWidget {
             ),
             toolbarHeight: 72,
             actions: [
-              IconButton(
+              IconButton(tooltip: familyText(context, 'Liste ou grille', 'List or grid'),
                 icon: Consumer(builder: (context, ref, _) {
                   final mode = ref.watch(displayPreferencesProvider.select((p) => p.viewMode));
                   return Icon(mode == LibraryViewMode.list ? Icons.grid_view : Icons.view_list);
@@ -189,7 +189,7 @@ class TagBooksView extends ConsumerWidget {
             ),
             toolbarHeight: 56,
             actions: [
-              IconButton(
+              IconButton(tooltip: familyText(context, 'Liste ou grille', 'List or grid'),
                 icon: Consumer(builder: (context, ref, _) {
                   final mode = ref.watch(displayPreferencesProvider.select((p) => p.viewMode));
                   return Icon(mode == LibraryViewMode.list ? Icons.grid_view : Icons.view_list);
@@ -346,7 +346,7 @@ class StatusBooksView extends ConsumerWidget {
             ),
             toolbarHeight: 56,
             actions: [
-              IconButton(
+              IconButton(tooltip: familyText(context, 'Liste ou grille', 'List or grid'),
                 icon: Consumer(builder: (context, ref, _) {
                   final mode = ref.watch(displayPreferencesProvider.select((p) => p.viewMode));
                   return Icon(mode == LibraryViewMode.list ? Icons.grid_view : Icons.view_list);

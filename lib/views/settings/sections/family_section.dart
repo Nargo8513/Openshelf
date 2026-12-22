@@ -6,6 +6,7 @@ import '../../../controllers/family_sync_controller.dart';
 import '../../../controllers/library_grouping_controller.dart';
 import '../../../services/webdav_client.dart';
 import '../../family/bulk_actions.dart' show askHome;
+import '../../family/sync_status.dart' show syncProblemText;
 import '../widgets/section_header.dart';
 
 /// Texts are kept here, in French and English, so this family edition never
@@ -41,21 +42,6 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
   }
 
   String _t(String fr, String en) => familyText(context, fr, en);
-
-  String _problem(SyncException e) => switch (e.problem) {
-        SyncProblem.network => _t('Pas de connexion. Nouvel essai à la prochaine ouverture.',
-            'No connection. It will retry the next time the app opens.'),
-        SyncProblem.credentials => _t('Adresse e-mail ou mot de passe refusé.', 'Email or password rejected.'),
-        SyncProblem.folder => _t('Dossier introuvable ou accès refusé. Vérifie son adresse.',
-            'Folder not found or access denied. Check its address.'),
-        SyncProblem.server => _t('La synchronisation a échoué (${e.detail ?? '?'}).', 'Sync failed (${e.detail ?? '?'}).'),
-        SyncProblem.badFile => _t('Un fichier de partage est illisible. Mettez les deux téléphones à la même version.',
-            'A shared file cannot be read. Install the same version on both phones.'),
-        SyncProblem.nameTaken => _t('Ce prénom est déjà utilisé par un autre téléphone. Arrête le partage et choisis-en un autre.',
-            'Another phone already uses this name. Stop sharing and pick another one.'),
-        SyncProblem.manyDeletions => _t('${e.detail} livres ont été supprimés sur l\'autre téléphone. Rien n\'a été effacé ici.',
-            '${e.detail} books were deleted on the other phone. Nothing was removed here.'),
-      };
 
   @override
   Widget build(BuildContext context) {
@@ -149,7 +135,7 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
         }
       }
     } on SyncException catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(_problem(e))));
+      if (mounted) messenger.showSnackBar(SnackBar(content: Text(syncProblemText(context, e))));
     } finally {
       if (mounted) setState(() => _browsing = false);
     }
@@ -267,7 +253,7 @@ class _FamilySectionState extends ConsumerState<FamilySection> {
           Text(_t('$postponed livre(s) en attente de leur couverture', '$postponed book(s) waiting for their cover')),
         if (state.error case final error?) ...[
           const SizedBox(height: 8),
-          Text(_problem(error), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          Text(syncProblemText(context, error), style: TextStyle(color: Theme.of(context).colorScheme.error)),
           if (error.problem == SyncProblem.manyDeletions)
             TextButton(
                 onPressed: () => controller.sync(acceptDeletions: true),

@@ -19,6 +19,7 @@ import '../../controllers/search_filters_controller.dart';
 import '../../controllers/shelf_creation_buffer_controller.dart';
 import '../../widgets/shelves_settings_menu.dart';
 import '../../controllers/library_navigation_controller.dart';
+import '../family/more_view.dart' show BackToMore;
 import '../family/publishers_list.dart';
 import '../family/read_by_shelves.dart';
 import '../settings/sections/family_section.dart' show familyText;
@@ -241,6 +242,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const BackToMore(color: Colors.white),
         title: Text(
           context.l10n.shelvesTitle,
           style: Theme.of(context).textTheme.headlineMedium?.copyWith(
@@ -255,6 +257,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
         actions: [
           BoxedIconButton(
             icon: Icons.settings_outlined,
+            tooltip: familyText(context, 'Affichage', 'Display'),
             onPressed: () => ShelvesSettingsMenu.show(context),
           ),
           const SizedBox(width: 16),

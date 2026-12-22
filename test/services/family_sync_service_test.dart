@@ -506,6 +506,29 @@ void main() {
     expect((await all(sonDb)).single.title, 'A');
   });
 
+  test('games played and followed series are shared, removals too', () async {
+    final library = FamilyLibrary(dadDb, now: () => clock);
+    final id = await add(dadDb, 'Akropolis');
+    await library.addPlay(id, id: 'p1', at: DateTime(2026, 1, 1), players: ['Ann', 'Bob'], winners: ['Bob'], note: '52-48');
+    await library.setFollow('Cycle', seen: 7, stopped: true);
+    await dad();
+    await son();
+    final there = FamilyLibrary(sonDb, now: () => clock);
+    final play = (await there.plays()).single;
+    expect(play.players, ['Ann', 'Bob']);
+    expect((play.winners.single, play.note), ('Bob', '52-48'));
+    final book = (await all(sonDb)).single;
+    expect(await there.plays(book.id), hasLength(1));
+    final follow = await sonDb.customSelect('SELECT * FROM family_follow').getSingle();
+    expect((follow.data['name'], follow.data['seen'], follow.data['stopped']), ('Cycle', 7, 1));
+
+    clock = clock.add(const Duration(minutes: 1));
+    await there.removePlay('p1');
+    await son();
+    await dad();
+    expect(await library.plays(), isEmpty);
+  });
+
   test('file names', () {
     expect(FamilySyncService.fileNameFor(' Éloïse M. '), 'openshelf-eloise-m.json');
     expect(FamilySyncService.fileNameFor('***'), 'openshelf-membre.json');

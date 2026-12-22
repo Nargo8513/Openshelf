@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../controllers/display_preferences_controller.dart';
 import '../models/display_preferences.dart';
 import '../l10n/l10n_extension.dart';
+import '../views/family/sync_status.dart' show SyncAlert;
+import '../views/settings/sections/family_section.dart' show familyText;
 import '../views/family/here_switch.dart';
 import 'display_settings_menu.dart';
 
@@ -45,8 +47,10 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
       ),
       toolbarHeight: 88,
       actions: [
+        const SyncAlert(),
         BoxedIconButton(
           icon: Icons.search,
+          tooltip: familyText(context, 'Chercher', 'Search'),
           isActive: searchVisible,
           onPressed: onSearchToggle,
         ),
@@ -55,12 +59,16 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
           icon: viewMode == LibraryViewMode.list
               ? Icons.grid_view
               : Icons.view_list,
+          tooltip: viewMode == LibraryViewMode.list
+              ? familyText(context, 'Afficher en grille', 'Show as a grid')
+              : familyText(context, 'Afficher en liste', 'Show as a list'),
           onPressed: controller.toggleViewMode,
           isActive: false,
         ),
         const SizedBox(width: 8),
         BoxedIconButton(
-          icon: Icons.settings_outlined,
+          icon: Icons.tune,
+          tooltip: familyText(context, 'Affichage', 'Display'),
           onPressed: () => DisplaySettingsMenu.show(context),
         ),
         const SizedBox(width: 16),
@@ -77,8 +85,12 @@ class BoxedIconButton extends StatelessWidget {
   final VoidCallback onPressed;
   final bool isActive;
 
+  /// Read aloud, and shown after a long press.
+  final String? tooltip;
+
   const BoxedIconButton({
     super.key,
+    this.tooltip,
     required this.icon,
     required this.onPressed,
     this.isActive = false,
@@ -98,6 +110,7 @@ class BoxedIconButton extends StatelessWidget {
       ),
       child: IconButton(
         icon: Icon(icon, size: 20),
+        tooltip: tooltip,
         onPressed: () {
           HapticFeedback.selectionClick();
           onPressed();

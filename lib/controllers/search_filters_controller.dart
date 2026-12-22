@@ -15,7 +15,10 @@ class SearchFiltersController extends Notifier<SearchFilters> {
     
     final statusStr = prefs.getString(_keyStatus);
     final status = statusStr != null 
-        ? ReadingStatus.values.where((v) => v.name == statusStr).firstOrNull 
+        // The others are no longer offered.
+        ? const [ReadingStatus.reading, ReadingStatus.read, ReadingStatus.abandoned]
+            .where((v) => v.name == statusStr)
+            .firstOrNull
         : null;
 
     return SearchFilters(status: status);

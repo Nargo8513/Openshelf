@@ -10,6 +10,7 @@ import '../../models/stats_widget.dart';
 import '../../l10n/l10n_extension.dart';
 import '../../widgets/add_entity_fab.dart';
 import '../../widgets/os_empty_state.dart';
+import '../family/more_view.dart' show BackToMore;
 import '../family/owned_card.dart';
 import 'widgets/pages_tile.dart';
 import 'widgets/streak_tile.dart';
@@ -25,6 +26,7 @@ import 'widgets/daily_reading_tile.dart';
 import 'widgets/listening_tile.dart';
 import 'widgets/heatmap_tile.dart';
 import 'widgets/books_read_tile.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 class StatsView extends ConsumerStatefulWidget {
   const StatsView({super.key});
@@ -80,6 +82,7 @@ class _StatsViewState extends ConsumerState<StatsView> {
 
     return Scaffold(
       appBar: AppBar(
+        leading: const BackToMore(),
         title: Text(
           context.l10n.navStats,
           style: theme.textTheme.headlineMedium?.copyWith(
@@ -92,6 +95,7 @@ class _StatsViewState extends ConsumerState<StatsView> {
         actions: [
           IconButton(
             icon: Icon(_isEditing ? Icons.check : Icons.edit_outlined),
+            tooltip: _isEditing ? context.l10n.done : context.l10n.edit,
             onPressed: () {
               HapticFeedback.selectionClick();
               setState(() => _isEditing = !_isEditing);
@@ -251,7 +255,7 @@ class _StatTile extends ConsumerWidget {
           Positioned(
             top: -4,
             right: -4,
-            child: IconButton(
+            child: IconButton(tooltip: familyText(context, 'Enlever', 'Remove'),
               icon: const CircleAvatar(
                 radius: 12,
                 backgroundColor: Colors.red,
@@ -274,7 +278,7 @@ class _StatTile extends ConsumerWidget {
     final available = _getAvailableSizes(type);
     if (available.length <= 1) return const SizedBox.shrink();
 
-    return IconButton(
+    return IconButton(tooltip: familyText(context, 'Agrandir ou réduire', 'Resize'),
       icon: Container(
         padding: const EdgeInsets.all(4),
         decoration: BoxDecoration(

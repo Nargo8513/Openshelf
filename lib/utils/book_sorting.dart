@@ -1,5 +1,6 @@
 import '../services/database.dart';
 import '../models/display_preferences.dart';
+import 'text_fold.dart';
 
 extension BookSortingExtension on List<Book> {
   /// Sorts the list of books based on user preferences.
@@ -28,6 +29,9 @@ extension BookSortingExtension on List<Book> {
       return (p == null || p.isEmpty) ? null : p.toLowerCase();
     }
 
+    final titles = {for (final b in this) b.id: _titleKey(b)};
+    int byTitle(Book a, Book b) => titles[a.id]!.compareTo(titles[b.id]!);
+
     sort((a, b) {
       for (final criteria in prefs.sortOrder) {
         final isAsc = prefs.sortDirections[criteria] ?? true;
@@ -35,7 +39,7 @@ extension BookSortingExtension on List<Book> {
 
         switch (criteria) {
           case 'title':
-            comparison = _directed(a.title.toLowerCase().compareTo(b.title.toLowerCase()), isAsc);
+            comparison = _directed(byTitle(a, b), isAsc);
             break;
           case 'author':
             comparison = _directed(a.author.toLowerCase().compareTo(b.author.toLowerCase()), isAsc);
@@ -68,9 +72,18 @@ extension BookSortingExtension on List<Book> {
 
         if (comparison != 0) return comparison;
       }
-      return 0;
+      return byTitle(a, b);
     });
   }
+}
+
+/// The volumes of one series follow their numbers, whatever comes after in
+/// their titles.
+String _titleKey(Book b) {
+  final series = foldText(b.collectionName ?? '');
+  final number = b.collectionNumber;
+  if (series.isNotEmpty && number != null && foldText(b.title).startsWith(series)) return naturalKey('$series $number');
+  return naturalKey(b.title);
 }
 
 int _directed(int comparison, bool isAsc) => isAsc ? comparison : -comparison;

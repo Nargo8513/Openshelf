@@ -4,6 +4,7 @@ import '../../l10n/l10n_extension.dart';
 import 'book_form_view.dart';
 import '../book_search/book_search_view.dart';
 import '../search_history/search_history_view.dart';
+import '../family/add_scan_view.dart';
 import '../family/family_add_flow.dart';
 import '../family/here_switch.dart';
 import '../family/loan_flow.dart';
@@ -83,7 +84,7 @@ class AddBookModal extends ConsumerWidget {
                 (
                   Icons.local_library_outlined,
                   t('Emprunter', 'Borrow'),
-                  t('Toute une pile, avec une seule date de retour', 'A whole pile, with one return date'),
+                  t('Un livre ou une pile, une seule date de retour', 'One book or a pile, one return date'),
                   scanAndBorrow
                 ),
                 (
@@ -98,6 +99,12 @@ class AddBookModal extends ConsumerWidget {
                   t('Scanner ce que vous rendez ou récupérez', 'Scan what goes back or comes back'),
                   scanAndReturn
                 ),
+                (
+                  Icons.help_outline,
+                  t('Je l\'ai déjà ?', 'Do we have it?'),
+                  t('Oui ou non, sans rien ajouter', 'Yes or no, nothing is added'),
+                  scanAndCheck
+                ),
               ])
                 _AddOption(icon: icon, title: title, subtitle: subtitle, onTap: () => _start(context, run)),
               Theme(
@@ -107,12 +114,6 @@ class AddBookModal extends ConsumerWidget {
                   title: Text(t('Autres façons d\'ajouter', 'Other ways to add')),
                   children: [
                     for (final (icon, title, subtitle, run) in [
-                      (
-                        Icons.document_scanner_outlined,
-                        t('Plusieurs à la suite', 'Several in a row'),
-                        t('Vos livres, avec type et genre choisis une fois', 'Your books, with type and genre chosen once'),
-                        scanManyOwn
-                      ),
                       (
                         Icons.playlist_add,
                         t('Ajouter des tomes', 'Add volumes'),

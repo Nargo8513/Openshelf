@@ -43,115 +43,95 @@ Future<void> offerAdvice(ScaffoldMessengerState messenger, ProviderContainer con
   ));
 }
 
-/// The books chosen to be read, the oldest first, then every other unread one.
+/// Starts a book, with a way back for a slip of the finger.
+Future<void> startBook(BuildContext context, WidgetRef ref, int bookId) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final done = familyText(context, 'Bonne lecture !', 'Enjoy your book!');
+  final cancel = familyText(context, 'Annuler', 'Undo');
+  final failed = familyText(context, 'La modification a échoué.', 'The change failed.');
+  try {
+    final undo = await ref.read(familyLibraryProvider).startReading(bookId);
+    if (undo == null || !messenger.mounted) return;
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(SnackBar(
+        content: Text(done),
+        duration: const Duration(seconds: 6),
+        persist: false,
+        action: SnackBarAction(label: cancel, onPressed: undo)));
+  } catch (e) {
+    debugPrint('Starting a book failed: $e');
+    if (messenger.mounted) messenger.showSnackBar(SnackBar(content: Text(failed)));
+  }
+}
+
+/// The books chosen to be read, the oldest first.
 class PileTab extends ConsumerWidget {
   final FamilyData family;
   const PileTab(this.family, {super.key});
-
-  /// Only the next volume of a series, with the number of those after it.
-  static List<(FamilyItem, int)> unread(FamilyData family) {
-    final groups = <String, List<FamilyItem>>{};
-    for (final item in family.items.where((i) => i.isUnread)) {
-      final book = item.book;
-      final series = book.collectionName;
-      final key = series == null || book.collectionNumber == null ? '#${book.id}' : series.trim().toLowerCase();
-      groups.putIfAbsent(key, () => []).add(item);
-    }
-    final result = <(FamilyItem, int)>[];
-    for (final group in groups.values) {
-      group.sort((a, b) => (a.book.collectionNumber ?? 0).compareTo(b.book.collectionNumber ?? 0));
-      result.add((group.first, group.length - 1));
-    }
-    String name(FamilyItem i) =>
-        (i.book.collectionNumber == null ? i.book.title : i.book.collectionName ?? i.book.title).toLowerCase();
-    return result..sort((a, b) => name(a.$1).compareTo(name(b.$1)));
-  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     String t(String fr, String en) => familyText(context, fr, en);
     final library = ref.read(familyLibraryProvider);
     final pile = family.pile;
-    final others = unread(family);
-    final titles = Theme.of(context).textTheme.titleMedium;
-    Widget cover(FamilyItem i) => BookCover(
-        coverPath: i.book.coverPath,
-        coverUrl: i.book.coverUrl,
-        width: 40,
-        height: 56,
-        borderRadius: BorderRadius.circular(4));
-    void open(FamilyItem i) =>
-        Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: i.book)));
-
-    return CustomScrollView(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-            child: Text(t('Ma pile (${pile.length})', 'My pile (${pile.length})'), style: titles),
-          ),
+    if (pile.isEmpty) {
+      return ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+        Padding(
+          padding: const EdgeInsets.all(32),
+          child: Text(
+              t('Ta pile est vide. Touche « Ma pile » sur la fiche d\'un livre, ou coche « Dans ma pile » quand tu le scannes.',
+                  'Your pile is empty. Tap "My pile" on the record of a book, or tick it when you scan one.'),
+              textAlign: TextAlign.center),
         ),
-        if (pile.isEmpty)
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-              child: Text(t('Ta pile est vide. Ajoute un livre de la liste ci-dessous, ou depuis sa fiche.',
-                  'Your pile is empty. Add a book from the list below, or from its record.')),
+      ]);
+    }
+    return ListView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 32),
+      itemCount: pile.length,
+      itemBuilder: (context, index) {
+        final item = pile[index];
+        final adviser = item.advisedBy;
+        final tile = ListTile(
+          leading: BookCover(
+              coverPath: item.book.coverPath,
+              coverUrl: item.book.coverUrl,
+              width: 40,
+              height: 56,
+              borderRadius: BorderRadius.circular(4)),
+          title: Text('${index + 1}. ${item.book.title}'),
+          subtitle: Text([
+            if (adviser != null) t('Conseillé par $adviser', 'Advised by $adviser'),
+            t('Depuis le ${formatDay(context, item.piledAt!)}', 'Since ${formatDay(context, item.piledAt!)}'),
+            ?placeLabel(context, item),
+          ].join(' · ')),
+          onTap: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: item.book))),
+          trailing: PopupMenuButton<bool>(
+            tooltip: t('Commencer ou retirer', 'Start or remove'),
+            onSelected: (start) =>
+                start ? startBook(context, ref, item.book.id) : library.removeFromPile(item.book.id),
+            itemBuilder: (context) => [
+              PopupMenuItem(value: true, child: Text(t('Je le commence', 'I am starting it'))),
+              PopupMenuItem(value: false, child: Text(t('Retirer de la pile', 'Remove from the pile'))),
+            ],
+          ),
+        );
+        if (index > 0) return tile;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            tile,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: FilledButton.icon(
+                  onPressed: () => startBook(context, ref, item.book.id),
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(t('Commencer à lire', 'Start reading'))),
             ),
-          ),
-        SliverList.builder(
-          itemCount: pile.length,
-          itemBuilder: (context, index) {
-            final item = pile[index];
-            final adviser = item.advisedBy;
-            return ListTile(
-              leading: cover(item),
-              title: Text('${index + 1}. ${item.book.title}'),
-              subtitle: Text([
-                if (adviser != null) t('Conseillé par $adviser', 'Advised by $adviser'),
-                t('Depuis le ${formatDay(context, item.piledAt!)}', 'Since ${formatDay(context, item.piledAt!)}'),
-                ?placeLabel(context, item),
-              ].join(' · ')),
-              onTap: () => open(item),
-              trailing: PopupMenuButton<bool>(
-                onSelected: (start) =>
-                    start ? library.startReading(item.book.id) : library.removeFromPile(item.book.id),
-                itemBuilder: (context) => [
-                  PopupMenuItem(value: true, child: Text(t('Je le commence', 'I am starting it'))),
-                  PopupMenuItem(value: false, child: Text(t('Retirer de la pile', 'Remove from the pile'))),
-                ],
-              ),
-            );
-          },
-        ),
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 24, 16, 4),
-            child: Text(t('Non lus (${others.fold(0, (n, o) => n + 1 + o.$2)})',
-                'Unread (${others.fold(0, (n, o) => n + 1 + o.$2)})'), style: titles),
-          ),
-        ),
-        SliverList.builder(
-          itemCount: others.length,
-          itemBuilder: (context, index) {
-            final (item, more) = others[index];
-            return ListTile(
-              leading: cover(item),
-              title: Text(item.book.title),
-              subtitle: more == 0
-                  ? null
-                  : Text(t('et $more tome(s) suivant(s)', 'and $more later volume(s)')),
-              onTap: () => open(item),
-              trailing: IconButton(
-                icon: const Icon(Icons.playlist_add),
-                tooltip: t('Mettre dans ma pile', 'Add to my pile'),
-                onPressed: () => library.addToPile([item.book.id]),
-              ),
-            );
-          },
-        ),
-        const SliverToBoxAdapter(child: SizedBox(height: 32)),
-      ],
+            const Divider(height: 1),
+          ],
+        );
+      },
     );
   }
 }

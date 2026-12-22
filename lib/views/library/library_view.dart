@@ -10,9 +10,9 @@ import '../../services/database.dart';
 import '../../controllers/display_preferences_controller.dart';
 import '../../controllers/fab_visibility_controller.dart';
 import '../../controllers/books_controller.dart';
+import '../../controllers/family_library_controller.dart' show dueSoonProvider;
 import '../../controllers/search_filters_controller.dart';
 import '../../widgets/sort_bottom_sheet.dart';
-import '../../widgets/scrollable_selection_bar.dart';
 import '../../widgets/books_list_or_grid.dart';
 import '../../l10n/l10n_extension.dart';
 import '../../widgets/add_entity_fab.dart';
@@ -28,6 +28,8 @@ import '../family/family_view.dart';
 import '../family/games_view.dart';
 import '../family/library_browser.dart';
 import '../family/library_filters.dart';
+import '../family/more_view.dart';
+import '../family/sync_status.dart';
 import '../../services/family_library.dart';
 import '../../utils/book_classes.dart';
 import '../../utils/book_groups.dart';
@@ -43,51 +45,45 @@ class LibraryView extends ConsumerStatefulWidget {
 }
 
 class _LibraryViewState extends ConsumerState<LibraryView> {
-  final List<Widget> _screens = const [
-    _LibraryScreen(),
-    ShelvesScreen(),
-    StatsView(),
-  ];
-
-  /// Order on screen. Screens keep their number, which other parts use.
-  static const _order = [0, 4, 1, 2, 3];
+  /// Tabs on screen, by the number of their page. Shelves (1) and statistics
+  /// (2) keep their number, which other parts use, and open from "More" (5).
+  static const _order = [0, 4, 3, 5];
 
   @override
   Widget build(BuildContext context) {
     final currentIndex = ref.watch(libraryNavigationProvider);
+    final inside = currentIndex == 1 || currentIndex == 2;
+    final due = ref.watch(dueSoonProvider).value ?? 0;
 
     return PopScope(
       canPop: currentIndex == 0,
       onPopInvokedWithResult: (didPop, result) {
-        if (didPop) return;
-        
-        // If not on the first tab, go back to it
-        if (currentIndex != 0) {
-          HapticFeedback.lightImpact();
-          ref.read(libraryNavigationProvider.notifier).setIndex(0);
-        }
+        if (didPop || currentIndex == 0) return;
+        HapticFeedback.lightImpact();
+        ref.read(libraryNavigationProvider.notifier).setIndex(inside ? 5 : 0);
       },
       child: Scaffold(
+        // The library keeps its place; the others are built when opened.
         body: IndexedStack(
-          index: currentIndex,
+          index: currentIndex == 0 ? 0 : 1,
           children: [
-            ..._screens,
-            // Built only when opened: it watches several tables.
-            if (currentIndex == 3) const FamilyView() else const SizedBox.shrink(),
-            if (currentIndex == 4) const GamesView() else const SizedBox.shrink(),
+            const _LibraryScreen(),
+            switch (currentIndex) {
+              1 => const ShelvesScreen(),
+              2 => const StatsView(),
+              3 => const FamilyView(),
+              4 => const GamesView(),
+              5 => const MoreView(),
+              _ => const SizedBox.shrink(),
+            },
           ],
         ),
-        bottomNavigationBar: NavigationBarTheme(
-          // Five labels have to fit on a narrow phone.
-          data: NavigationBarTheme.of(context)
-              .copyWith(labelTextStyle: const WidgetStatePropertyAll(TextStyle(fontSize: 11))),
-          child: NavigationBar(
-          selectedIndex: max(0, _order.indexOf(currentIndex)),
+        bottomNavigationBar: NavigationBar(
+          selectedIndex: max(0, _order.indexOf(inside ? 5 : currentIndex)),
           onDestinationSelected: (position) {
-            final index = _order[position];
             HapticFeedback.selectionClick();
             ref.read(bookSelectionProvider.notifier).clear();
-            ref.read(libraryNavigationProvider.notifier).setIndex(index);
+            ref.read(libraryNavigationProvider.notifier).setIndex(_order[position]);
           },
           destinations: [
             NavigationDestination(
@@ -101,22 +97,16 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
               label: familyText(context, 'Ludothèque', 'Games'),
             ),
             NavigationDestination(
-              icon: const Icon(Icons.bookmarks_outlined),
-              selectedIcon: const Icon(Icons.bookmarks),
-              label: context.l10n.navShelves,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.bar_chart_outlined),
-              selectedIcon: const Icon(Icons.bar_chart),
-              label: context.l10n.navStats,
-            ),
-            NavigationDestination(
-              icon: const Icon(Icons.checklist_outlined),
-              selectedIcon: const Icon(Icons.checklist),
+              icon: Badge.count(count: due, isLabelVisible: due > 0, child: const Icon(Icons.checklist_outlined)),
+              selectedIcon: Badge.count(count: due, isLabelVisible: due > 0, child: const Icon(Icons.checklist)),
               label: familyText(context, 'Suivi', 'Tracking'),
             ),
+            NavigationDestination(
+              icon: const Icon(Icons.more_horiz),
+              label: familyText(context, 'Plus', 'More'),
+            ),
           ],
-        )),
+        ),
       ),
     );
   }
@@ -245,20 +235,9 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
                   onClose: _closeSearch,
                 ),
               ),
-            ScrollableSelectionBar<ReadingStatus?>(
-              items: [
-                SelectionItem(value: null, label: context.l10n.shelfAllBooks),
-                SelectionItem(value: ReadingStatus.reading, label: context.l10n.statusReading, color: Colors.blue),
-                SelectionItem(value: ReadingStatus.wantToRead, label: context.l10n.statusWantToRead, color: Colors.orange),
-                SelectionItem(value: ReadingStatus.read, label: context.l10n.statusRead, color: Colors.green),
-                SelectionItem(value: ReadingStatus.paused, label: context.l10n.statusPaused, color: const Color(0xFFB39DDB)),
-                SelectionItem(value: ReadingStatus.abandoned, label: context.l10n.statusAbandoned, color: Colors.red),
-              ],
-              selectedValue: filters.status,
-              onSelected: (status) {
-                ref.read(searchFiltersProvider.notifier).setStatus(status);
-              },
-              onSortTap: () {
+            LibraryGroupingBar(
+              count: filters.query.isEmpty && (matching.value?.isNotEmpty ?? false) ? _OwnedLine(matching.value!) : null,
+              onSort: () {
                 final controller = ref.read(displayPreferencesProvider.notifier);
                 final l10n = context.l10n;
 
@@ -285,12 +264,10 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
                 );
               },
             ),
-            const LibraryGroupingBar(),
-            if (filters.query.isEmpty && (matching.value?.isNotEmpty ?? false)) _OwnedLine(matching.value!),
             Expanded(
               child: Container(
                 color: Theme.of(context).scaffoldBackgroundColor,
-                child: groups != null
+                child: PullToSync(child: groups != null
                     ? groups.isEmpty
                         ? Center(
                             child: Text(grouping == LibraryGrouping.collections
@@ -308,7 +285,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
                         scrollController: _scrollController,
                         filters: filters,
                         onAddPressed: () => AddBookModal.show(context),
-                      ),
+                      )),
               ),
             ),
           ],
@@ -331,17 +308,11 @@ class _OwnedLine extends StatelessWidget {
       if (b.ownershipStatus == OwnershipStatus.borrowed) continue;
       b.bookFormat == BookFormat.digital ? digital++ : paper += max(1, b.copies);
     }
-    return Align(
-      alignment: Alignment.centerLeft,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-        child: Text(
-            [
-              familyText(context, '$paper livre(s) à vous', '$paper book(s) of yours'),
-              if (digital > 0) familyText(context, '$digital en numérique', '$digital e-book(s)'),
-            ].join(' · '),
-            style: Theme.of(context).textTheme.bodySmall),
-      ),
-    );
+    return Text(
+        [
+          familyText(context, '$paper livre(s) à vous', '$paper book(s) of yours'),
+          if (digital > 0) familyText(context, '$digital en numérique', '$digital e-book(s)'),
+        ].join(' · '),
+        style: Theme.of(context).textTheme.bodySmall);
   }
 }

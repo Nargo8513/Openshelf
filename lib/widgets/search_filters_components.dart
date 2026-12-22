@@ -7,6 +7,7 @@ import '../l10n/l10n_extension.dart';
 import 'filter_grid_box.dart';
 import 'entity_selector_grid.dart';
 import '../models/extensions/media_type_ext.dart';
+import '../views/settings/sections/family_section.dart' show familyText;
 
 class FilterTextField extends StatelessWidget {
   final TextEditingController controller;
@@ -159,9 +160,7 @@ class StatusFiltersTab extends StatelessWidget {
   Widget build(BuildContext context) {
     final statusOptions = [
       (ReadingStatus.reading, context.l10n.statusReading, Colors.blue),
-      (ReadingStatus.wantToRead, context.l10n.statusWantToRead, Colors.orange),
       (ReadingStatus.read, context.l10n.statusRead, Colors.green),
-      (ReadingStatus.paused, context.l10n.statusPaused, const Color(0xFFB39DDB)),
       (ReadingStatus.abandoned, context.l10n.statusAbandoned, Colors.red),
     ];
 
@@ -411,7 +410,7 @@ class BooleanConditionRow extends StatelessWidget {
             flex: 4,
             child: ValueEditor(condition: condition, onChanged: (v) => onChanged(condition.copyWith(value: v))),
           ),
-          IconButton(
+          IconButton(tooltip: familyText(context, 'Enlever', 'Remove'),
             onPressed: onDelete,
             icon: const Icon(Icons.delete_outline, size: 16, color: Colors.redAccent),
             visualDensity: VisualDensity.compact,
@@ -476,7 +475,7 @@ class ValueEditor extends ConsumerWidget {
     if (field == SearchField.status) {
       return FieldSelector<ReadingStatus>(
         value: ReadingStatus.values.where((v) => v.name == (condition.value ?? 'reading')).firstOrNull ?? ReadingStatus.reading,
-        options: ReadingStatus.values,
+        options: const [ReadingStatus.reading, ReadingStatus.read, ReadingStatus.abandoned],
         labelBuilder: (v) => _statusLabel(context, v.name),
         onChanged: (v) => onChanged(v.name),
       );

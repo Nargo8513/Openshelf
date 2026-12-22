@@ -4,6 +4,7 @@ import '../../../utils/pagination_helper.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../utils/media_progress.dart';
 import 'pagination_color_picker.dart';
+import '../../settings/sections/family_section.dart' show familyText;
 
 class SegmentItem extends StatefulWidget {
   final int index;
@@ -97,11 +98,11 @@ class _SegmentItemState extends State<SegmentItem> {
                     onChanged: widget.onLabelChanged,
                   ),
                 ),
-                IconButton(
+                IconButton(tooltip: familyText(context, 'Couleur', 'Color'),
                   icon: Icon(Icons.circle, color: (segment.color != null && segment.color!.isNotEmpty) ? Color(int.parse('0xFF${segment.color}')) : Colors.grey[600]),
                   onPressed: () => showPaginationColorPicker(context, segment.color, widget.onColorTap),
                 ),
-                IconButton(
+                IconButton(tooltip: familyText(context, 'Supprimer', 'Delete'),
                   icon: const Icon(Icons.delete_outline, color: Colors.red),
                   onPressed: widget.onDelete,
                 ),

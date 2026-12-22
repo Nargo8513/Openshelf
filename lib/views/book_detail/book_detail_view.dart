@@ -12,14 +12,12 @@ import '../book_form/book_form_view.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../services/family_library.dart';
 import '../family/games_view.dart';
+import '../family/pile_view.dart' show startBook;
 import '../../l10n/l10n_extension.dart';
 import '../../utils/pagination_helper.dart';
 import '../../widgets/segmented_page_picker.dart';
 import '../../utils/time_map.dart';
-import 'widgets/book_header.dart';
-import 'widgets/family_readers.dart';
-import 'widgets/main_tab.dart';
-import 'widgets/details_tab.dart';
+import 'widgets/record_page.dart';
 import 'widgets/new_reading_bottom_sheet.dart';
 import '../../utils/media_progress.dart';
 import '../book_form/widgets/form_components.dart' show DurationFormField;
@@ -67,22 +65,7 @@ class _BookDetailScaffold extends ConsumerStatefulWidget {
       _BookDetailScaffoldState();
 }
 
-class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold>
-    with SingleTickerProviderStateMixin {
-  late final TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 2, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
+class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold> {
   void _showPagePicker(BuildContext context, {int? initialSegmentIndex, int? startAt}) async {
     final book = widget.book;
     if (book.totalPages == null) return;
@@ -578,6 +561,7 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold>
   @override
   Widget build(BuildContext context) {
     final book = widget.book;
+    final item = RecordPage.itemOf(ref, book);
 
     return Scaffold(
       appBar: AppBar(
@@ -593,7 +577,7 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold>
                 context,
                 MaterialPageRoute(
                   builder: (_) {
-                    if (!(ref.read(gameIdsProvider).value ?? const <int>{}).contains(book.id)) {
+                    if (!(item?.isGame ?? false)) {
                       return BookFormView(existingBook: book);
                     }
                     final items = ref.read(familyDataProvider).value?.items ?? const <FamilyItem>[];
@@ -605,59 +589,37 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold>
               );
             },
           ),
-          QuickReadButton(
-              book: book,
-              iconOnly: true,
-              game: (ref.watch(gameIdsProvider).value ?? const <int>{}).contains(book.id)),
           IconButton(
-            icon: const Icon(Icons.delete_outline),
-            tooltip: context.l10n.delete,
+            icon: const Icon(Icons.more_vert),
+            tooltip: familyText(context, 'Autres actions', 'More actions'),
             onPressed: () {
-              HapticFeedback.selectionClick();
-              _confirmDelete(context);
+              if (item == null) return;
+              RecordPage.showMenu(
+                  context,
+                  RecordPage.groups(context, ref, book, item,
+                      onReread: () => (book.paginationConfig?.segments.length ?? 0) > 1 || book.mediaType != MediaType.reading
+                          ? _showStartNewReadingDialog()
+                          : startBook(context, ref, book.id),
+                      onDelete: () => _confirmDelete(context)));
             },
           ),
           const SizedBox(width: 8),
         ],
       ),
-      body: Column(
-        children: [
-          BookHeader(book: book),
-          TabBar(
-            controller: _tabController,
-            dividerColor: Colors.transparent,
-            tabs: [
-              Tab(icon: const Icon(Icons.menu_book_outlined), text: context.l10n.tabMain),
-              Tab(icon: const Icon(Icons.label_outline), text: context.l10n.tabDetails),
-            ],
-          ),
-          Expanded(
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                MainTab(
-                  book: book,
-                  onTapPages: () => switch (widget.book.mediaType) {
-                    MediaType.audio => _showAudioPicker(context),
-                    MediaType.both => _beginSession(ReadingMedium.text),
-                    MediaType.reading => _showPagePicker(context),
-                  },
-                  onTapAudio: () => _beginSession(ReadingMedium.audio),
-                  onTapSection: (idx) => widget.book.mediaType == MediaType.both
-                      ? _beginSession(ReadingMedium.text, initialSegmentIndex: idx)
-                      : _showPagePicker(context, initialSegmentIndex: idx),
-                ),
-                DetailsTab(
-                  book: book,
-                  onTapNotes: () => _showNotesEditor(context),
-                  onStartNewReading: _showStartNewReadingDialog,
-                  onLongPressHistory: _showHistoryOptions,
-                  onLongPressOwnership: _showOwnershipOptions,
-                ),
-              ],
-            ),
-          ),
-        ],
+      body: RecordPage(
+        book: book,
+        onTapPages: () => switch (widget.book.mediaType) {
+          MediaType.audio => _showAudioPicker(context),
+          MediaType.both => _beginSession(ReadingMedium.text),
+          MediaType.reading => _showPagePicker(context),
+        },
+        onTapAudio: () => _beginSession(ReadingMedium.audio),
+        onTapSection: (idx) => widget.book.mediaType == MediaType.both
+            ? _beginSession(ReadingMedium.text, initialSegmentIndex: idx)
+            : _showPagePicker(context, initialSegmentIndex: idx),
+        onTapNotes: () => _showNotesEditor(context),
+        onLongPressHistory: _showHistoryOptions,
+        onLongPressOwnership: _showOwnershipOptions,
       ),
     );
   }

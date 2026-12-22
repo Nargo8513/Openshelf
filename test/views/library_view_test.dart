@@ -157,6 +157,49 @@ void main() {
     await db.close();
   });
 
+  testWidgets('One search finds books and games, by author and without accents', (WidgetTester tester) async {
+    final db = AppDatabase(NativeDatabase.memory());
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    for (final (title, game) in [('Comic', false), ('Board', true), ('Other', false)]) {
+      final id = await db.bookDao.insertBook(BooksCompanion.insert(
+          title: title, author: title == 'Other' ? 'X' : 'René Goscinny', status: ReadingStatus.wantToRead));
+      if (!game) continue;
+      final tag = await db.tagDao.getOrCreateCategory('Jeux de société');
+      await db.customStatement('INSERT INTO book_tags (book_id, tag_id) VALUES (?, ?)', [id, tag]);
+    }
+    await tester.pumpWidget(ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db), sharedPrefsProvider.overrideWithValue(prefs)],
+      child: const MaterialApp(
+        localizationsDelegates: [
+          AppLocalizations.delegate,
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: [Locale('en')],
+        home: LibraryView(),
+      ),
+    ));
+    Future<void> settle() async {
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 150));
+      }
+    }
+
+    await settle();
+    expect(find.text('Comic'), findsOneWidget);
+    expect(find.text('Board'), findsNothing);
+    await tester.tap(find.byIcon(Icons.search));
+    await settle();
+    await tester.enterText(find.byType(TextField).first, 'goscinny rene ');
+    await settle();
+    expect(find.text('Comic'), findsOneWidget);
+    expect(find.text('Board'), findsOneWidget);
+    expect(find.text('Other'), findsNothing);
+    await db.close();
+  });
+
   testWidgets('The library can be limited to a type', (WidgetTester tester) async {
     final db = AppDatabase(NativeDatabase.memory());
     SharedPreferences.setMockInitialValues({});
@@ -199,11 +242,14 @@ void main() {
     }
 
     expect(find.byIcon(Icons.qr_code_scanner), findsOneWidget);
-    await tester.tap(find.text('Type'));
+    await tester.tap(find.text('Filters'));
     await settle();
-    await tester.tap(find.widgetWithText(MenuItemButton, 'BD'));
+    await tester.tap(find.widgetWithText(FilterChip, 'BD'));
     await settle();
-    expect(find.widgetWithText(FilterChip, 'BD'), findsOneWidget);
+    await tester.tap(find.text('Show'));
+    await settle();
+    expect(find.text('Filters (1)'), findsOneWidget);
+    expect(find.widgetWithText(InputChip, 'BD'), findsOneWidget);
     expect(find.text('Sorted Book'), findsOneWidget);
     expect(find.text('Other Book'), findsNothing);
 

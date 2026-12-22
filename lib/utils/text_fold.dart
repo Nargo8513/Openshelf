@@ -12,6 +12,9 @@ List<String> authorsOnly(Iterable<String> authors, String? translator) {
   return kept.isEmpty ? authors.toList() : kept;
 }
 
+/// To sort texts with numbers in them: "tome 2" comes before "tome 10".
+String naturalKey(String text) => foldText(text).replaceAllMapped(RegExp(r'\d+'), (m) => m.group(0)!.padLeft(6, '0'));
+
 /// Whether [text] has every word of [query], in any order, whatever the
 /// accents, capitals and punctuation: "goscinny rene" finds "René Goscinny",
 /// and "JK Rowling" finds "J. K. Rowling".

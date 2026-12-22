@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../../services/database.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../utils/media_progress.dart';
+import '../../settings/sections/family_section.dart' show familyText;
 
 class MarkerItem extends StatefulWidget {
   final int index;
@@ -89,11 +90,11 @@ class _MarkerItemState extends State<MarkerItem> {
                     onChanged: widget.onLabelChanged,
                   ),
                 ),
-                IconButton(
+                IconButton(tooltip: familyText(context, 'Couleur', 'Color'),
                   icon: Icon(Icons.circle, color: (widget.marker.color != null && widget.marker.color!.isNotEmpty) ? Color(int.parse('0xFF${widget.marker.color}')) : Colors.grey[600]),
                   onPressed: widget.onColorTap,
                 ),
-                IconButton(
+                IconButton(tooltip: familyText(context, 'Supprimer', 'Delete'),
                   icon: const Icon(Icons.delete_outline, color: Colors.red, size: 20),
                   onPressed: widget.onDelete,
                 ),

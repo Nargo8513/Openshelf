@@ -299,13 +299,13 @@ class _GoogleBooksApiKeyCardState extends State<_GoogleBooksApiKeyCard> {
                 suffixIcon: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    IconButton(
+                    IconButton(tooltip: familyText(context, 'Afficher ou masquer', 'Show or hide'),
                       icon: Icon(
                           _obscure ? Icons.visibility_outlined : Icons.visibility_off_outlined),
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                     if (_ctrl.text.isNotEmpty)
-                      IconButton(
+                      IconButton(tooltip: familyText(context, 'Effacer', 'Clear'),
                         icon: const Icon(Icons.close),
                         onPressed: () {
                           _ctrl.clear();

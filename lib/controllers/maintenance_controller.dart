@@ -13,6 +13,8 @@ import '../services/data_migration_service.dart';
 import '../services/family_library.dart';
 import '../services/family_trash.dart';
 import '../services/reminder_service.dart';
+import '../services/series_check_service.dart';
+import '../services/series_watch_service.dart';
 import 'app_settings_controller.dart';
 import 'database_provider.dart';
 import 'family_library_controller.dart';
@@ -88,6 +90,7 @@ final maintenanceProvider = Provider<void>((ref) {
     final db = ref.read(databaseProvider);
     await step('publishers', () => ref.read(familyLibraryProvider).adoptImprints());
     await step('empty series', () => db.tagDao.pruneEmptyGroups());
+    await step('paused', () => ref.read(familyLibraryProvider).dropPaused());
     await step('trash', () => FamilyTrash.empty(db, before: DateTime.now().subtract(FamilyTrash.keep)));
     await step('copy', () async {
       await (await ref.read(backupKeeperProvider.future)).keepHere();
@@ -95,6 +98,15 @@ final maintenanceProvider = Provider<void>((ref) {
     if (!ref.mounted) return;
     await remind();
     if (ref.mounted) await shareCopy();
+    if (!ref.mounted) return;
+    unawaited(step('series', () async {
+      // The other phone may just have done it: its answer comes with the sync.
+      for (var i = 0; i < 60 && ref.mounted && ref.read(familySyncProvider).running; i++) {
+        await Future<void>.delayed(const Duration(seconds: 1));
+      }
+      if (!ref.mounted) return;
+      await SeriesWatchService(ref.read(familyLibraryProvider), SeriesCheckService()).run(active: () => ref.mounted);
+    }));
     if (!ref.mounted) return;
     changes = db.tableUpdates(TableUpdateQuery.onAllTables([db.books, db.ownershipLog])).listen((_) {
       soon?.cancel();

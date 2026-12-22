@@ -73,8 +73,15 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
 
+    await tester.tap(find.byIcon(Icons.more_vert));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
+    await tester.ensureVisible(find.byIcon(Icons.delete_outline));
     await tester.tap(find.byIcon(Icons.delete_outline));
-    await tester.pump();
+    for (var i = 0; i < 4; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+    }
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.byType(AlertDialog), findsOneWidget);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../views/settings/sections/family_section.dart' show familyText;
 
 class DatePickerField extends StatelessWidget {
   final String label;
@@ -39,7 +40,7 @@ class DatePickerField extends StatelessWidget {
           helperText: helperText,
           helperMaxLines: 3,
           suffixIcon: value != null
-              ? IconButton(
+              ? IconButton(tooltip: familyText(context, 'Effacer la date', 'Clear the date'),
                   icon: const Icon(Icons.clear),
                   onPressed: () => onChanged(null),
                 )

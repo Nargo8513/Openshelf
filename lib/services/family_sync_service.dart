@@ -58,8 +58,11 @@ class _Remote {
 
   /// Since when it is in this member's own pile, and who advised it.
   final (int, String)? pile;
-  const _Remote(
-      this.uid, this.modified, this.shared, this.status, this.rating, this.together, this.advice, this.pile);
+
+  /// Times a game was played, removed ones included.
+  final List<Map<String, Object?>> plays;
+  const _Remote(this.uid, this.modified, this.shared, this.status, this.rating, this.together, this.advice, this.pile,
+      this.plays);
 }
 
 class _RemoteSeries {
@@ -76,7 +79,10 @@ class _RemoteFile {
   final List<_Remote> books;
   final Map<String, int> deleted;
   final List<_RemoteSeries> series;
-  const _RemoteFile(this.name, this.device, this.books, this.deleted, this.series);
+
+  /// Rows of `family_follow`.
+  final List<Map<String, Object?>> follow;
+  const _RemoteFile(this.name, this.device, this.books, this.deleted, this.series, this.follow);
 }
 
 /// Shares one list of books between family members through a common folder
@@ -102,6 +108,8 @@ class FamilySyncService {
     'open_library_edition_key', 'media_type',
   ];
   static const gameColumns = ['min_players', 'max_players', 'minutes', 'age'];
+  static const _playColumns = ['id', 'at', 'players', 'winners', 'note', 'modified', 'active'];
+  static const _followColumns = ['name', 'seen', 'checked', 'published', 'source', 'stopped', 'modified'];
   static const _intColumns = {'total_pages', 'collection_number', 'publish_year', 'copies'};
 
   static final _coverName = RegExp(r'^[\w-]+\.(jpg|jpeg|png|webp)$', caseSensitive: false);
@@ -205,6 +213,7 @@ class FamilySyncService {
     final removedIds = <int>[];
     final removedBy = <int, (String, String)>{};
     var received = 0;
+    var played = false;
     var postponed = 0;
     await db.transaction(() async {
       // Scans again: the user may have edited a book during the downloads.
@@ -241,6 +250,24 @@ class FamilySyncService {
           series[s.name] = s.modified;
         }
       }
+      final follow = {
+        for (final r in await _rows('SELECT name, modified FROM family_follow'))
+          r['name'] as String: r['modified'] as int,
+      };
+      for (final row in remotes.expand((r) => r.follow)) {
+        final (name, modified) = (row['name'] as String, row['modified'] as int);
+        if (modified <= (follow[name] ?? -1)) continue;
+        await db.customStatement(
+            'INSERT OR REPLACE INTO family_follow (${_followColumns.join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [for (final c in _followColumns) row[c]]);
+        follow[name] = modified;
+      }
+      final plays = {
+        for (final r in await _rows('SELECT p.id, p.modified, b.id AS book FROM family_plays p '
+            'LEFT JOIN books b ON b.id = p.book_id'))
+          // Of a book that came back under another number: taken again.
+          r['id'] as String: r['book'] == null ? -1 : r['modified'] as int,
+      };
 
       final opinions = <(String, String), (String, num?)>{};
       final together = <int, (int?, int, String)>{};
@@ -296,6 +323,15 @@ class FamilySyncService {
             local = _Local(uid, bookId, book.modified, stored);
             locals[uid] = local;
             received++;
+          }
+          for (final play in book.plays) {
+            final (id, modified) = (play['id'] as String, play['modified'] as int);
+            if (modified <= (plays[id] ?? -1)) continue;
+            await db.customStatement(
+                'INSERT OR REPLACE INTO family_plays (${_playColumns.join(', ')}, book_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+                [for (final c in _playColumns) play[c], local.bookId]);
+            plays[id] = modified;
+            played = true;
           }
           if (!isOwn) opinions[(local.uid, remote.name)] = (book.status, book.rating);
           if (book.together case (final at, final marked)? when marked > (together[local.bookId]?.$2 ?? -1)) {
@@ -361,7 +397,7 @@ class FamilySyncService {
             .deleteBook(id, pruneEnabled: false, trashUid: removedBy[id]?.$1, deletedBy: removedBy[id]?.$2);
       }
     });
-    if (received > 0) {
+    if (received > 0 || played) {
       // Raw statements do not refresh the screens by themselves.
       db.notifyUpdates({
         TableUpdate.onTable(db.books),
@@ -414,6 +450,11 @@ class FamilySyncService {
       advice.putIfAbsent(r['book_id'] as int, () => {})[r['member'] as String] = r['at'];
     }
 
+    final plays = <int, List<Map<String, Object?>>>{};
+    for (final r in await _rows('SELECT * FROM family_plays ORDER BY book_id, id')) {
+      plays.putIfAbsent(r['book_id'] as int, () => []).add({for (final c in _playColumns) c: r[c]});
+    }
+
     // Covers first: a published book must never point to a missing cover.
     for (final local in locals.values) {
       final cover = local.shared['cover'] as String?;
@@ -440,11 +481,16 @@ class FamilySyncService {
               'together': ?together[local.bookId],
               'advice': ?advice[local.bookId],
               'pile': ?pile[local.bookId],
+              'plays': ?plays[local.bookId],
             },
       ],
       'series': [
         for (final r in await _rows('SELECT name, total, finished, modified FROM family_series ORDER BY name'))
           {'name': r['name'], 'total': r['total'], 'finished': r['finished'] == 1, 'modified': r['modified']},
+      ],
+      'follow': [
+        for (final r in await _rows('SELECT * FROM family_follow ORDER BY name'))
+          {for (final c in _followColumns) c: r[c]},
       ],
       'deleted': {
         for (final r in await _rows('SELECT uid, modified FROM family_deleted ORDER BY uid'))
@@ -677,6 +723,18 @@ class FamilySyncService {
           for (final s in (root['series'] as List? ?? const []).cast<Map<String, Object?>>())
             _RemoteSeries(s['name'] as String, s['total'] as int?, s['finished'] as bool, s['modified'] as int),
         ],
+        [
+          for (final f in (root['follow'] as List? ?? const []).cast<Map<String, Object?>>())
+            {
+              'name': f['name'] as String,
+              'seen': f['seen'] as int,
+              'checked': f['checked'] as int?,
+              'published': f['published'] as int?,
+              'source': f['source'] as String,
+              'stopped': f['stopped'] as int,
+              'modified': f['modified'] as int,
+            },
+        ],
       );
     } catch (e) {
       throw SyncException(SyncProblem.badFile, '$file: $e');
@@ -735,6 +793,18 @@ class FamilySyncService {
         oneOf(me['status'] as String, ReadingStatus.values), me['rating'] as num?,
         together == null ? null : (together['at'] as int?, together['marked'] as int),
         {for (final MapEntry(:key, :value) in (advice ?? const {}).entries) key: value as int},
-        pile == null ? null : (pile['at'] as int, pile['by'] as String));
+        pile == null ? null : (pile['at'] as int, pile['by'] as String),
+        [
+          for (final p in (json['plays'] as List? ?? const []).cast<Map<String, Object?>>())
+            {
+              'id': p['id'] as String,
+              'at': p['at'] as int,
+              'players': p['players'] as String,
+              'winners': p['winners'] as String,
+              'note': p['note'] as String,
+              'modified': p['modified'] as int,
+              'active': p['active'] as int,
+            },
+        ]);
   }
 }

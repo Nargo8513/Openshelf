@@ -23,6 +23,37 @@ final familyDataProvider = StreamProvider<FamilyData>((ref) {
       .switchMap((_) => Stream.fromFuture(library.load()));
 });
 
+/// Things to give back within two days, or already late. A light query: the
+/// bar at the bottom always shows it.
+final dueSoonProvider = StreamProvider<int>((ref) {
+  final db = ref.watch(databaseProvider);
+  return db
+      .customSelect(
+          "SELECT l.notes AS notes FROM books b JOIN ownership_log l ON l.id = (SELECT id FROM ownership_log "
+          "WHERE book_id = b.id ORDER BY date DESC, id DESC LIMIT 1) WHERE b.ownership_status = 'borrowed'",
+          readsFrom: {db.books, db.ownershipLog})
+      .watch()
+      .map((rows) {
+    final now = DateTime.now();
+    final limit = DateTime(now.year, now.month, now.day + 2);
+    return rows.where((r) {
+      final due = FamilyLibrary.parseDue(r.data['notes'] as String?);
+      return due != null && !due.isAfter(limit);
+    }).length;
+  });
+});
+
+/// The last times a game was played, the latest first.
+final gamePlaysProvider = StreamProvider.autoDispose.family<List<GamePlay>, int>((ref, bookId) async* {
+  final db = ref.watch(databaseProvider);
+  final library = ref.watch(familyLibraryProvider);
+  await FamilyLibrary.createTables(db);
+  yield* db
+      .customSelect('SELECT COUNT(*) AS n FROM family_plays', readsFrom: {db.books})
+      .watch()
+      .asyncMap((_) => library.plays(bookId));
+});
+
 /// Books marked as read together, here or on another phone.
 final readTogetherProvider = StreamProvider.autoDispose<Set<int>>((ref) async* {
   final db = ref.watch(databaseProvider);

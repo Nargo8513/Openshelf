@@ -8,6 +8,7 @@ import 'widgets/pagination_color_picker.dart';
 import 'widgets/segment_item.dart';
 import '../../utils/media_progress.dart';
 import '../../utils/time_map.dart';
+import '../settings/sections/family_section.dart' show familyText;
 
 class AdvancedPaginationView extends StatefulWidget {
   final PaginationConfig initialConfig;
@@ -225,7 +226,7 @@ class _AdvancedPaginationViewState extends State<AdvancedPaginationView> {
       appBar: AppBar(
         title: Text(context.l10n.paginationAdvancedConfig),
         actions: [
-          IconButton(
+          IconButton(tooltip: familyText(context, 'Enregistrer', 'Save'),
             icon: const Icon(Icons.check),
             onPressed: validationErrors.isNotEmpty ? null : () {
               HapticFeedback.selectionClick();

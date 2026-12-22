@@ -324,7 +324,7 @@ class _TagsRow extends StatelessWidget {
       builder: (context, constraints) {
         final colorScheme = Theme.of(context).colorScheme;
         final textStyle = TextStyle(
-          fontSize: 10,
+          fontSize: 12,
           color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
         );
 
@@ -394,7 +394,7 @@ class _SimpleTagChip extends StatelessWidget {
       child: Text(
         label,
         style: TextStyle(
-          fontSize: 10,
+          fontSize: 12,
           color: colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
         ),
       ),
@@ -450,7 +450,7 @@ class _ProgressBar extends StatelessWidget {
           ),
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
                 color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.6),
-                fontSize: 10,
+                fontSize: 12,
               ),
         ),
       ],

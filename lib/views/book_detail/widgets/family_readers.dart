@@ -43,97 +43,50 @@ class FamilyReaders extends ConsumerWidget {
   }
 }
 
-/// One tap to mark the book as read today, for the owner of this phone.
-class QuickReadButton extends ConsumerWidget {
-  final Book book;
-  final bool game;
-
-  /// Already marked as read together, or not shared at all.
-  final bool hideTogether;
-
-  /// For the bar at the top of the record.
-  final bool iconOnly;
-  const QuickReadButton(
-      {super.key, required this.book, this.game = false, this.hideTogether = false, this.iconOnly = false});
-
-  Future<void> _together(BuildContext context, WidgetRef ref) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final failed = familyText(context, 'La modification a échoué.', 'The change failed.');
-    try {
-      await ref.read(familyLibraryProvider).setReadTogether(book.id);
-    } catch (e) {
-      debugPrint('Marking as read together failed: $e');
-      messenger.showSnackBar(SnackBar(content: Text(failed)));
-    }
+Future<void> readTogether(BuildContext context, WidgetRef ref, Book book) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final failed = familyText(context, 'La modification a échoué.', 'The change failed.');
+  try {
+    await ref.read(familyLibraryProvider).setReadTogether(book.id);
+  } catch (e) {
+    debugPrint('Marking as read together failed: $e');
+    messenger.showSnackBar(SnackBar(content: Text(failed)));
   }
+}
 
-  Future<void> _toggle(BuildContext context, WidgetRef ref, bool read) async {
-    final messenger = ScaffoldMessenger.of(context);
-    final library = ref.read(familyLibraryProvider);
-    final container = ProviderScope.containerOf(context, listen: false);
-    final failed = familyText(context, 'La modification a échoué.', 'The change failed.');
-    final finished = book.finishedAt;
-    final now = DateTime.now();
-    final today = finished != null && DateUtils.isSameDay(finished, now);
-    // Taking back an old reading would erase its date: ask first.
-    if (!read && !today) {
-      final sure = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: Text(game
-              ? familyText(context, 'Retirer « Joué » ?', 'Remove "Played"?')
-              : familyText(context, 'Retirer « Lu » ?', 'Remove "Read"?')),
-          content: Text(familyText(context, 'La date enregistrée sera effacée.', 'The recorded date will be erased.')),
-          actions: [
-            TextButton(
-                onPressed: () => Navigator.pop(context, false), child: Text(familyText(context, 'Annuler', 'Cancel'))),
-            FilledButton(
-                onPressed: () => Navigator.pop(context, true), child: Text(familyText(context, 'Retirer', 'Remove'))),
-          ],
-        ),
-      );
-      if (sure != true) return;
-    }
-    try {
-      await library.setRead(book.id, read);
-      if (read && !game) await offerAdvice(messenger, container, book.id);
-    } catch (e) {
-      debugPrint('Marking as read failed: $e');
-      messenger.showSnackBar(SnackBar(content: Text(failed)));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final read = book.status == ReadingStatus.read;
-    final done = game ? familyText(context, 'Joué', 'Played') : familyText(context, 'Lu', 'Read');
-    final todo = game ? familyText(context, 'J\'y ai joué', 'I played it') : familyText(context, 'Je l\'ai lu', 'I read it');
-    if (iconOnly) {
-      return IconButton(
-        tooltip: read ? done : todo,
-        isSelected: read,
-        icon: const Icon(Icons.check_circle_outline),
-        selectedIcon: const Icon(Icons.check_circle),
-        onPressed: () => _toggle(context, ref, !read),
-      );
-    }
-    return Wrap(
-      spacing: 8,
-      children: [
-        read
-            ? FilledButton.icon(
-                onPressed: () => _toggle(context, ref, false), icon: const Icon(Icons.check), label: Text(done))
-            : OutlinedButton.icon(
-                onPressed: () => _toggle(context, ref, true), icon: const Icon(Icons.check), label: Text(todo)),
-        if (!hideTogether && ref.watch(familySyncProvider.select((s) => s.config != null)))
-          OutlinedButton.icon(
-            onPressed: () => _together(context, ref),
-            icon: const Icon(Icons.people_outline),
-            label: Text(game
-                ? familyText(context, 'On y a joué ensemble', 'We played it together')
-                : familyText(context, 'On l\'a lu ensemble', 'We read it together')),
-          ),
-      ],
+/// Marks the book as read today for the owner of this phone, or takes it back.
+Future<void> toggleRead(BuildContext context, WidgetRef ref, Book book, {required bool read, bool game = false}) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final library = ref.read(familyLibraryProvider);
+  final container = ProviderScope.containerOf(context, listen: false);
+  final failed = familyText(context, 'La modification a échoué.', 'The change failed.');
+  final finished = book.finishedAt;
+  final now = DateTime.now();
+  final today = finished != null && DateUtils.isSameDay(finished, now);
+  // Taking back an old reading would erase its date: ask first.
+  if (!read && !today) {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(game
+            ? familyText(context, 'Retirer « Joué » ?', 'Remove "Played"?')
+            : familyText(context, 'Retirer « Lu » ?', 'Remove "Read"?')),
+        content: Text(familyText(context, 'La date enregistrée sera effacée.', 'The recorded date will be erased.')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(context, false), child: Text(familyText(context, 'Annuler', 'Cancel'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true), child: Text(familyText(context, 'Retirer', 'Remove'))),
+        ],
+      ),
     );
+    if (sure != true) return;
+  }
+  try {
+    await library.setRead(book.id, read);
+    if (read && !game) await offerAdvice(messenger, container, book.id);
+  } catch (e) {
+    debugPrint('Marking as read failed: $e');
+    messenger.showSnackBar(SnackBar(content: Text(failed)));
   }
 }

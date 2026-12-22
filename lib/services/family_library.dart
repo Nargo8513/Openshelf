@@ -91,12 +91,16 @@ class FamilyItem {
       ? null
       : categories.where(FamilyLibrary.isHome).firstOrNull?.trim() ?? FamilyLibrary.mainHome;
 
-  /// Never leaves this phone.
+  /// Added to the wish list by the weekly check of the series.
+  bool get isNewVolume =>
+      place == ItemPlace.wish && categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.newVolumeCategory));
+
   /// Still ours, but we no longer want it.
   bool get forSale =>
       (place == ItemPlace.owned || place == ItemPlace.lent) &&
       categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.saleCategory));
 
+  /// Never leaves this phone.
   bool get isPrivate => categories.any((c) => FamilyLibrary.sameLabel(c, FamilyLibrary.privateCategory));
 
   bool get canBeLent => place == ItemPlace.owned && book.bookFormat != BookFormat.digital;
@@ -131,6 +135,40 @@ class FamilyItem {
       ]..sort();
 
   bool isLate(DateTime now) => due != null && due!.isBefore(DateTime(now.year, now.month, now.day));
+}
+
+/// One time a game was played.
+class GamePlay {
+  final String id;
+  final DateTime at;
+  final List<String> players;
+
+  /// Empty when nobody won, or when it was not said.
+  final List<String> winners;
+  final String note;
+  const GamePlay(this.id, this.at, this.players, this.winners, this.note);
+
+  static List<String> _names(Object? text) =>
+      [for (final n in '${text ?? ''}'.split('\n')) if (n.trim().isNotEmpty) n.trim()];
+
+  factory GamePlay.of(Map<String, Object?> row) => GamePlay(
+      row['id'] as String,
+      DateTime.fromMillisecondsSinceEpoch(row['at'] as int),
+      _names(row['players']),
+      _names(row['winners']),
+      row['note'] as String? ?? '');
+}
+
+/// What the catalogues said about a series, and whether we still want to know.
+class SeriesFollow {
+  /// Highest volume already offered: a volume taken off the list does not
+  /// come back.
+  final int seen;
+  final DateTime? checked;
+  final int? published;
+  final String source;
+  final bool stopped;
+  const SeriesFollow({this.seen = 0, this.checked, this.published, this.source = '', this.stopped = false});
 }
 
 /// Progress of one reader in a numbered series.
@@ -204,7 +242,12 @@ class SeriesInfo {
   /// Volumes read by me, and by each other member.
   final Set<int> readByMe;
   final Map<String, Set<int>> readByOthers;
-  const SeriesInfo(this.name, this.volumes, this.total, this.finished, this.readByMe, this.readByOthers);
+  final SeriesFollow follow;
+  const SeriesInfo(this.name, this.volumes, this.total, this.finished, this.readByMe, this.readByOthers,
+      {this.follow = const SeriesFollow()});
+
+  bool get isManga => volumes.values.any((v) => v.any((i) => i.classes.kind == 'Manga'));
+  bool get isComic => volumes.values.any((v) => v.any((i) => const {'BD', 'Manga', 'Comics'}.contains(i.classes.kind)));
 
   SeriesProgress get mine => SeriesProgress.of(readByMe, total: total);
   SeriesProgress progressOf(String member) => SeriesProgress.of(readByOthers[member] ?? const {}, total: total);
@@ -311,6 +354,7 @@ class FamilyLibrary {
   static const wantedPrefix = 'Envie : ';
   static const privateCategory = 'Garder pour moi';
   static const saleCategory = 'À vendre';
+  static const newVolumeCategory = 'Nouveau tome';
   static const extensionPrefix = 'Extension de : ';
 
   /// Usual length of a loan at the library, in days.
@@ -326,7 +370,7 @@ class FamilyLibrary {
       isHome(category) ||
       isExtension(category) ||
       category.startsWith(wantedPrefix) ||
-      const [wishCategory, gameCategory, privateCategory, saleCategory].any((c) => sameLabel(c, category));
+      const [wishCategory, gameCategory, privateCategory, saleCategory, newVolumeCategory].any((c) => sameLabel(c, category));
 
   static bool isHome(String category) => category.trim().toLowerCase().startsWith('chez ');
 
@@ -365,6 +409,14 @@ class FamilyLibrary {
         'active INTEGER NOT NULL)');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_advice '
         '(book_id INTEGER NOT NULL, member TEXT NOT NULL, at INTEGER NOT NULL, PRIMARY KEY (book_id, member))');
+    // Names are separated by line breaks. [active] is 0 once removed, so that
+    // the other phones remove it too.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_plays '
+        '(id TEXT PRIMARY KEY, book_id INTEGER NOT NULL, at INTEGER NOT NULL, players TEXT NOT NULL, '
+        'winners TEXT NOT NULL, note TEXT NOT NULL, modified INTEGER NOT NULL, active INTEGER NOT NULL)');
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_follow '
+        '(name TEXT PRIMARY KEY, seen INTEGER NOT NULL, checked INTEGER, published INTEGER, source TEXT NOT NULL, '
+        'stopped INTEGER NOT NULL, modified INTEGER NOT NULL)');
   }
 
   /// Books in the board game category.
@@ -471,6 +523,20 @@ class FamilyLibrary {
         row.data['name'] as String: (row.data['total'] as int?, row.data['finished'] == 1),
     };
 
+    final follow = {
+      for (final row in await db.customSelect('SELECT * FROM family_follow').get())
+        row.data['name'] as String: SeriesFollow(
+          seen: row.data['seen'] as int,
+          checked: switch (row.data['checked']) {
+            final int at => DateTime.fromMillisecondsSinceEpoch(at),
+            _ => null,
+          },
+          published: row.data['published'] as int?,
+          source: row.data['source'] as String,
+          stopped: row.data['stopped'] == 1,
+        ),
+    };
+
     final games = {
       for (final row in await db.customSelect('SELECT * FROM family_games').get())
         row.data['book_id'] as int: GameDetails(
@@ -543,6 +609,7 @@ class FamilyLibrary {
                   if (value.any((i) => readBy[i.book.id]?.contains(member) ?? false)) key,
               },
           },
+          follow: follow[name] ?? const SeriesFollow(),
         ),
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return FamilyData(items, series, members.toList()..sort());
@@ -742,20 +809,77 @@ class FamilyLibrary {
         [bookId, at, from, at, read ? 0 : 1]);
   }
 
-  /// Starts reading a book now.
-  Future<void> startReading(int bookId) => db.transaction(() async {
+  /// Starts reading a book now, or reads it again. Gives back what undoes it.
+  Future<Future<void> Function()?> startReading(int bookId) => db.transaction(() async {
         final book = await db.bookDao.getBook(bookId);
-        if (book == null || book.status == ReadingStatus.reading) return;
+        if (book == null || book.status == ReadingStatus.reading) return null;
         final history = await db.readHistoryDao.getHistoryForBook(bookId);
         final current = history.where((h) => h.finishedAt == null).lastOrNull;
         final start = current?.startedAt ?? now();
+        final number = history.fold(0, (n, h) => max(n, h.readNumber)) + 1;
         if (current == null) {
-          await db.readHistoryDao.insertRead(ReadHistoryCompanion.insert(
-              bookId: bookId, readNumber: history.fold(0, (n, h) => max(n, h.readNumber)) + 1, startedAt: Value(start)));
+          await db.readHistoryDao.insertRead(
+              ReadHistoryCompanion.insert(bookId: bookId, readNumber: number, startedAt: Value(start)));
         }
-        await (db.update(db.books)..where((b) => b.id.equals(bookId))).write(BooksCompanion(
-            status: const Value(ReadingStatus.reading), startedAt: Value(start), finishedAt: const Value(null)));
+        final update = db.update(db.books)..where((b) => b.id.equals(bookId));
+        await update.write(BooksCompanion(
+            status: const Value(ReadingStatus.reading),
+            startedAt: Value(start),
+            finishedAt: const Value(null),
+            // Read before: this reading starts at the first page.
+            currentPage: book.status == ReadingStatus.read && current == null ? const Value(0) : const Value.absent()));
+        return () => db.transaction(() async {
+              if (current == null) await db.readHistoryDao.deleteReadByNumber(bookId, number);
+              await (db.update(db.books)..where((b) => b.id.equals(bookId))).write(BooksCompanion(
+                  status: Value(book.status),
+                  startedAt: Value(book.startedAt),
+                  finishedAt: Value(book.finishedAt),
+                  currentPage: Value(book.currentPage)));
+            });
       });
+
+  /// I will not finish it. The page and the dates stay.
+  Future<void> giveUp(int bookId) => (db.update(db.books)..where((b) => b.id.equals(bookId)))
+      .write(const BooksCompanion(status: Value(ReadingStatus.abandoned)));
+
+  /// "Paused" is no longer offered. Those waiting in the pile stay there.
+  Future<void> dropPaused() async {
+    await createTables(db);
+    await db.customUpdate(
+        "UPDATE books SET status = CASE WHEN id IN (SELECT book_id FROM family_pile WHERE active = 1) "
+        "THEN 'wantToRead' ELSE 'reading' END WHERE status = 'paused'",
+        updates: {db.books},
+        updateKind: UpdateKind.update);
+  }
+
+  // Games played
+
+  Future<List<GamePlay>> plays([int? bookId]) async {
+    await createTables(db);
+    return [
+      for (final row in await db
+          .customSelect('SELECT * FROM family_plays WHERE active = 1${bookId == null ? '' : ' AND book_id = ?'} '
+              'ORDER BY at DESC, id', variables: [if (bookId != null) Variable<int>(bookId)]).get())
+        GamePlay.of(row.data),
+    ];
+  }
+
+  Future<void> addPlay(int bookId,
+      {required String id, required DateTime at, List<String> players = const [], List<String> winners = const [], String note = ''}) async {
+    await createTables(db);
+    await db.customStatement(
+        'INSERT OR REPLACE INTO family_plays (id, book_id, at, players, winners, note, modified, active) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
+        [id, bookId, at.millisecondsSinceEpoch, players.join('\n'), winners.join('\n'), note.trim(),
+          now().millisecondsSinceEpoch]);
+    _refresh();
+  }
+
+  Future<void> removePlay(String id) async {
+    await db.customStatement('UPDATE family_plays SET active = 0, modified = MAX(?, modified + 1) WHERE id = ?',
+        [now().millisecondsSinceEpoch, id]);
+    _refresh();
+  }
 
   Future<void> _link(int bookId, int tagId, {int? number}) => db.customStatement(
       'INSERT OR IGNORE INTO book_tags (book_id, tag_id, collection_number) VALUES (?, ?, ?)', [bookId, tagId, number]);
@@ -774,7 +898,8 @@ class FamilyLibrary {
   }
 
   Future<void> _removeWish(int bookId) =>
-      _removeCategories(bookId, (c) => sameLabel(c, wishCategory) || c.startsWith(wantedPrefix));
+      _removeCategories(
+      bookId, (c) => sameLabel(c, wishCategory) || sameLabel(c, newVolumeCategory) || c.startsWith(wantedPrefix));
 
   Future<void> addWish(int bookId, {String? member}) async {
     await addCategory(bookId, wishCategory);
@@ -1067,6 +1192,37 @@ class FamilyLibrary {
     _refresh();
   }
 
+  Future<void> setFollow(String name, {int? seen, DateTime? checked, int? published, String? source, bool? stopped}) async {
+    await createTables(db);
+    final row = await db.customSelect('SELECT * FROM family_follow WHERE name = ?',
+        variables: [Variable<String>(name)]).getSingleOrNull();
+    final old = row?.data;
+    await db.customStatement(
+        'INSERT OR REPLACE INTO family_follow (name, seen, checked, published, source, stopped, modified) '
+        'VALUES (?, ?, ?, ?, ?, ?, ?)',
+        [
+          name,
+          max(seen ?? 0, old?['seen'] as int? ?? 0),
+          checked?.millisecondsSinceEpoch ?? old?['checked'],
+          published ?? old?['published'],
+          source ?? old?['source'] ?? '',
+          (stopped ?? old?['stopped'] == 1) ? 1 : 0,
+          max(now().millisecondsSinceEpoch, ((old?['modified'] as int?) ?? -1) + 1),
+        ]);
+    _refresh();
+  }
+
+  /// No more volumes are offered, and those offered go to the trash.
+  Future<void> stopFollowing(String name) async {
+    await setFollow(name, stopped: true);
+    for (final series in (await load()).series) {
+      if (series.name != name) continue;
+      for (final item in series.volumes.values.expand((v) => v)) {
+        if (item.isNewVolume) await db.bookDao.deleteBook(item.book.id, pruneEnabled: false);
+      }
+    }
+  }
+
   /// Adds volumes [from] to [to] of a series, skipping the numbers already
   /// there. Returns how many were created.
   ///
@@ -1082,6 +1238,8 @@ class FamilyLibrary {
     String? member,
     String? home,
     bool together = false,
+    Set<int>? only,
+    String? category,
   }) async {
     if (from < 1 || to < from || to - from >= 200) throw ArgumentError('from $from to $to');
     final name = series.trim();
@@ -1090,7 +1248,7 @@ class FamilyLibrary {
     await db.transaction(() async {
       final collection = await db.tagDao.getOrCreateCollection(name);
       for (var number = from; number <= to; number++) {
-        if (existing.contains(number)) continue;
+        if (existing.contains(number) || !(only?.contains(number) ?? true)) continue;
         final id = await db.bookDao.insertBook(BooksCompanion.insert(
           title: '$name, tome $number',
           author: author.trim(),
@@ -1105,6 +1263,7 @@ class FamilyLibrary {
           await _event(id, OwnershipStatus.returned, person: borrowedFrom);
         }
         if (wish) await addWish(id, member: member);
+        if (category != null) await addCategory(id, category);
         if (read && together) await setReadTogether(id, dated: false);
         if (home != null && borrowedFrom == null && !wish) await setHome(id, home);
         created++;

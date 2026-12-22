@@ -110,6 +110,7 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
         children: [
           ListView.builder(
             controller: _scroll,
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(left, 8, right, 96),
             itemCount: rows.length,
             itemExtentBuilder: (index, _) =>

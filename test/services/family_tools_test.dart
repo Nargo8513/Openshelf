@@ -15,6 +15,10 @@ import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/family_trash.dart';
 import 'package:openshelf/services/reminder_service.dart';
+import 'package:openshelf/models/display_preferences.dart';
+import 'package:openshelf/services/series_watch_service.dart';
+import 'package:openshelf/utils/book_groups.dart' show titleKey;
+import 'package:openshelf/utils/book_sorting.dart';
 import 'package:openshelf/services/series_check_service.dart';
 import 'package:openshelf/services/webdav_client.dart';
 import 'package:openshelf/utils/game_draw.dart';
@@ -314,5 +318,124 @@ void main() {
     final restored = (await FamilyLibrary(other).load()).items.single;
     expect((restored.book.title, restored.isGame, restored.game.maxPlayers), ('Catane', true, 4));
     await other.close();
+  });
+
+  Future<int> volume(FamilyLibrary library, String series, int n) async {
+    final id = await db.bookDao
+        .insertBook(BooksCompanion.insert(title: '$series, tome $n', author: 'A', status: ReadingStatus.wantToRead));
+    await library.setSeriesOf(series, {id: n});
+    return id;
+  }
+
+  test('new volumes go to the wish list once, and one taken off does not come back', () async {
+    var day = DateTime(2026, 12, 1);
+    final library = FamilyLibrary(db, now: () => day);
+    for (final n in [1, 2, 4]) {
+      await volume(library, 'Cycle', n);
+    }
+    var out = {1, 2, 3, 4, 5, 6};
+    var asked = 0;
+    final watch = SeriesWatchService(library, SeriesCheckService(volumes: (_, _) async {
+      asked++;
+      return out;
+    }), pause: Duration.zero);
+    Future<SeriesInfo> cycle() async => (await library.load()).series.single;
+
+    // Volume 3 was already missing: only what came out after the last one.
+    expect(await watch.run(), 2);
+    var series = await cycle();
+    expect(series.total, 6);
+    expect(series.follow.source, 'BnF');
+    expect([for (final n in [5, 6]) series.volume(n)!.isNewVolume], [true, true]);
+    expect(series.missing, [3, 5, 6]);
+
+    // Not before a week.
+    expect(await watch.run(), 0);
+    expect(asked, 1);
+
+    await db.bookDao.deleteBook(series.volume(5)!.book.id, pruneEnabled: false);
+    day = DateTime(2026, 12, 9);
+    out = {...out, 7};
+    expect(await watch.run(), 1);
+    series = await cycle();
+    expect(series.volume(5), isNull);
+    expect(series.volume(7)!.place, ItemPlace.wish);
+
+    // Bought: an ordinary volume.
+    await library.markBought(series.volume(6)!.book.id);
+    expect((await cycle()).volume(6)!.isNewVolume, isFalse);
+
+    await library.stopFollowing('Cycle');
+    day = DateTime(2026, 12, 20);
+    out = {...out, 8};
+    expect(await watch.run(), 0);
+    series = await cycle();
+    expect((series.volume(7), series.volume(8)), (null, null));
+    expect(series.owned, {1, 2, 4, 6});
+  });
+
+  test('what was typed about a series is never lowered, and a finished one is left alone', () async {
+    final library = FamilyLibrary(db);
+    await volume(library, 'Cycle', 1);
+    await library.setSeries('Cycle', total: 9, finished: false);
+    final watch = SeriesWatchService(library, SeriesCheckService(volumes: (_, _) async => {1}), pause: Duration.zero);
+    await watch.run();
+    expect((await library.load()).series.single.total, 9);
+    await library.setSeries('Cycle', total: 9, finished: true);
+    expect(SeriesWatchService.isDue((await library.load()).series.single, DateTime(2100)), isFalse);
+  });
+
+  test('without a network, the check waits for another day', () async {
+    final library = FamilyLibrary(db);
+    await volume(library, 'Cycle', 1);
+    final watch = SeriesWatchService(
+        library, SeriesCheckService(volumes: (_, _) async => throw Exception('offline')), pause: Duration.zero);
+    expect(await watch.run(), 0);
+    expect((await library.load()).series.single.follow.checked, isNull);
+  });
+
+  test('starting a book can be undone, and paused ones keep their place', () async {
+    final library = FamilyLibrary(db);
+    Future<int> add(ReadingStatus status) =>
+        db.bookDao.insertBook(BooksCompanion.insert(title: 'T', author: 'A', status: status));
+    final a = await add(ReadingStatus.wantToRead);
+    await library.addToPile([a]);
+    final undo = await library.startReading(a);
+    expect((await db.bookDao.getBook(a))!.status, ReadingStatus.reading);
+    expect((await library.load()).pile, isEmpty);
+    await undo!();
+    final book = (await db.bookDao.getBook(a))!;
+    expect((book.status, book.startedAt), (ReadingStatus.wantToRead, null));
+    expect((await library.load()).pile.single.book.id, a);
+    expect(await db.readHistoryDao.getHistoryForBook(a), isEmpty);
+
+    final b = await add(ReadingStatus.paused), c = await add(ReadingStatus.paused);
+    await library.addToPile([b]);
+    await library.dropPaused();
+    expect((await db.bookDao.getBook(b))!.status, ReadingStatus.wantToRead);
+    expect((await db.bookDao.getBook(c))!.status, ReadingStatus.reading);
+    expect([for (final i in (await library.load()).pile) i.book.id], containsAll([a, b]));
+  });
+
+  test('volumes are sorted by number, not letter by letter', () {
+    Book book(int id, String title, {String? series, int? n}) => Book(
+        id: id,
+        title: title,
+        author: 'A',
+        status: ReadingStatus.read,
+        copies: 1,
+        createdAt: DateTime(2026),
+        mediaType: MediaType.reading,
+        collectionName: series,
+        collectionNumber: n);
+    final books = [
+      book(1, 'Naruto, tome 11'),
+      book(2, 'Naruto, tome 2'),
+      book(3, 'Naruto, tome 1'),
+      book(4, 'Akira : fin', series: 'Akira', n: 10),
+      book(5, 'Akira : début', series: 'Akira', n: 9),
+    ]..applyLibrarySorting(const DisplayPreferences(sortOrder: ['title']));
+    expect([for (final b in books) b.id], [5, 4, 3, 2, 1]);
+    expect(titleKey('Tome 2').compareTo(titleKey('Tome 10')), lessThan(0));
   });
 }

@@ -16,6 +16,8 @@ class StatusChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Nothing to say about a book nobody has opened.
+    if (status == ReadingStatus.wantToRead) return const SizedBox.shrink();
     final color = status.color;
     final label = status.label(context);
 
@@ -37,7 +39,7 @@ class StatusChip extends StatelessWidget {
             label,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(
                   color: color,
-                  fontSize: 10,
+                  fontSize: 12,
                   fontWeight: FontWeight.bold,
                 ),
           ),
@@ -58,7 +60,7 @@ class StatusChip extends StatelessWidget {
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: color,
               fontWeight: FontWeight.bold,
-              fontSize: 10,
+              fontSize: 12,
             ),
       ),
     );

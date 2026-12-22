@@ -6,66 +6,150 @@ import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
 import '../../controllers/library_grouping_controller.dart';
 import '../../services/family_library.dart';
+import '../../services/database.dart' show ReadingStatus;
 import '../../utils/book_groups.dart';
+import '../../utils/text_fold.dart';
 import '../../widgets/book_cover.dart';
 import '../book_detail/book_detail_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
-import 'family_add_flow.dart';
+import 'add_scan_view.dart' show scanAndBorrow;
+import 'family_add_flow.dart' show addVolumes;
 import 'family_dialogs.dart';
 import 'group_books_view.dart';
 import 'loan_flow.dart';
 import 'pile_view.dart';
 import 'series_check.dart';
+import 'sync_status.dart';
 
-/// Reading pile, series in progress, loans both ways and the wish list.
+enum _Section { pile, returning, series, wish, lent, sale }
+
+/// What waits: loans to give back, the pile, new volumes. Each line opens its
+/// own page.
 class FamilyView extends ConsumerWidget {
   const FamilyView({super.key});
+
+  static List<FamilyItem> _at(FamilyData family, ItemPlace place) =>
+      [for (final i in family.items) if (i.place == place) i];
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final data = ref.watch(familyDataProvider);
     String t(String fr, String en) => familyText(context, fr, en);
-    return DefaultTabController(
-      length: 6,
-      child: Scaffold(
-        appBar: AppBar(
-          title: Text(t('Suivi', 'Tracking')),
-          bottom: TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            tabs: [
-              Tab(text: t('À lire', 'To read')),
-              Tab(text: t('Mes séries', 'Series')),
-              Tab(text: t('À rendre', 'To return')),
-              Tab(text: t('À acheter', 'To buy')),
-              Tab(text: t('Prêtés', 'Lent out')),
-              Tab(text: t('À vendre', 'To sell')),
-            ],
-          ),
-        ),
-        body: data.when(
-          skipLoadingOnReload: true,
-          loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Center(child: Text('$e')),
-          data: (family) => TabBarView(
-            children: [
-              PileTab(family),
-              _SeriesList(family),
-              _ItemList(
-                [for (final i in family.items) if (i.place == ItemPlace.borrowed) i],
-                empty: t('Rien à rendre.', 'Nothing to return.'),
-                returned: [for (final i in family.items) if (i.place == ItemPlace.returned) i],
-              ),
-              _WishList(family),
-              _ItemList(
-                [for (final i in family.items) if (i.place == ItemPlace.lent) i],
-                empty: t('Aucun livre prêté.', 'Nothing lent out.'),
-              ),
-              _SaleList(family),
-            ],
-          ),
-        ),
+    return Scaffold(
+      appBar: AppBar(title: Text(t('Suivi', 'Tracking')), actions: const [SyncAlert(), SizedBox(width: 8)]),
+      body: data.when(
+        skipLoadingOnReload: true,
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => Center(child: Text('$e')),
+        data: (family) => PullToSync(child: _overview(context, family)),
       ),
+    );
+  }
+
+  Widget _overview(BuildContext context, FamilyData family) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final colors = Theme.of(context).colorScheme;
+    final now = DateTime.now();
+    final reading = [for (final i in family.items) if (!i.isGame && i.book.status == ReadingStatus.reading) i];
+    final borrowed = _at(family, ItemPlace.borrowed);
+    final lent = _at(family, ItemPlace.lent);
+    final wishes = _at(family, ItemPlace.wish);
+    final pile = family.pile;
+    final late = borrowed.where((i) => i.isLate(now)).length;
+    final dates = [for (final i in borrowed) if (!i.isLate(now)) ?i.due]..sort();
+    final next = dates.firstOrNull;
+    final fresh = wishes.where((i) => i.isNewVolume).length;
+    final incomplete = family.series.where((s) => s.missing.isNotEmpty).length;
+    final sale = family.items.where((i) => i.forSale).length;
+
+    Widget line(_Section section, IconData icon, String title, int count, String? text, {bool alert = false}) => ListTile(
+          leading: Icon(icon, color: alert ? colors.error : null),
+          title: Text(title),
+          subtitle: text == null
+              ? null
+              : Text(text, style: alert ? TextStyle(color: colors.error, fontWeight: FontWeight.bold) : null),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            if (count > 0) Text('$count', style: Theme.of(context).textTheme.titleMedium),
+            const Icon(Icons.chevron_right),
+          ]),
+          onTap: () => Navigator.push(
+              context, MaterialPageRoute<void>(builder: (_) => _SectionPage(section: section, title: title))),
+        );
+
+    return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 32),
+      children: [
+        for (final item in reading.take(3))
+          _ItemTile(
+            item,
+            subtitle: Text([
+              t('En cours', 'Reading'),
+              if ((item.book.currentPage ?? 0) > 0)
+                (item.book.totalPages ?? 0) > 0
+                    ? t('page ${item.book.currentPage} sur ${item.book.totalPages}',
+                        'page ${item.book.currentPage} of ${item.book.totalPages}')
+                    : 'page ${item.book.currentPage}',
+            ].join(' · ')),
+            trailing: const Icon(Icons.chevron_right),
+          ),
+        if (reading.isNotEmpty) const Divider(height: 1),
+        line(
+            _Section.returning,
+            Icons.assignment_return_outlined,
+            t('À rendre', 'To return'),
+            borrowed.length,
+            [
+              if (late > 0) t('$late en retard', '$late overdue'),
+              if (next != null)
+                t('${dates.where((d) => d == next).length} pour le ${formatDay(context, next)}',
+                    '${dates.where((d) => d == next).length} due on ${formatDay(context, next)}'),
+              if (borrowed.isEmpty) t('Rien à rendre', 'Nothing to return'),
+            ].join(' · '),
+            alert: late > 0),
+        line(_Section.pile, Icons.playlist_play, t('Ma pile', 'My pile'), pile.length,
+            pile.isEmpty ? t('Vide', 'Empty') : t('Ensuite : ${pile.first.book.title}', 'Next: ${pile.first.book.title}')),
+        line(_Section.series, Icons.library_books_outlined, t('Mes séries', 'Series'), family.series.length,
+            incomplete == 0 ? null : t('$incomplete incomplète(s)', '$incomplete not complete')),
+        line(_Section.wish, Icons.shopping_cart_outlined, t('À acheter', 'To buy'), wishes.length,
+            fresh == 0 ? null : t('$fresh nouveau(x) tome(s)', '$fresh new volume(s)')),
+        line(_Section.lent, Icons.handshake_outlined, t('Prêtés', 'Lent out'), lent.length,
+            lent.isEmpty ? null : {for (final i in lent) i.person ?? '?'}.join(', ')),
+        line(_Section.sale, Icons.sell_outlined, t('À vendre', 'To sell'), sale, null),
+      ],
+    );
+  }
+}
+
+/// One list of its own, kept up to date.
+class _SectionPage extends ConsumerWidget {
+  final _Section section;
+  final String title;
+  const _SectionPage({required this.section, required this.title});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final family = ref.watch(familyDataProvider).value;
+    return Scaffold(
+      appBar: AppBar(title: Text(title), actions: const [SyncAlert(), SizedBox(width: 8)]),
+      body: family == null
+          ? const Center(child: CircularProgressIndicator())
+          : PullToSync(
+              child: switch (section) {
+                _Section.pile => PileTab(family),
+                _Section.series => _SeriesList(family),
+                _Section.returning => _ItemList(
+                    FamilyView._at(family, ItemPlace.borrowed),
+                    empty: t('Rien à rendre.', 'Nothing to return.'),
+                    returned: FamilyView._at(family, ItemPlace.returned),
+                  ),
+                _Section.wish => _WishList(family),
+                _Section.lent =>
+                  _ItemList(FamilyView._at(family, ItemPlace.lent), empty: t('Rien de prêté.', 'Nothing lent out.')),
+                _Section.sale => _SaleList(family),
+              },
+            ),
     );
   }
 }
@@ -75,8 +159,9 @@ class _Empty extends StatelessWidget {
   const _Empty(this.text);
 
   @override
-  Widget build(BuildContext context) =>
-      Center(child: Padding(padding: const EdgeInsets.all(32), child: Text(text, textAlign: TextAlign.center)));
+  Widget build(BuildContext context) => ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      children: [Padding(padding: const EdgeInsets.all(32), child: Text(text, textAlign: TextAlign.center))]);
 }
 
 class _ItemTile extends StatelessWidget {
@@ -111,8 +196,8 @@ class _SaleList extends ConsumerWidget {
     String t(String fr, String en) => familyText(context, fr, en);
     final items = [for (final i in family.items) if (i.forSale) i];
     if (items.isEmpty) {
-      return _Empty(t('Rien à vendre. Touche « À vendre » sur la fiche de ce que vous ne voulez plus.',
-          'Nothing to sell. Tap "To sell" on the record of what you no longer want.'));
+      return _Empty(t('Rien à vendre. Sur la fiche de ce que vous ne voulez plus : menu ⋮, puis « Mettre à vendre ».',
+          'Nothing to sell. On the record of what you no longer want: menu ⋮, then "Put on the list to sell".'));
     }
     final library = ref.read(familyLibraryProvider);
 
@@ -183,6 +268,7 @@ class _SaleList extends ConsumerWidget {
     }
 
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 32),
       children: [
         ...section(t('Livres', 'Books'), [for (final i in items) if (!i.isGame) i]),
@@ -245,7 +331,7 @@ class _ItemList extends ConsumerWidget {
     ];
     if (items.isEmpty) {
       return borrowing
-          ? ListView(children: [
+          ? ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
               ...top,
               Padding(padding: const EdgeInsets.all(32), child: Text(empty, textAlign: TextAlign.center)),
               ...history,
@@ -269,6 +355,7 @@ class _ItemList extends ConsumerWidget {
       });
     final error = Theme.of(context).colorScheme.error;
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 32),
       children: [
         ...top,
@@ -395,23 +482,65 @@ class _WishList extends ConsumerStatefulWidget {
 class _WishListState extends ConsumerState<_WishList> {
   _WishFilter _filter = _WishFilter.all;
 
+  Widget _wish(FamilyItem item) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final library = ref.read(familyLibraryProvider);
+    final me = ref.watch(familySyncProvider.select((s) => s.config?.name));
+    return _ItemTile(
+      item,
+      subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        if (item.isNewVolume) Text(t('Nouveau, d\'après la BnF', 'New, says the BnF')),
+        Wrap(
+          spacing: 6,
+          children: [
+            for (final member in {?me, ...widget.family.members, ...item.wantedBy})
+              FilterChip(
+                label: Text(member),
+                visualDensity: VisualDensity.compact,
+                selected: item.wantedBy.contains(member),
+                onSelected: (v) => library.setWantedBy(item.book.id, member, v),
+              ),
+          ],
+        ),
+      ]),
+      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+        TextButton(
+            onPressed: () => library.markBought(item.book.id, home: ref.read(hereProvider)),
+            child: Text(t('Acheté', 'Bought'))),
+        if (item.isNewVolume)
+          IconButton(
+              icon: const Icon(Icons.close),
+              tooltip: t('Pas intéressé', 'Not interested'),
+              onPressed: () => ref.read(databaseProvider).bookDao.deleteBook(item.book.id, pruneEnabled: false)),
+      ]),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     String t(String fr, String en) => familyText(context, fr, en);
     final wishes = [for (final i in widget.family.items) if (i.place == ItemPlace.wish) i]
-      ..sort((a, b) => a.book.title.toLowerCase().compareTo(b.book.title.toLowerCase()));
+      ..sort((a, b) => naturalKey(a.book.title).compareTo(naturalKey(b.book.title)));
     final incomplete = [for (final s in widget.family.series) if (s.missing.isNotEmpty) s];
     if (wishes.isEmpty && incomplete.isEmpty) {
-      return _Empty(t('La liste est vide. Scanne un livre ou un jeu, puis choisis « À acheter ».',
+      return _Empty(t('La liste est vide. Scanne un livre ou un jeu, puis coche « À acheter ».',
           'The list is empty. Scan a book or a game, then choose "To buy".'));
     }
     final shown = [
       for (final i in wishes)
         if (_filter == _WishFilter.all || i.isGame == (_filter == _WishFilter.games)) i,
     ];
-    final library = ref.read(familyLibraryProvider);
-    final me = ref.watch(familySyncProvider.select((s) => s.config?.name));
+    final groups = <String, List<FamilyItem>>{};
+    for (final i in shown) {
+      final name = i.book.collectionName;
+      final key = i.isGame || name == null || i.book.collectionNumber == null ? '#${i.book.id}' : foldText(name);
+      groups.putIfAbsent(key, () => []).add(i);
+    }
+    for (final group in groups.values) {
+      if (group.length > 1) group.sort((a, b) => a.book.collectionNumber!.compareTo(b.book.collectionNumber!));
+    }
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.only(bottom: 32),
       children: [
         if (incomplete.isNotEmpty)
@@ -439,24 +568,32 @@ class _WishListState extends ConsumerState<_WishList> {
             ],
           ),
         ),
-        for (final item in shown)
-          _ItemTile(
-            item,
-            subtitle: Wrap(
-              spacing: 6,
+        for (final group in groups.values)
+          if (group.length == 1)
+            _wish(group.single)
+          else
+            ExpansionTile(
+              leading: BookCover(
+                  coverPath: group.first.book.coverPath,
+                  coverUrl: group.first.book.coverUrl,
+                  width: 40,
+                  height: 56,
+                  borderRadius: BorderRadius.circular(4)),
+              title: Text(group.first.book.collectionName!),
+              subtitle: Text([
+                t('Tomes ', 'Volumes ') +
+                    numberRanges([for (final i in group) i.book.collectionNumber!], to: t(' à ', ' to ')),
+                if (group.any((i) => i.isNewVolume)) t('Nouveau, d\'après la BnF', 'New, says the BnF'),
+              ].join('\n')),
               children: [
-                for (final member in {?me, ...widget.family.members, ...item.wantedBy})
-                  FilterChip(
-                    label: Text(member),
-                    visualDensity: VisualDensity.compact,
-                    selected: item.wantedBy.contains(member),
-                    onSelected: (v) => library.setWantedBy(item.book.id, member, v),
-                  ),
+                for (final item in group) _wish(item),
+                if (group.any((i) => i.isNewVolume))
+                  TextButton.icon(
+                      onPressed: () => stopFollowing(context, ref, group.first.book.collectionName!),
+                      icon: const Icon(Icons.notifications_off_outlined),
+                      label: Text(t('On ne suit plus cette série', 'Stop following this series'))),
               ],
             ),
-            trailing:
-                TextButton(onPressed: () => library.markBought(item.book.id, home: ref.read(hereProvider)), child: Text(t('Acheté', 'Bought'))),
-          ),
       ],
     );
   }
@@ -489,13 +626,14 @@ class _SeriesList extends ConsumerWidget {
       ),
     );
     if (family.series.isEmpty) {
-      return ListView(children: [
+      return ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
         addButton,
-        _Empty(t('Aucune série. Mets une collection et un numéro de tome sur tes livres, ou ajoute plusieurs tomes d\'un coup.',
-            'No series yet. Set a collection and a volume number on your books, or add several volumes at once.')),
+        Padding(padding: const EdgeInsets.all(32), child: Text(t('Aucune série. Mets une collection et un numéro de tome sur tes livres, ou ajoute plusieurs tomes d\'un coup.',
+            'No series yet. Set a collection and a volume number on your books, or add several volumes at once.'), textAlign: TextAlign.center)),
       ]);
     }
     return ListView(
+      physics: const AlwaysScrollableScrollPhysics(),
       children: [
         addButton,
         for (final series in family.series) ...[
@@ -506,25 +644,18 @@ class _SeriesList extends ConsumerWidget {
               children: [
                 Row(
                   children: [
-                    Expanded(child: Text(series.name, style: Theme.of(context).textTheme.titleMedium)),
-                    IconButton(
-                      icon: const Icon(Icons.playlist_add),
-                      tooltip: t('Ajouter des tomes', 'Add volumes'),
-                      onPressed: () => addVolumes(Navigator.of(context, rootNavigator: true), series: series),
+                    Expanded(
+                      child: InkWell(
+                        onTap: () => Navigator.push(
+                            context, MaterialPageRoute<void>(builder: (_) => SeriesBooksView(name: series.name))),
+                        child: Text(series.name, style: Theme.of(context).textTheme.titleMedium),
+                      ),
                     ),
-                    IconButton(
-                      icon: const Icon(Icons.sync),
-                      tooltip: t('Compléter les fiches', 'Complete records'),
-                      onPressed: () => completeSeries(Navigator.of(context, rootNavigator: true), series.name),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.fact_check_outlined),
-                      tooltip: t('Vérifier la série', 'Check the series'),
-                      onPressed: () => checkSeries(context, ref, series),
-                    ),
+                    SeriesMenu(series),
                   ],
                 ),
                 if (seriesStateText(context, series) case final text?) text,
+                SeriesFinished(series),
                 Text(t('Moi : ', 'Me: ') + _progress(context, series, series.mine)),
                 if (series.mine.gaps.isNotEmpty)
                   Text(t('Tomes sautés : ', 'Skipped volumes: ') + series.mine.gaps.take(20).join(', '),

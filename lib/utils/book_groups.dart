@@ -18,7 +18,7 @@ class BookGroup {
 
 /// "Le casse du siècle" is sorted at C.
 String titleKey(String title) {
-  final key = foldText(title);
+  final key = naturalKey(title);
   final short = key.replaceFirst(RegExp(r'^(le|la|les|l) '), '');
   return short.isEmpty ? key : short;
 }
@@ -93,6 +93,8 @@ List<BookGroup> seriesEntries(List<Book> visible, {List<Book>? all}) {
     final books = [for (final b in all ?? visible) if (foldText(b.collectionName ?? '') == key) b];
     if (books.isEmpty) continue;
     final name = books.first.collectionName!.trim();
+    // Without numbers, their titles often have one.
+    books.sort((a, b) => naturalKey(a.title).compareTo(naturalKey(b.title)));
     groups.add(BookGroup(titleKey(name), name, books));
   }
   return groups..sort((a, b) => a.key.compareTo(b.key));

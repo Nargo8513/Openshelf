@@ -216,4 +216,26 @@ void main() {
     expect(authorsOnly(['Éric Boury'], 'Éric Boury'), ['Éric Boury']);
     expect(authorsOnly(['A', 'B'], null), ['A', 'B']);
   });
+
+  test('books are found by title or author, a volume by its number', () async {
+    final queries = <String>[];
+    String body(List<int> volumes) => response([]).replaceFirst(
+        RegExp(r'<srw:record>.*</srw:record>', dotAll: true),
+        [
+          for (final n in volumes)
+            '<mxc:record format="Unimarc" type="Bibliographic" xmlns:mxc="y">'
+                '${field('200', {'a': 'Naruto', 'h': '$n'})}${field('700', {'a': 'Kishimoto', 'b': 'Masashi'})}</mxc:record>',
+        ].join());
+    final client = MockClient((request) async {
+      queries.add(request.url.queryParameters['query']!);
+      return http.Response.bytes(utf8.encode(body([2, 3])), 200);
+    });
+    final all = await BnfService.search(title: 'kishimoto', client: client);
+    expect(all, hasLength(2));
+    expect(queries.last, contains('bib.author all "kishimoto"'));
+    final third = await BnfService.search(title: 'Naruto tome 3', author: 'Kishimoto', client: client);
+    expect(third.single.seriesNumber, 3);
+    expect(queries.last, contains('bib.title all "Naruto" and bib.author all "Kishimoto"'));
+    expect(await BnfService.search(publisher: 'Kana', client: client), isEmpty);
+  });
 }
