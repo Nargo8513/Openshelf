@@ -22,6 +22,7 @@ import 'package:openshelf/views/family/group_series_dialog.dart';
 import 'package:openshelf/views/family/library_browser.dart';
 import 'package:openshelf/views/family/publishers_list.dart';
 import 'package:openshelf/views/family/series_check.dart';
+import 'package:openshelf/views/family/tracking_done.dart';
 import 'package:openshelf/views/family/trash_view.dart';
 import 'package:openshelf/views/library/library_view.dart';
 import 'package:openshelf/views/settings/settings_view.dart';
@@ -138,6 +139,44 @@ void main() {
     await tester.tap(find.text('Déjà rendus (1)'));
     await settle(tester);
     expect(find.text('Ancien'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('tracking: given back, got back and bought are coloured buttons that can be undone', (tester) async {
+    // The change reads live queries, which need the real clock.
+    Future<void> tapLive(Finder target) async {
+      await tester.runAsync(() async {
+        await tester.tap(target);
+        await Future<void>.delayed(const Duration(milliseconds: 200));
+      });
+      await settle(tester);
+      // Lets the message finish closing before the page goes away.
+      await tester.runAsync(() => Future<void>.delayed(Duration.zero));
+    }
+
+    final wish = await add('Une envie au titre vraiment très long pour un petit écran');
+    await tag(wish, FamilyLibrary.wishCategory);
+    await tag(wish, FamilyLibrary.newVolumeCategory);
+    await loan(await add('Emprunté'), 'Bibliothèque', DateTime(2099, 1, 1));
+    final lent = await add('Prêté');
+    await db.ownershipDao.insertEvent(OwnershipLogCompanion.insert(
+        bookId: lent, eventType: OwnershipStatus.other, personName: const Value('Marc'), date: DateTime(2026, 11, 1)));
+    await (db.update(db.books)..where((b) => b.id.equals(lent)))
+        .write(const BooksCompanion(ownershipStatus: Value(OwnershipStatus.other)));
+    await open(tester, const FamilyView());
+    for (final (list, label) in [('À acheter', 'Acheté'), ('À rendre', 'Rendu'), ('Prêtés', 'Récupéré')]) {
+      await tester.tap(find.text(list));
+      await settle(tester);
+      final button = find.widgetWithText(TrackingButton, label);
+      expect(button, findsOneWidget, reason: label);
+      await tapLive(button);
+      expect(find.textContaining('$label : '), findsOneWidget);
+      expect(button, findsNothing, reason: label);
+      await tapLive(find.text('Annuler'));
+      expect(button, findsOneWidget, reason: '$label undone');
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+    }
     await close(tester);
   });
 

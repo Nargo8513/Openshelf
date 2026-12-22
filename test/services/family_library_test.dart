@@ -60,6 +60,32 @@ void main() {
     expect((await db.bookDao.getBook(id))!.ownershipStatus, OwnershipStatus.bought);
   });
 
+  test('back from a loan, or bought: both can be undone', () async {
+    final id = await add('Livre');
+    await library.markBought(id);
+    await library.lend(id, person: 'Marc', due: DateTime(2027, 1, 5));
+    final loan = await item(id);
+    final lentAgain = (await library.recover(id))!;
+    expect((await item(id)).place, ItemPlace.owned);
+    await lentAgain();
+    final back = await item(id);
+    expect((back.place, back.person, back.due, back.since), (ItemPlace.lent, 'Marc', DateTime(2027, 1, 5), loan.since));
+    await lentAgain();
+    expect(await db.ownershipDao.watchLogForBook(id).first, hasLength(2));
+
+    final wish = await add('Envie');
+    await library.addWish(wish, member: 'Ann');
+    await library.addCategory(wish, FamilyLibrary.newVolumeCategory);
+    final wanted = await item(wish);
+    final undo = await library.markBought(wish, home: 'Chez maman');
+    expect(((await item(wish)).place, (await item(wish)).home), (ItemPlace.owned, 'Chez maman'));
+    await undo();
+    final again = await item(wish);
+    expect((again.place, again.home, again.isNewVolume), (ItemPlace.wish, wanted.home, true));
+    expect(again.wantedBy, wanted.wantedBy);
+    expect((await db.bookDao.getBook(wish))!.ownershipStatus, isNull);
+  });
+
   test('our own book marked as returned stays visible', () async {
     final id = await add('Livre');
     await library.markBought(id);

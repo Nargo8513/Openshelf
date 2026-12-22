@@ -24,6 +24,7 @@ import '../../family/games_view.dart' show gameSummary;
 import '../../family/group_books_view.dart';
 import '../../family/pile_view.dart';
 import '../../family/series_check.dart';
+import '../../family/tracking_done.dart' show trackingDone;
 import '../../settings/sections/family_section.dart' show familyText;
 import '../book_detail_view.dart';
 import 'book_header.dart';
@@ -427,7 +428,11 @@ class RecordButtons extends ConsumerWidget {
             selected: piled,
             onTap: () => piled ? library.removeFromPile(book.id) : library.addToPile([book.id])),
       for (final action in placeActions(context, ref, item).main.take(shown(item)))
-        RecordButton(icon: action.icon, label: action.label, onTap: action.run),
+        RecordButton(
+            icon: action.icon,
+            label: action.label,
+            filled: action.label == trackingDone(context, item.place)?.label,
+            onTap: action.run),
     ];
     return Row(children: [
       for (final (i, button) in buttons.indexed) ...[if (i > 0) const SizedBox(width: 8), Expanded(child: button)],
@@ -440,20 +445,39 @@ class RecordButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool selected;
+
+  /// Coloured as in the lists of what waits.
+  final bool filled;
   final VoidCallback onTap;
-  const RecordButton({super.key, required this.icon, required this.label, this.selected = false, required this.onTap});
+  const RecordButton(
+      {super.key,
+      required this.icon,
+      required this.label,
+      this.selected = false,
+      this.filled = false,
+      required this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final color = selected ? colors.onPrimaryContainer : colors.onSurface;
+    final color = selected
+        ? colors.onPrimaryContainer
+        : filled
+            ? colors.onSecondaryContainer
+            : colors.onSurface;
     return Semantics(
       button: true,
       selected: selected,
       child: Material(
-        color: selected ? colors.primaryContainer : Colors.transparent,
+        color: selected
+            ? colors.primaryContainer
+            : filled
+                ? colors.secondaryContainer
+                : Colors.transparent,
         shape: RoundedRectangleBorder(
-            side: BorderSide(color: selected ? colors.primary : colors.outlineVariant),
+            side: filled
+                ? BorderSide.none
+                : BorderSide(color: selected ? colors.primary : colors.outlineVariant),
             borderRadius: BorderRadius.circular(12)),
         clipBehavior: Clip.antiAlias,
         child: InkWell(

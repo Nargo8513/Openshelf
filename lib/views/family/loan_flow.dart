@@ -120,24 +120,3 @@ Future<void> extendLoans(BuildContext context, WidgetRef ref, List<FamilyItem> i
   });
   messenger.showSnackBar(SnackBar(content: Text(text)));
 }
-
-/// Gives everything back without scanning, with a way to take it back.
-Future<void> returnAll(BuildContext context, WidgetRef ref, List<FamilyItem> items) async {
-  final library = ref.read(familyLibraryProvider);
-  final db = ref.read(databaseProvider);
-  final messenger = ScaffoldMessenger.of(context);
-  final text = familyText(context, '${items.length} rendu(s)', '${items.length} returned');
-  final undo = familyText(context, 'Annuler', 'Undo');
-  Future<void> run(Future<void> Function(int) change) => db.transaction(() async {
-        for (final i in items) {
-          await change(i.book.id);
-        }
-      });
-  await run(library.giveBack);
-  messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(SnackBar(
-      content: Text(text),
-      duration: const Duration(seconds: 8),
-      persist: false,
-      action: SnackBarAction(label: undo, onPressed: () => run(library.undoGiveBack))));
-}

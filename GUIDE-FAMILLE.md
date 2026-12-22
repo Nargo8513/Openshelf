@@ -111,6 +111,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Compléter toutes les fiches** (Réglages > Recherche) : remplit seulement ce qui manque. Laisse l'écran ouvert jusqu'à la fin.
 - « Lu » et la note ne concernent que la personne qui utilise ce téléphone.
 - Les livres rendus et à acheter ne sont pas dans la liste principale, mais la recherche les trouve.
+- « Rendu », « Récupéré » et « Acheté » sont des boutons colorés, les mêmes dans Suivi et sur la fiche. Après l'appui, « Annuler » reste affiché quelques secondes.
 - « Récupéré » efface le prêt de l'historique.
 
 ## 6. Ce qui est partagé

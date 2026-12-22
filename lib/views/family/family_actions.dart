@@ -3,13 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
-import '../../controllers/library_grouping_controller.dart';
 import '../../controllers/maintenance_controller.dart';
 import '../../services/family_library.dart';
 import '../../services/reminder_service.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'family_dialogs.dart';
 import 'loan_flow.dart' show extendLoans;
+import 'tracking_done.dart';
 
 /// One thing that can be done from the record of a book or game.
 typedef RecordAction = ({IconData icon, String label, VoidCallback run});
@@ -88,10 +88,14 @@ typedef RecordAction = ({IconData icon, String label, VoidCallback run});
   RecordAction borrowed(String label) =>
       (icon: Icons.local_library_outlined, label: label, run: () => loan(lending: false));
 
+  final end = trackingDone(context, item.place);
+  final done =
+      end == null ? null : (icon: end.icon, label: end.label, run: () => finishTracking(context, ref, [item]));
+
   return switch (item.place) {
     ItemPlace.borrowed => (
         main: [
-          (icon: Icons.assignment_return_outlined, label: t('Rendu', 'Returned'), run: () => run(() => library.giveBack(id))),
+          done!,
           (
             icon: Icons.event_outlined,
             label: t('Prolonger', 'Extend'),
@@ -102,17 +106,13 @@ typedef RecordAction = ({IconData icon, String label, VoidCallback run});
       ),
     ItemPlace.lent => (
         main: [
-          (icon: Icons.assignment_return_outlined, label: t('Récupéré', 'Got it back'), run: () => run(() => library.recover(id))),
+          done!,
         ],
         more: const [],
       ),
     ItemPlace.wish => (
         main: [
-          (
-            icon: Icons.shopping_bag_outlined,
-            label: t('Acheté', 'Bought'),
-            run: () => run(() => library.markBought(id, home: ref.read(hereProvider)))
-          ),
+          done!,
           borrowed(t('Emprunté', 'Borrowed')),
         ],
         more: [

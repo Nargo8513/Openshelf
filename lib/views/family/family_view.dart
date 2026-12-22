@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../controllers/database_provider.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
-import '../../controllers/library_grouping_controller.dart';
 import '../../services/family_library.dart';
 import '../../services/database.dart' show ReadingStatus;
 import '../../utils/book_groups.dart';
@@ -20,6 +19,7 @@ import 'loan_flow.dart';
 import 'pile_view.dart';
 import 'series_check.dart';
 import 'sync_status.dart';
+import 'tracking_done.dart';
 
 enum _Section { pile, returning, series, wish, lent, sale }
 
@@ -338,7 +338,6 @@ class _ItemList extends ConsumerWidget {
             ])
           : _Empty(empty);
     }
-    final library = ref.read(familyLibraryProvider);
     final now = DateTime.now();
     final far = DateTime(9999);
     final groups = <String, List<FamilyItem>>{};
@@ -370,7 +369,7 @@ class _ItemList extends ConsumerWidget {
                   PopupMenuButton<bool>(
                     tooltip: t('Tout rendre ou prolonger', 'Return all or extend'),
                     onSelected: (all) =>
-                        all ? returnAll(context, ref, groups[person]!) : extendLoans(context, ref, groups[person]!),
+                        all ? finishTracking(context, ref, groups[person]!) : extendLoans(context, ref, groups[person]!),
                     itemBuilder: (context) => [
                       PopupMenuItem(value: false, child: Text(t('Prolonger', 'Extend'))),
                       PopupMenuItem(value: true, child: Text(t('Tout rendre', 'Return all'))),
@@ -396,16 +395,7 @@ class _ItemList extends ConsumerWidget {
                       ? familyText(context, 'En retard : ${formatDay(context, due)}', 'Overdue: ${formatDay(context, due)}')
                       : familyText(context, 'Retour le ${formatDay(context, due)}', 'Due on ${formatDay(context, due)}'),
               ].join('\n'), style: series.first.isLate(now) ? TextStyle(color: error, fontWeight: FontWeight.bold) : null),
-              trailing: TextButton(
-                onPressed: () async {
-                  for (final i in series) {
-                    await (i.place == ItemPlace.borrowed ? library.giveBack(i.book.id) : library.recover(i.book.id));
-                  }
-                },
-                child: Text(series.first.place == ItemPlace.borrowed
-                    ? familyText(context, 'Rendus', 'Returned')
-                    : familyText(context, 'Récupérés', 'Got them back')),
-              ),
+              trailing: TrackingButton(series),
               onTap: () => Navigator.push(context,
                   MaterialPageRoute<void>(builder: (_) => SeriesBooksView(name: series.first.book.collectionName!))),
             ),
@@ -425,14 +415,7 @@ class _ItemList extends ConsumerWidget {
                               'Due on ${formatDay(context, item.due!)}'),
                       style: item.isLate(now) ? TextStyle(color: error, fontWeight: FontWeight.bold) : null,
                     ),
-              trailing: TextButton(
-                onPressed: () => item.place == ItemPlace.borrowed
-                    ? library.giveBack(item.book.id)
-                    : library.recover(item.book.id),
-                child: Text(item.place == ItemPlace.borrowed
-                    ? familyText(context, 'Rendu', 'Returned')
-                    : familyText(context, 'Récupéré', 'Got it back')),
-              ),
+              trailing: TrackingButton([item]),
             ),
         ],
         ...history,
@@ -504,9 +487,7 @@ class _WishListState extends ConsumerState<_WishList> {
         ),
       ]),
       trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-        TextButton(
-            onPressed: () => library.markBought(item.book.id, home: ref.read(hereProvider)),
-            child: Text(t('Acheté', 'Bought'))),
+        TrackingButton([item]),
         if (item.isNewVolume)
           IconButton(
               icon: const Icon(Icons.close),

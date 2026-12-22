@@ -722,10 +722,17 @@ class FamilyLibrary {
       });
 
   /// A lent book came back: the loan is removed and the book gets its
-  /// previous status again.
-  Future<void> recover(int bookId) => db.transaction(() async {
-        final latest = await _latest(bookId);
-        if (latest != null && latest.eventType == OwnershipStatus.other) await db.ownershipDao.removeEvent(latest);
+  /// previous status again. Gives back what undoes it.
+  Future<Future<void> Function()?> recover(int bookId) => db.transaction(() async {
+        final loan = await _latest(bookId);
+        if (loan == null || loan.eventType != OwnershipStatus.other) return null;
+        await db.ownershipDao.removeEvent(loan);
+        return () => db.transaction(() async {
+              // Lent again in the meantime: that loan is the right one.
+              if ((await _latest(bookId))?.eventType == OwnershipStatus.other) return;
+              await _event(bookId, OwnershipStatus.other,
+                  person: loan.personName, due: parseDue(loan.notes), date: loan.date);
+            });
       });
 
   /// We no longer have it: sold, or given to someone. The readings stay.
@@ -897,9 +904,10 @@ class FamilyLibrary {
     }
   }
 
-  Future<void> _removeWish(int bookId) =>
-      _removeCategories(
-      bookId, (c) => sameLabel(c, wishCategory) || sameLabel(c, newVolumeCategory) || c.startsWith(wantedPrefix));
+  static bool _isWish(String category) =>
+      sameLabel(category, wishCategory) || sameLabel(category, newVolumeCategory) || category.startsWith(wantedPrefix);
+
+  Future<void> _removeWish(int bookId) => _removeCategories(bookId, _isWish);
 
   Future<void> addWish(int bookId, {String? member}) async {
     await addCategory(bookId, wishCategory);
@@ -1172,14 +1180,31 @@ class FamilyLibrary {
         }
       });
 
-  /// [home] is the house it was brought to.
-  Future<void> markBought(int bookId, {String? home}) async {
-    await db.transaction(() async {
+  /// [home] is the house it was brought to. Gives back what undoes it.
+  Future<Future<void> Function()> markBought(int bookId, {String? home}) async {
+    final before = await db.transaction(() async {
+      final names = [
+        for (final tag in await db.tagDao.watchTagsForBook(bookId).first)
+          if (tag.type == TagType.tag && (_isWish(tag.name) || isHome(tag.name))) tag.name,
+      ];
       await _removeWish(bookId);
       await _event(bookId, OwnershipStatus.bought);
       if (home != null) await setHome(bookId, home);
+      return names;
     });
     _refresh();
+    return () async {
+      await db.transaction(() async {
+        final latest = await _latest(bookId);
+        if (latest == null || latest.eventType != OwnershipStatus.bought) return;
+        await db.ownershipDao.removeEvent(latest);
+        await _removeCategories(bookId, isHome);
+        for (final name in before) {
+          await _link(bookId, await db.tagDao.getOrCreateCategory(name));
+        }
+      });
+      _refresh();
+    };
   }
 
   Future<void> setSeries(String name, {required int? total, required bool finished}) async {
