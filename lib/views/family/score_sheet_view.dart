@@ -8,7 +8,9 @@ import '../../controllers/shared_prefs_provider.dart';
 import '../../services/database.dart';
 import '../../utils/score_sheets.dart';
 import '../../utils/text_fold.dart';
+import '../../widgets/book_cover.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import 'score_scenery.dart';
 
 /// Games being counted, by book, kept on this phone: a call or a locked screen
 /// must not lose the points.
@@ -51,19 +53,39 @@ typedef CountedPlay = ({List<String> players, List<String> winners, String note}
 enum _Step { players, points, result }
 
 /// Counts the points of one game, then gives the play to record.
-class ScoreSheetView extends ConsumerStatefulWidget {
+class ScoreSheetView extends StatelessWidget {
   final Book book;
 
   /// Names offered, and those who usually play.
   final List<String> names;
   final Set<String> usual;
-  const ScoreSheetView({super.key, required this.book, required this.names, required this.usual});
+
+  /// Whether we have an expansion of this game.
+  final bool extended;
+  const ScoreSheetView(
+      {super.key, required this.book, required this.names, required this.usual, this.extended = false});
 
   @override
-  ConsumerState<ScoreSheetView> createState() => _ScoreSheetViewState();
+  Widget build(BuildContext context) {
+    final page = _ScoreSheetPage(this);
+    final scenery = ScoreScenery.of(ScoreSheet.of(book.title));
+    if (scenery == null) return page;
+    return Theme(
+        data: scenery.theme(Theme.of(context)), child: SceneryBackground(scenery: scenery, child: page));
+  }
 }
 
-class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
+class _ScoreSheetPage extends ConsumerStatefulWidget {
+  final ScoreSheetView sheet;
+  const _ScoreSheetPage(this.sheet);
+
+  Book get book => sheet.book;
+
+  @override
+  ConsumerState<_ScoreSheetPage> createState() => _ScoreSheetPageState();
+}
+
+class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
   static const _colors = [
     Color(0xFF2F6FB0), Color(0xFFC8402F), Color(0xFFE3B22C), Color(0xFF3F8F4F), Color(0xFF55555F),
     Color(0xFF8B57A8), Color(0xFFE07FA6), Color(0xFFE8862F), Color(0xFF2FA79B), Color(0xFF8A6A4A),
@@ -76,8 +98,9 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
   late ScoreSheet _sheet = ScoreSheet.of(widget.book.title);
   late bool _europe = foldText(widget.book.title).contains('europe');
   bool _lowWins = false;
-  late final _names = [...widget.names];
-  late final _chosen = [for (final n in widget.names) if (widget.usual.contains(n)) n];
+  late bool _extension = widget.sheet.extended || foldText(widget.book.title).contains('legendes');
+  late final _names = [...widget.sheet.names];
+  late final _chosen = [for (final n in widget.sheet.names) if (widget.sheet.usual.contains(n)) n];
   final _other = TextEditingController();
 
   // During the game.
@@ -87,6 +110,15 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
   int _tiles = 1;
   int _shields = 0;
   bool _completed = true;
+
+  // The deal of tarot being typed. The taker is the player shown.
+  int? _partner;
+  TarotContract _contract = TarotContract.guard;
+  int _oudlers = 1;
+  int? _won;
+  int _petit = 0;
+  int _handful = 0;
+  TarotSlam _slam = TarotSlam.none;
   final _scroll = ScrollController();
 
   /// Who wins a tie, once the players have checked the rule.
@@ -133,7 +165,17 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
           if (!popped) _go(_Step.points);
         },
         child: Scaffold(
-          appBar: AppBar(title: Text(widget.book.title), actions: [
+          appBar: AppBar(
+              title: Row(children: [
+                // The picture already on this phone: it is not part of the app.
+                if (widget.book.coverPath?.isNotEmpty ?? false) ...[
+                  BookCover(
+                      coverPath: widget.book.coverPath, width: 36, height: 36, borderRadius: BorderRadius.circular(6)),
+                  const SizedBox(width: 10),
+                ],
+                Flexible(child: Text(widget.book.title, overflow: TextOverflow.ellipsis)),
+              ]),
+              actions: [
             if (_game != null)
               IconButton(
                   icon: const Icon(Icons.delete_outline),
@@ -142,7 +184,10 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
           ]),
           body: SafeArea(
             child: Column(children: [
-              if (_step == _Step.points) _tabs(),
+              if (_step == _Step.points)
+                _tabs()
+              else if (ScoreScenery.of(ScoreSheet.of(widget.book.title)) != null)
+                const SizedBox(height: 130),
               Expanded(
                 child: SingleChildScrollView(
                   controller: _scroll,
@@ -170,7 +215,8 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
                 onPressed: _chosen.length >= _sheet.minPlayers && _chosen.length <= _sheet.maxPlayers ? _start : null,
                 child: Text(_t('Commencer', 'Start')))),
         _Step.points => Row(children: [
-            if (_g.players.length > 1) ...[
+            // At tarot the players are chosen as takers.
+            if (_g.players.length > 1 && _g.sheet != ScoreSheet.tarot) ...[
               Expanded(
                   child: OutlinedButton(
                       onPressed: () => _show((_on + 1) % _g.players.length),
@@ -228,7 +274,8 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
 
   void _start() {
     FocusManager.instance.primaryFocus?.unfocus();
-    _game = ScoreGame(_sheet, [for (final n in _chosen) PlayerScore(n)], europe: _europe, lowWins: _lowWins);
+    _game = ScoreGame(_sheet, [for (final n in _chosen) PlayerScore(n)],
+        europe: _europe, extension: _extension, lowWins: _lowWins);
     _change(() => _step = _Step.points);
   }
 
@@ -268,11 +315,21 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
             ])
               ChoiceChip(label: Text(name), selected: _lowWins == low, onSelected: (_) => setState(() => _lowWins = low)),
           ]),
+        if (_sheet == ScoreSheet.naishi || _sheet == ScoreSheet.carcassonne)
+          SwitchListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(_sheet == ScoreSheet.naishi
+                  ? _t('Avec Légendes et Voyageurs', 'With Legends and Travellers')
+                  : _t('Avec La Tour, Princesse et Dragon', 'With The Tower, The Princess & the Dragon')),
+              value: _extension,
+              onChanged: (on) => setState(() => _extension = on)),
         const SizedBox(height: 12),
         Text(_t('Qui joue ?', 'Who plays?'), style: Theme.of(context).textTheme.titleMedium),
-        Text(_sheet == ScoreSheet.naishi
-            ? _t('Ce jeu se joue à 2.', 'This game is for 2 players.')
-            : _t('Coche les joueurs dans l\'ordre du tour.', 'Tick the players in turn order.')),
+        Text(switch (_sheet) {
+          ScoreSheet.naishi => _t('Ce jeu se joue à 2.', 'This game is for 2 players.'),
+          ScoreSheet.tarot => _t('La feuille compte à 3, 4 ou 5 joueurs.', 'The sheet counts for 3, 4 or 5 players.'),
+          _ => _t('Coche les joueurs dans l\'ordre du tour.', 'Tick the players in turn order.'),
+        }),
         const SizedBox(height: 4),
         Wrap(spacing: 6, children: [
           for (final name in _names)
@@ -344,16 +401,19 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
             for (final (id, fr, en) in ScoreGame.quarters)
               _Field(
                   _t(fr, en),
-                  Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
-                    _number(id, label: _t('Valeur', 'Value')),
-                    const Text('×'),
-                    _stepper('$id*', 30, _t('étoiles, $fr', 'stars, $en'), icon: Icons.star_outline),
+                  Row(children: [
+                    _number(id, label: _t('Quartiers', 'Districts'), width: 104),
+                    const Padding(padding: EdgeInsets.symmetric(horizontal: 8), child: Text('×')),
+                    _number('$id*', label: _t('Étoiles', 'Stars'), width: 104),
                   ]),
                   hint: id == 'hab' ? _t('Seulement le plus grand groupe', 'Only the largest group') : null,
                   points: _p[id] * _p['$id*']),
             _numberField('pierres', _t('Pierres restantes', 'Stones left'), _t('1 point chacune', '1 point each')),
-            Text(_t('Valeur : un quartier bien placé compte 1 au premier niveau, 2 au deuxième, 3 au troisième.',
-                'Value: a well placed district counts 1 on the first level, 2 on the second, 3 on the third.')),
+            Text(_t(
+                'Quartiers : ceux qui sont bien placés comptent 1 au premier niveau, 2 au deuxième, 3 au troisième.\n'
+                    'Étoiles : le total des étoiles sur tes places de cette couleur.',
+                'Districts: well placed ones count 1 on the first level, 2 on the second, 3 on the third.\n'
+                    'Stars: all the stars on your plazas of this colour.')),
           ],
         ScoreSheet.carcassonne => _carcassonne(),
         ScoreSheet.rail => [
@@ -396,36 +456,197 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
                 _t('Total de tous tes sanctuaires', 'Total of all your sanctuaries')),
           ],
         ScoreSheet.naishi => _naishi(),
-        ScoreSheet.free => [
-            for (var i = 0; i < _g.rounds; i++)
-              _Field(
-                  _t('Manche ${i + 1}', 'Round ${i + 1}'),
-                  Row(mainAxisSize: MainAxisSize.min, children: [
-                    IconButton(
-                        // Number keyboards often have no minus sign.
-                        icon: const Icon(Icons.exposure),
-                        tooltip: _t('Changer le signe', 'Change the sign'),
-                        onPressed: () => _change(() => _p.values['m$i'] = -_p['m$i'])),
-                    _number('m$i'),
-                  ])),
-            OutlinedButton.icon(
-                onPressed: () => _change(() => _p.values['m${_g.rounds}'] = 0),
-                icon: const Icon(Icons.add),
-                label: Text(_t('Ajouter une manche', 'Add a round'))),
-          ],
+        ScoreSheet.tarot => _tarot(),
+        ScoreSheet.rummikub ||
+        ScoreSheet.skyjo ||
+        ScoreSheet.flip7 ||
+        ScoreSheet.sixTakes ||
+        ScoreSheet.dekal ||
+        ScoreSheet.free =>
+          _rounds(),
       };
 
-  Widget _number(String field, {String? label}) => _NumberInput(
+  List<Widget> _rounds() {
+    final sheet = _g.sheet;
+    final hint = switch (sheet) {
+      ScoreSheet.rummikub => _t(
+          'Tape les points restés sur chaque chevalet (joker : 30), 0 pour qui a fini. Le gagnant reçoit le total des autres.',
+          'Type the points left on each rack (joker: 30), 0 for who went out. The winner gets the total of the others.'),
+      ScoreSheet.skyjo => _t(
+          '×2 pour qui a fini la manche sans avoir seul le plus petit score. Un score nul ou négatif ne double pas.',
+          '×2 for who ended the round without the single lowest score. Zero or less is not doubled.'),
+      ScoreSheet.flip7 => _t('Cartes Numéro (doublées avec ×2), puis les bonus +, puis 15 pour un Flip 7.',
+          'Number cards (doubled with ×2), then the + bonuses, then 15 for a Flip 7.'),
+      ScoreSheet.sixTakes => _t('Les têtes de bœufs ramassées.', 'The bull heads taken.'),
+      ScoreSheet.dekal => _t('Le total des cartes restées dans la grille.', 'The total of the cards left in the grid.'),
+      _ => null,
+    };
+    return [
+      if (sheet.limit case final limit?)
+        Text(
+            _g.over
+                ? _t('$limit points atteints : la partie se termine avec cette manche.',
+                    '$limit points reached: the game ends with this round.')
+                : _t('La partie se termine à $limit points. Le plus ${_g.lowWins ? 'bas' : 'haut'} gagne.',
+                    'The game ends at $limit points. The ${_g.lowWins ? 'lowest' : 'highest'} wins.'),
+            style: Theme.of(context).textTheme.titleSmall),
+      if (hint != null) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text(hint)),
+      for (var i = 0; i < _g.rounds; i++)
+        _Field(
+            _t('Manche ${i + 1}', 'Round ${i + 1}'),
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              if (sheet == ScoreSheet.skyjo)
+                Padding(
+                  padding: const EdgeInsets.only(right: 4),
+                  child: FilterChip(
+                      label: const Text('×2'),
+                      showCheckmark: false,
+                      selected: _p['m$i'] > 0 && _p['d$i'] == 1,
+                      onSelected: _p['m$i'] > 0 ? (on) => _change(() => _p.values['d$i'] = on ? 1 : 0) : null),
+                ),
+              if (sheet == ScoreSheet.skyjo || sheet == ScoreSheet.free)
+                IconButton(
+                    // Number keyboards often have no minus sign.
+                    icon: const Icon(Icons.exposure),
+                    tooltip: _t('Changer le signe', 'Change the sign'),
+                    onPressed: () => _change(() {
+                          _p.values['m$i'] = -_p['m$i'];
+                          _p.values.remove('d$i');
+                        })),
+              _number('m$i'),
+            ])),
+      OutlinedButton.icon(
+          onPressed: () => _change(() => _p.values['m${_g.rounds}'] = 0),
+          icon: const Icon(Icons.add),
+          label: Text(_t('Ajouter une manche', 'Add a round'))),
+    ];
+  }
+
+  Widget _choice<T>(String title, List<(T, String)> values, T selected, ValueChanged<T> onSelected) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: Theme.of(context).textTheme.titleSmall),
+          Wrap(spacing: 6, children: [
+            for (final (value, name) in values)
+              ChoiceChip(
+                  label: Text(name),
+                  showCheckmark: false,
+                  selected: value == selected,
+                  onSelected: (_) => setState(() => onSelected(value))),
+          ]),
+        ]),
+      );
+
+  List<Widget> _tarot() {
+    final players = _g.players;
+    final partner = _partner == _on ? null : _partner;
+    final deal = _won == null
+        ? null
+        : TarotDeal(
+            taker: _on,
+            partner: partner,
+            contract: _contract,
+            oudlers: _oudlers,
+            won: _won!,
+            petit: _petit,
+            handful: _handful,
+            slam: _slam);
+    final trumps = switch (players.length) { 3 => (13, 15, 18), 4 => (10, 13, 15), _ => (8, 10, 13) };
+    return [
+      Text(_t('Preneur : ${_p.name}', 'Taker: ${_p.name}'), style: Theme.of(context).textTheme.titleMedium),
+      Text(_t('Touche un autre joueur en haut pour changer.', 'Tap another player above to change.')),
+      if (players.length == 5)
+        _choice<int?>(
+            _t('Avec', 'With'),
+            [
+              (null, _t('Seul', 'Alone')),
+              for (final (i, p) in players.indexed) if (i != _on) (i, p.name),
+            ],
+            partner,
+            (v) => _partner = v),
+      _choice(_t('Contrat', 'Contract'), [for (final c in TarotContract.values) (c, _t(c.fr, c.en))], _contract,
+          (v) => _contract = v),
+      _choice(_t('Bouts du preneur', 'Oudlers of the taker'), [for (var i = 0; i < 4; i++) (i, '$i')], _oudlers,
+          (v) => _oudlers = v),
+      const SizedBox(height: 8),
+      _Field(
+          _t('Points du preneur', 'Points of the taker'),
+          _NumberInput(
+              // A new field for each deal.
+              key: ValueKey('deal ${_g.deals}'),
+              value: _won ?? 0,
+              onChanged: (v) => setState(() => _won = v < 0 || v > 91 ? null : v)),
+          hint: _t('Sur 91. Un demi-point va au camp qui gagne.', 'Out of 91. Half a point goes to the winning side.')),
+      _choice(
+          _t('Petit au bout', 'Petit in the last trick'),
+          [(0, _t('Non', 'No')), (1, _t('Attaque', 'Attack')), (-1, _t('Défense', 'Defence'))],
+          _petit,
+          (v) => _petit = v),
+      _choice(
+          _t('Poignée (${trumps.$1}, ${trumps.$2} ou ${trumps.$3} atouts)',
+              'Handful (${trumps.$1}, ${trumps.$2} or ${trumps.$3} trumps)'),
+          [(0, _t('Non', 'No')), (1, 'Simple'), (2, 'Double'), (3, 'Triple')],
+          _handful,
+          (v) => _handful = v),
+      _choice(_t('Chelem', 'Slam'), [for (final s in TarotSlam.values) (s, _t(s.fr, s.en))], _slam, (v) => _slam = v),
+      const SizedBox(height: 12),
+      SizedBox(
+        width: double.infinity,
+        child: FilledButton.tonal(
+            onPressed: deal == null
+                ? null
+                : () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    _change(() {
+                      _g.addDeal(deal);
+                      _won = null;
+                      _partner = null;
+                      _petit = _handful = 0;
+                      _slam = TarotSlam.none;
+                    });
+                  },
+            child: Text(
+                deal == null
+                    ? _t('Tape les points du preneur', 'Type the points of the taker')
+                    : _t(
+                        'Ajouter : ${deal.margin >= 0 ? 'réussi de ${deal.margin}' : 'chute de ${-deal.margin}'}, '
+                            '${_p.name} ${_signed(deal.points(players.length)[_on])}',
+                        'Add: ${deal.margin >= 0 ? 'made by ${deal.margin}' : 'down ${-deal.margin}'}, '
+                            '${_p.name} ${_signed(deal.points(players.length)[_on])}'),
+                textAlign: TextAlign.center)),
+      ),
+      if (_g.deals > 0) ...[
+        const SizedBox(height: 12),
+        _undoRow(_t('Donnes jouées', 'Deals played'), _g.undoDeal),
+        for (var i = _g.deals - 1; i >= 0; i--)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 4),
+            child: Text('${i + 1}. ${[for (final p in players) '${p.name} ${_signed(p['m$i'])}'].join(', ')}'),
+          ),
+      ],
+    ];
+  }
+
+  static String _signed(int points) => points > 0 ? '+$points' : '$points';
+
+  Widget _undoRow(String title, VoidCallback undo) => Row(children: [
+        Expanded(child: Text(title, style: Theme.of(context).textTheme.titleMedium)),
+        TextButton.icon(
+            onPressed: () => _change(undo), icon: const Icon(Icons.undo), label: Text(_t('Annuler', 'Undo'))),
+      ]);
+
+  Widget _number(String field, {String? label, double width = 88}) => _NumberInput(
         key: ValueKey('$_on $field'),
         value: _p[field],
         label: label,
+        width: width,
         onChanged: (v) => _change(() => _p.values[field] = v),
       );
 
   Widget _numberField(String field, String title, [String? hint]) => _Field(title, _number(field), hint: hint);
 
-  Widget _stepper(String field, int max, String label, {IconData? icon}) => _Stepper(
-      value: _p[field], max: max, label: label, icon: icon, onChanged: (v) => _change(() => _p.values[field] = v));
+  Widget _stepper(String field, int max, String label) => _Stepper(
+      value: _p[field], max: max, label: label, onChanged: (v) => _change(() => _p.values[field] = v));
 
   List<Widget> _carcassonne() {
     final points = carcassonnePoints(_zone, _tiles, shields: _shields, completed: _completed);
@@ -475,30 +696,47 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
             onPressed: () => _change(() => _g.addMove((player: _on, zone: _zone, points: points))),
             child: Text(_t('Ajouter $points à ${_p.name}', 'Add $points to ${_p.name}'))),
       ),
+      if (_g.extension) ...[
+        const SizedBox(height: 12),
+        Text(_t('Fée', 'Fairy'), style: Theme.of(context).textTheme.titleSmall),
+        Wrap(spacing: 8, children: [
+          for (final (points, text) in [
+            (1, _t('Début du tour : +1', 'Start of the turn: +1')),
+            (3, _t('Évaluation : +3', 'Scoring: +3')),
+          ])
+            ActionChip(
+                label: Text(text),
+                onPressed: () => _change(() => _g.addMove((player: _on, zone: 'fee', points: points)))),
+        ]),
+        const SizedBox(height: 8),
+        Text(_t('Tour : ${_p.name} rachète un pion à… (3 points)', 'Tower: ${_p.name} buys back a meeple from… (3 points)'),
+            style: Theme.of(context).textTheme.titleSmall),
+        Wrap(spacing: 8, children: [
+          for (final (i, p) in _g.players.indexed)
+            if (i != _on)
+              ActionChip(
+                  label: Text(p.name),
+                  // Without 3 points, nothing can be bought back.
+                  onPressed: _g.total(_p) < 3 ? null : () => _change(() => _g.payRansom(from: _on, to: i))),
+        ]),
+      ],
       const SizedBox(height: 8),
       Text(_t('Zone partagée à égalité ? Ajoute les mêmes points à chaque joueur concerné.',
           'Shared zone? Add the same points to each player.')),
       if (_g.moves.isNotEmpty) ...[
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-              child: Text(_t('Derniers points', 'Last points'), style: Theme.of(context).textTheme.titleMedium)),
-          TextButton.icon(
-              onPressed: () => _change(_g.undoMove),
-              icon: const Icon(Icons.undo),
-              label: Text(_t('Annuler', 'Undo'))),
-        ]),
+        _undoRow(_t('Derniers points', 'Last points'), _g.undoMove),
         for (final move in _g.moves.reversed.take(6))
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Text('${_g.players[move.player].name} : +${move.points} (${_zoneName(move.zone)})'),
+            child: Text('${_g.players[move.player].name} : ${_signed(move.points)} (${_zoneName(move.zone)})'),
           ),
       ],
     ];
   }
 
   String _zoneName(String id) {
-    final (_, fr, en) = ScoreGame.zones.firstWhere((z) => z.$1 == id);
+    final (_, fr, en) = [...ScoreGame.zones, ...ScoreGame.extensionZones].firstWhere((z) => z.$1 == id);
     return _t(fr, en);
   }
 
@@ -551,7 +789,7 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
                     _p.cards[i],
                     switch ((_p.cards[i], _p.copies[i])) {
                       (null, _) => '${i - from + 1}',
-                      (final card?, null) => name(card),
+                      (final card?, null) => card.legendOf == null ? name(card) : name(card).replaceFirst(' ', '\n'),
                       (final card?, final copy?) => '${name(card)}\n= ${name(copy)}',
                     },
                     () => setState(() => _place = i),
@@ -566,8 +804,15 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
           _p.cards[_place] = card;
           _p.copies.remove(_place);
           // A ninja still has to say whom it copies.
-          if (card != null && card != NaishiCard.ninja && _place < 9) _place++;
+          if (card != null && !card.isNinja && _place < 9) _place++;
         });
+
+    Widget palette(List<Widget> cards) => GridView(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 110, mainAxisExtent: 48, mainAxisSpacing: 6, crossAxisSpacing: 6),
+        children: cards);
 
     final title = Theme.of(context).textTheme.titleMedium;
     return [
@@ -576,9 +821,13 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
       const SizedBox(height: 8),
       Text(_t('Main', 'Hand'), style: title),
       row(5),
-      if (_p.cards[_place] == NaishiCard.ninja) ...[
+      if (_p.cards[_place]?.isNinja ?? false) ...[
         const SizedBox(height: 12),
-        Text(_t('Le ninja copie', 'The ninja copies'), style: title),
+        Text(
+            _p.cards[_place] == NaishiCard.legendNinja
+                ? _t('Le ninja copie, chez l\'adversaire', 'The ninja copies, from the opponent')
+                : _t('Le ninja copie', 'The ninja copies'),
+            style: title),
         Wrap(spacing: 6, children: [
           for (final card in NaishiCard.values)
             if (card.person)
@@ -591,16 +840,41 @@ class _ScoreSheetViewState extends ConsumerState<ScoreSheetView> {
       const SizedBox(height: 12),
       Text(_t('Carte de la place choisie', 'Card at the chosen place'), style: title),
       const SizedBox(height: 4),
-      GridView(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-            maxCrossAxisExtent: 110, mainAxisExtent: 48, mainAxisSpacing: 6, crossAxisSpacing: 6),
-        children: [
-          for (final card in NaishiCard.values) tile(card, name(card), () => put(card)),
-          tile(null, _t('Vider', 'Clear'), () => put(null)),
-        ],
-      ),
+      palette([
+        for (final card in NaishiCard.values) if (!card.isExtension) tile(card, name(card), () => put(card)),
+        tile(null, _t('Vider', 'Clear'), () => put(null)),
+      ]),
+      if (_g.extension) ...[
+        const SizedBox(height: 12),
+        Text(_t('Légendes et Voyageurs', 'Legends and Travellers'), style: title),
+        const SizedBox(height: 4),
+        palette([
+          for (final card in NaishiCard.values)
+            if (card.isExtension) tile(card, name(card).replaceFirst(' ', '\n'), () => put(card), label: name(card)),
+        ]),
+        const SizedBox(height: 12),
+        Text('Ryokan', style: title),
+        Wrap(spacing: 6, children: [
+          for (final (points, text) in [
+            (0, _t('Pas à moi', 'Not mine')),
+            (4, _t('4 points', '4 points')),
+            (7, _t('7 points', '7 points')),
+          ])
+            ChoiceChip(
+                label: Text(text),
+                showCheckmark: false,
+                selected: _p['ryokan'] == points,
+                onSelected: (_) => _change(() {
+                      // There is only one.
+                      if (points > 0) {
+                        for (final p in _g.players) {
+                          p.values.remove('ryokan');
+                        }
+                      }
+                      _p.values['ryokan'] = points;
+                    })),
+        ]),
+      ],
       const SizedBox(height: 12),
       for (final line in _g.lines(_p)) _Field(_t(line.fr, line.en), Text('${line.points}')),
     ];
@@ -696,8 +970,9 @@ class _Field extends StatelessWidget {
 class _NumberInput extends StatefulWidget {
   final int value;
   final String? label;
+  final double width;
   final ValueChanged<int> onChanged;
-  const _NumberInput({super.key, required this.value, required this.onChanged, this.label});
+  const _NumberInput({super.key, required this.value, required this.onChanged, this.label, this.width = 88});
 
   @override
   State<_NumberInput> createState() => _NumberInputState();
@@ -723,7 +998,7 @@ class _NumberInputState extends State<_NumberInput> {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-        width: 88,
+        width: widget.width,
         child: TextField(
           controller: _text,
           keyboardType: TextInputType.number,
@@ -745,10 +1020,9 @@ class _Stepper extends StatelessWidget {
   final int min;
   final int max;
   final String label;
-  final IconData? icon;
   final ValueChanged<int> onChanged;
   const _Stepper(
-      {required this.value, this.min = 0, required this.max, required this.label, this.icon, required this.onChanged});
+      {required this.value, this.min = 0, required this.max, required this.label, required this.onChanged});
 
   @override
   Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
@@ -759,7 +1033,6 @@ class _Stepper extends StatelessWidget {
         ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 28),
             child: Text('$value', textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleMedium)),
-        if (icon != null) Icon(icon, size: 18),
         IconButton(
             icon: const Icon(Icons.add),
             tooltip: familyText(context, 'Plus, $label', 'More, $label'),

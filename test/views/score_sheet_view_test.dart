@@ -22,7 +22,7 @@ void main() {
   });
   tearDown(() => db.close());
 
-  Future<void> open(WidgetTester tester, String title, {double textScale = 1}) async {
+  Future<void> open(WidgetTester tester, String title, {double textScale = 1, List<String> names = const ['Ann', 'Bob', 'Cid']}) async {
     tester.view.physicalSize = const Size(360, 720);
     tester.view.devicePixelRatio = 1;
     tester.platformDispatcher.textScaleFactorTestValue = textScale;
@@ -44,7 +44,7 @@ void main() {
                   context,
                   MaterialPageRoute<CountedPlay>(
                       builder: (_) => ScoreSheetView(
-                          book: book, names: const ['Ann', 'Bob', 'Cid'], usual: const {'Ann', 'Bob'}))),
+                          book: book, names: names, usual: names.length > 3 ? names.toSet() : const {'Ann', 'Bob'}))),
               child: const Text('ouvrir')),
         ),
       ),
@@ -60,7 +60,8 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  for (final title in ['Akropolis', 'Carcassonne', 'Les Aventuriers du Rail : Europe', 'Faraway', 'Naishi', 'Catane']) {
+  for (final title in ['Akropolis', 'Carcassonne', 'Les Aventuriers du Rail : Europe', 'Faraway', 'Naishi',
+    'Rummikub', 'Skyjo', 'Flip 7', '6 qui Surprend', 'Dékal', 'Catane']) {
     for (final scale in [1.0, 1.3]) {
       testWidgets('$title: a game from the players to the result, text x$scale', (tester) async {
         await open(tester, title, textScale: scale);
@@ -78,7 +79,7 @@ void main() {
   }
 
   testWidgets('rounds, a negative one, and going back to the sheet after leaving', (tester) async {
-    await open(tester, 'Skyjo');
+    await open(tester, 'Uno');
     await tap(tester, find.text('Le plus bas gagne'));
     await tap(tester, find.text('Commencer'));
     await tester.enterText(find.byType(TextField), '12');
@@ -126,5 +127,65 @@ void main() {
     await tap(tester, find.text('Ninja'));
     await tap(tester, find.widgetWithText(ChoiceChip, 'Naishi'));
     expect(find.text('12'), findsWidgets);
+  });
+
+  testWidgets('Akropolis: two numbers of the same kind', (tester) async {
+    await open(tester, 'Akropolis');
+    await tap(tester, find.text('Commencer'));
+    await tester.enterText(find.byType(TextField).at(0), '7');
+    await tester.enterText(find.byType(TextField).at(1), '3');
+    await tester.pumpAndSettle();
+    expect(find.text('21 pts'), findsOneWidget);
+  });
+
+  for (final scale in [1.0, 1.3]) {
+    testWidgets('Tarot with five players, text x$scale', (tester) async {
+      await open(tester, 'Tarot', textScale: scale, names: ['Ann', 'Bob', 'Cid', 'Dan', 'Eve']);
+      await tap(tester, find.text('Commencer'));
+      await tap(tester, find.text('Bob').first);
+      await tap(tester, find.widgetWithText(ChoiceChip, 'Eve'));
+      await tester.enterText(find.byType(TextField), '45');
+      await tester.pumpAndSettle();
+      // Guard, one oudler: down 6.
+      await tap(tester, find.text('Ajouter : chute de 6, Bob -124'));
+      expect(find.text('1. Ann +62, Bob -124, Cid +62, Dan +62, Eve -62'), findsOneWidget);
+      expect(find.text('Tape les points du preneur'), findsOneWidget);
+      await tap(tester, find.text('Annuler'));
+      expect(find.textContaining('1. Ann'), findsNothing);
+    });
+
+    testWidgets('Naishi with Legends and Travellers, text x$scale', (tester) async {
+      await open(tester, 'Naishi', textScale: scale);
+      await tap(tester, find.text('Avec Légendes et Voyageurs'));
+      await tap(tester, find.text('Commencer'));
+      await tap(tester, find.text('Naishi\nlégende').last);
+      await tap(tester, find.text('7 points'));
+      expect(find.text('17'), findsOneWidget);
+      // There is only one ryokan.
+      await tap(tester, find.text('Suivant'));
+      await tap(tester, find.text('4 points'));
+      expect(find.text('10'), findsWidgets);
+    });
+  }
+
+  testWidgets('Skyjo: a doubled round, and the end of the game', (tester) async {
+    await open(tester, 'Skyjo');
+    await tap(tester, find.text('Commencer'));
+    await tester.enterText(find.byType(TextField), '50');
+    await tester.pumpAndSettle();
+    await tap(tester, find.text('×2'));
+    expect(find.text('100'), findsOneWidget);
+    expect(find.textContaining('100 points atteints'), findsOneWidget);
+  });
+
+  testWidgets('Carcassonne: the fairy, and a ransom only with 3 points', (tester) async {
+    await open(tester, 'Carcassonne');
+    await tap(tester, find.text('Avec La Tour, Princesse et Dragon'));
+    await tap(tester, find.text('Commencer'));
+    expect(tester.widget<ActionChip>(find.widgetWithText(ActionChip, 'Bob')).onPressed, isNull);
+    await tap(tester, find.text('Évaluation : +3'));
+    await tap(tester, find.widgetWithText(ActionChip, 'Bob'));
+    expect(find.text('Ann : -3 (Rançons)'), findsOneWidget);
+    expect(find.text('Bob : +3 (Rançons)'), findsOneWidget);
   });
 }

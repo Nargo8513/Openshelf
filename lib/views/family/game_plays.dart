@@ -49,7 +49,10 @@ String _line(BuildContext context, GamePlay play) => [
 class GamePlays extends ConsumerWidget {
   final Book book;
   final List<String> members;
-  const GamePlays({super.key, required this.book, required this.members});
+
+  /// Whether we have an expansion of this game.
+  final bool extended;
+  const GamePlays({super.key, required this.book, required this.members, this.extended = false});
 
   /// Names to offer, and those who usually play.
   Future<({List<String> names, Set<String> usual})> _people(WidgetRef ref) async {
@@ -91,7 +94,8 @@ class GamePlays extends ConsumerWidget {
     final play = await Navigator.push(
         context,
         MaterialPageRoute<CountedPlay>(
-            builder: (_) => ScoreSheetView(book: book, names: people.names, usual: people.usual)));
+            builder: (_) => ScoreSheetView(
+                book: book, names: people.names, usual: people.usual, extended: extended)));
     if (play == null) return;
     await _record(library, me,
         at: DateUtils.dateOnly(DateTime.now()), players: play.players, winners: play.winners, note: play.note);

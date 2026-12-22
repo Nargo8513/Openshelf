@@ -147,7 +147,7 @@ class RecordPage extends ConsumerWidget {
               onTap: () => Navigator.push(
                   context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: extension.book))),
             ),
-          GamePlays(book: book, members: data.members),
+          GamePlays(book: book, members: data.members, extended: data.extensionsOf(stored).isNotEmpty),
         ],
         if (book.description case final text? when text.trim().isNotEmpty) _Description(text.trim()),
         if (series != null)

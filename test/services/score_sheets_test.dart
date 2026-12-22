@@ -16,6 +16,8 @@ void main() {
     expect(ScoreSheet.of('Akropolis'), ScoreSheet.akropolis);
     expect(ScoreSheet.of('Faraway'), ScoreSheet.faraway);
     expect(ScoreSheet.of('Naishi'), ScoreSheet.naishi);
+    expect(ScoreSheet.of('6 qui Surprend'), ScoreSheet.sixTakes);
+    expect(ScoreSheet.of('Dékal'), ScoreSheet.dekal);
     expect(ScoreSheet.of('Catane'), ScoreSheet.free);
   });
 
@@ -42,13 +44,21 @@ void main() {
     expect(game.summary, 'Ann 16, Bob 4');
     game.undoMove();
     expect(game.summary, 'Ann 10, Bob 4');
+
+    final more = ScoreGame(ScoreSheet.carcassonne, game.players, extension: true)
+      ..addMove((player: 1, zone: 'fee', points: 3))
+      ..payRansom(from: 0, to: 1);
+    expect(more.summary, 'Bob 10, Ann 7');
+    // Both sides of the ransom go together.
+    more.undoMove();
+    expect(more.summary, 'Ann 10, Bob 7');
   });
 
   test('Naishi: every card', () {
     int of(List<NaishiCard?> cards, NaishiCard card, [Map<int, NaishiCard> copies = const {}]) =>
         naishiPoints([...cards, for (var i = cards.length; i < 10; i++) null], copies)[card]!;
     const c = NaishiCard.values;
-    final [mountain, naishi, counselor, fort, sentinel, torii, monk, rice, banner, rider, ronin, ninja] = c;
+    final [mountain, naishi, counselor, fort, sentinel, torii, monk, rice, banner, rider, ronin, ninja, ...] = c;
 
     expect([of([mountain], mountain), of([mountain, mountain], mountain)], [5, -5]);
     expect(of([null, null, naishi, null, null, null, null, naishi], naishi), 20);
@@ -67,6 +77,84 @@ void main() {
     expect(of([naishi, counselor, fort, sentinel, torii, monk, rice, banner, rider, ronin], ronin), 45);
     expect(of([mountain, counselor, fort, sentinel, torii, monk, rice, banner, rider, ronin], ronin), 15);
     expect(of([null, null, ninja], naishi, {2: naishi}), 12);
+  });
+
+  test('Naishi: Legends and Travellers', () {
+    int of(List<NaishiCard?> cards, NaishiCard card, {Map<int, NaishiCard> copies = const {}, bool ryokan = false}) =>
+        naishiPoints([...cards, for (var i = cards.length; i < 10; i++) null], copies, ryokan: ryokan)[card]!;
+    const n = NaishiCard.naishi, c = NaishiCard.counselor, f = NaishiCard.fort, s = NaishiCard.sentinel;
+    const t = NaishiCard.torii, m = NaishiCard.monk, r = NaishiCard.rice, b = NaishiCard.banner;
+    const h = NaishiCard.rider, o = NaishiCard.ronin, traveler = NaishiCard.traveler;
+
+    const naishi = NaishiCard.legendNaishi;
+    expect([for (var i = 0; i < 10; i++) of([...List.filled(i, null), naishi], naishi)], [10, 0, 10, 0, 10, 0, 0, 10, 0, 0]);
+    // The others see a legend as the card it replaces.
+    expect(of([c, naishi], c), 6);
+    const counselor = NaishiCard.legendCounselor;
+    expect((of([counselor, c, c], counselor), of([counselor, c, n], counselor)), (15, 0));
+    const sentinel = NaishiCard.legendSentinel;
+    expect(of([sentinel, r, null, f, null, r], sentinel), 11);
+    expect(of([sentinel, s, r], sentinel), 3);
+    const monk = NaishiCard.legendMonk;
+    expect(of([n, monk, traveler, null, null, null, m], monk), 4);
+    // It is one more torii.
+    expect((of([t, monk, t], t), of([t, monk], t), of([m, monk], m)), (30, 0, 2));
+    const rider = NaishiCard.legendRider;
+    expect(of([f, rider, b, null, null, null, t], rider), 12);
+    expect(of([r, rider, n], rider), 0);
+    const ronin = NaishiCard.legendRonin;
+    expect([for (final k in [2, 3, 4, 5, 6]) of([ronin, ...List.filled(k, r)], ronin)], [0, 8, 15, 25, 25]);
+    expect(of([ronin, ...List.filled(4, traveler)], ronin), 0);
+
+    const ninja = NaishiCard.legendNinja;
+    const seven = [c, f, s, t, r, b, o];
+    expect(of([...seven, ninja], o), 0);
+    // A character we do not have is one more kind, and so is the ryokan.
+    expect(of([...seven, ninja], o, copies: {7: h}), 8);
+    expect(of([...seven, ninja], o, copies: {7: h}, ryokan: true), 15);
+    expect(of([...seven, traveler], o), 0);
+
+    final ann = PlayerScore('Ann', values: {'ryokan': 7});
+    expect(ScoreGame(ScoreSheet.naishi, [ann], extension: true).total(ann), 7);
+    expect(ScoreGame(ScoreSheet.naishi, [ann]).total(ann), 0);
+  });
+
+  test('Tarot: the example of the French federation, and every number of players', () {
+    // Guard, 49 with 2 oudlers, single handful, petit in the last trick.
+    const deal = TarotDeal(
+        taker: 1, contract: TarotContract.guard, oudlers: 2, won: 49, petit: 1, handful: 1);
+    expect(deal.points(4), [-106, 318, -106, -106]);
+    expect(deal.points(3), [-106, 212, -106]);
+    expect(deal.points(5), [-106, 424, -106, -106, -106]);
+    TarotDeal five({int won = 51, int petit = 0, int handful = 0, TarotSlam slam = TarotSlam.none}) => TarotDeal(
+        taker: 0, partner: 2, contract: TarotContract.take, oudlers: 1, won: won, petit: petit, handful: handful, slam: slam);
+    expect(five().points(5), [50, -25, 25, -25, -25]);
+    // Down by 6: the handful goes to the defence, the petit to who has it.
+    expect(five(won: 45, handful: 2, petit: 1).points(5).first, 2 * (-31 - 30 + 10));
+    expect(five(won: 91, slam: TarotSlam.announced).stake, 65 + 400);
+
+    final game = ScoreGame(ScoreSheet.tarot, [for (final n in ['Ann', 'Bob', 'Cid', 'Dan']) PlayerScore(n)])
+      ..addDeal(deal)
+      ..addDeal(const TarotDeal(taker: 0, contract: TarotContract.take, oudlers: 0, won: 50));
+    expect([for (final p in game.players) game.total(p)], [-199, 349, -75, -75]);
+    game.undoDeal();
+    expect((game.deals, game.total(game.players[1])), (1, 318));
+  });
+
+  test('Rummikub, Skyjo, and the total that ends a game', () {
+    PlayerScore p(String name, Map<String, int> values) => PlayerScore(name, values: values);
+    final rummikub = ScoreGame(ScoreSheet.rummikub, [
+      p('Ann', {'m0': 0, 'm1': 5}),
+      p('Bob', {'m0': 12, 'm1': 8}),
+      p('Cid', {'m0': 30, 'm1': 25}),
+    ]);
+    expect([for (final x in rummikub.players) [for (final l in rummikub.lines(x)) l.points]],
+        [[42, 23], [-12, -3], [-30, -20]]);
+    final skyjo = ScoreGame(ScoreSheet.skyjo, [p('Ann', {'m0': 40, 'd0': 1, 'm1': 19}), p('Bob', {'m0': 30})]);
+    expect((skyjo.over, skyjo.summary), (false, 'Bob 30, Ann 99'));
+    skyjo.players.first.values['m1'] = 20;
+    expect(skyjo.over, isTrue);
+    expect(ScoreGame(ScoreSheet.flip7, [p('Ann', {'m0': 200}), p('Bob', {'m0': 210})]).ranking.first.player.name, 'Bob');
   });
 
   test('equal totals share a rank, and the lowest total can win', () {
@@ -88,6 +176,7 @@ void main() {
           PlayerScore('Bob', values: {'m0': -4}),
         ],
         europe: true,
+        extension: true,
         lowWins: true,
         moves: [(player: 1, zone: 'routes', points: 3)]);
     final back = ScoreGame.fromJson((jsonDecode(jsonEncode(game.toJson())) as Map).cast());
