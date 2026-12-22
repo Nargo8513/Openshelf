@@ -166,6 +166,7 @@ void main() {
       await tap(tester, find.text('Commencer'));
       await tap(tester, find.text('Naishi\nlégende').last);
       await tap(tester, find.text('7 points'));
+      expect(find.textContaining('À vérifier sur vos cartes'), findsOneWidget);
       expect(find.text('17'), findsOneWidget);
       // There is only one ryokan.
       await tap(tester, find.text('Suivant'));

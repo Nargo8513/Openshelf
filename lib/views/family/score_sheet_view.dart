@@ -887,6 +887,15 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
                       _p.values['ryokan'] = points;
                     })),
         ]),
+        const SizedBox(height: 4),
+        // The booklets we could read do not show these icons.
+        Text(
+            _t(
+                'À vérifier sur vos cartes : le Cavalier légende compte ici les fortins et les torii comme bâtiments, '
+                    'et le Ryokan est un type de carte de plus pour le Ronin.',
+                'To check on your cards: here the Legend Rider counts forts and torii as buildings, '
+                    'and the Ryokan is one more kind of card for the Ronin.'),
+            style: Theme.of(context).textTheme.bodySmall),
       ],
       const SizedBox(height: 12),
       for (final line in _g.lines(_p)) _Field(_t(line.fr, line.en), Text('${line.points}')),
