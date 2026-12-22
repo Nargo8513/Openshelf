@@ -5,8 +5,8 @@
 create or replace function public.est_famille() returns boolean
 language sql stable set search_path = '' as $$
   select coalesce(lower(auth.jwt() ->> 'email'), '') in (
-    'papa@exemple.ch',
-    'fils@exemple.ch'
+    'famille-1@exemple.ch',
+    'famille-2@exemple.ch'
   )
 $$;
 

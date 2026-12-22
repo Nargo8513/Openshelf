@@ -454,6 +454,13 @@ void main() {
     expect(find.text('Plusieurs à la suite'), findsNothing);
     await open(tester, const SettingsView());
     expect(find.text('Corbeille'), findsOneWidget);
+    expect(find.text('Feuilles de scores'), findsNothing);
+    await tester.ensureVisible(find.text('Avancé'));
+    await tester.tap(find.text('Avancé'));
+    await settle(tester);
+    expect(find.text('Goodreads'), findsOneWidget);
+    expect(find.text('Accès à tous les fichiers'), findsNothing);
+    expect(find.byIcon(Icons.bug_report_outlined), findsNothing);
     await close(tester);
   });
 }

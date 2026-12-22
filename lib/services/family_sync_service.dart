@@ -116,6 +116,10 @@ class FamilySyncService {
   static final _memberFile = RegExp(r'^openshelf-[a-z0-9-]+\.json$');
   static const _coverPrefix = 'openshelf-cover-';
 
+  /// How long a cover nobody uses stays in the shared folder: as long as a
+  /// deleted book can come back from the trash.
+  static const coverKeep = FamilyTrash.keep;
+
   final AppDatabase db;
   final FamilyStore dav;
   final String memberName;
@@ -156,6 +160,9 @@ class FamilySyncService {
     await FamilyLibrary.createTables(db);
     await db.customStatement(
         'CREATE TABLE IF NOT EXISTS family_deleted (uid TEXT PRIMARY KEY, modified INTEGER NOT NULL)');
+    // Covers of the shared folder that no member uses, and since when.
+    await db.customStatement(
+        'CREATE TABLE IF NOT EXISTS family_unused_covers (name TEXT PRIMARY KEY, since INTEGER NOT NULL)');
   }
 
   static Future<List<FamilyOpinion>> opinionsFor(AppDatabase db, int bookId) async {
@@ -190,10 +197,25 @@ class FamilySyncService {
 
     final files = await dav.list();
     final remotes = <_RemoteFile>[];
+    // Files of other members cut short by an interrupted upload.
+    final damaged = <String>{};
+    // Left behind by this phone when its member changed name.
+    final former = <String>[];
+    var complete = true;
     String? publishedHash;
     for (final file in files.where(_memberFile.hasMatch).toList()..sort()) {
       final bytes = await dav.get(file);
-      if (bytes == null) continue;
+      if (bytes == null) {
+        complete = false;
+        continue;
+      }
+      if (_isDamaged(bytes)) {
+        // Everything in our own file is on this phone, so it is simply written
+        // again. Not on a new phone, which has nothing to write yet.
+        if (file == ownFile && firstRun) throw SyncException(SyncProblem.damagedFile, file);
+        if (file != ownFile) damaged.add(file);
+        continue;
+      }
       final remote = _parse(bytes, file);
       if (file == ownFile) {
         publishedHash = sha1.convert(bytes).toString();
@@ -202,6 +224,10 @@ class FamilySyncService {
           if (!firstRun) throw const SyncException(SyncProblem.nameTaken);
           remotes.add(remote);
         }
+      } else if (remote.device == deviceId) {
+        former.add(file);
+        // Without anything here yet, it is still the only copy.
+        if (firstRun) remotes.add(remote);
       } else {
         remotes.add(remote);
       }
@@ -275,7 +301,7 @@ class FamilySyncService {
       final ownPile = <int, (int, String)>{};
       final ownAdvice = <int, Map<String, int>>{};
       for (final remote in remotes) {
-        final isOwn = fileNameFor(remote.name) == ownFile;
+        final isOwn = remote.device == deviceId || fileNameFor(remote.name) == ownFile;
         final liveUids = {for (final b in remote.books) b.uid};
         final paired = <String>{};
         for (final book in remote.books) {
@@ -365,6 +391,10 @@ class FamilySyncService {
         for (final r in await _rows('SELECT uid, name, status, rating FROM family_opinions'))
           (r['uid'] as String, r['name'] as String): (r['status'] as String, r['rating'] as num?),
       };
+      // Unknown for now, which does not mean that they are gone.
+      for (final MapEntry(:key, :value) in before.entries) {
+        if (damaged.contains(fileNameFor(key.$2))) opinions.putIfAbsent(key, () => value);
+      }
       final opinionsChanged =
           before.length != opinions.length || opinions.entries.any((e) => before[e.key] != e.value);
       if (opinionsChanged) {
@@ -408,7 +438,20 @@ class FamilySyncService {
       await CoverService.deleteUnreferencedCovers(db, replacedCovers);
     }
 
-    await _publish(files, ownFile, publishedHash);
+    final covers = await _publish(files, ownFile, publishedHash);
+    // Only now that the new file is there.
+    for (final file in former) {
+      await _tryDelete(file);
+    }
+    if (complete && damaged.isEmpty) {
+      for (final remote in remotes) {
+        covers.addAll([for (final book in remote.books) ?book.shared['cover'] as String?]);
+      }
+      await _cleanCovers(files, covers);
+    }
+    // Said last: what could be exchanged was. The other phone repairs its own
+    // file at its next sync.
+    if (damaged.isNotEmpty) throw SyncException(SyncProblem.damagedFile, damaged.join(', '));
     return FamilySyncResult(received, removedIds.length, postponed);
   }
 
@@ -429,7 +472,8 @@ class FamilySyncService {
     }
   }
 
-  Future<void> _publish(Set<String> files, String ownFile, String? publishedHash) async {
+  /// Returns the covers this phone uses.
+  Future<Set<String>> _publish(Set<String> files, String ownFile, String? publishedHash) async {
     final locals = await db.transaction(_scan);
     final me = {
       for (final r in await _rows('SELECT id, status, rating, cover_path FROM books')) r['id'] as int: r,
@@ -500,6 +544,17 @@ class FamilySyncService {
     if (sha1.convert(bytes).toString() != publishedHash) {
       await dav.put(ownFile, bytes, contentType: 'application/json');
     }
+    return {for (final local in locals.values) ?local.shared['cover'] as String?};
+  }
+
+  /// Tidying up must never make a sync fail.
+  Future<bool> _tryDelete(String file) async {
+    try {
+      await dav.delete(file);
+      return true;
+    } on SyncException {
+      return false;
+    }
   }
 
   // ------------------------------------------------------------- Covers
@@ -508,6 +563,39 @@ class FamilySyncService {
     final cover = shared['cover'] as String?;
     return cover == null || File(p.join(directory.path, cover)).existsSync();
   }
+
+  /// Erases the shared covers that no member has used for [coverKeep]. The
+  /// delay also protects a cover sent just before the file that uses it.
+  Future<void> _cleanCovers(Set<String> files, Set<String> used) async {
+    final time = now().millisecondsSinceEpoch;
+    final unused = {
+      for (final file in files)
+        if (file.startsWith(_coverPrefix))
+          if (file.substring(_coverPrefix.length) case final name when _coverName.hasMatch(name) && !used.contains(name))
+            name,
+    };
+    final since = {
+      for (final r in await _rows('SELECT name, since FROM family_unused_covers')) r['name'] as String: r['since'] as int,
+    };
+    for (final name in since.keys) {
+      if (!unused.contains(name)) await _forgetCover(name);
+    }
+    var erased = 0;
+    for (final name in unused) {
+      final from = since[name];
+      if (from == null || from > time) {
+        await db.customStatement('INSERT OR REPLACE INTO family_unused_covers (name, since) VALUES (?, ?)', [name, time]);
+      } else if (time - from >= coverKeep.inMilliseconds) {
+        // A few at a time: a sync stays short.
+        if (erased == 20 || !await _tryDelete('$_coverPrefix$name')) break;
+        await _forgetCover(name);
+        erased++;
+      }
+    }
+  }
+
+  Future<void> _forgetCover(String name) =>
+      db.customStatement('DELETE FROM family_unused_covers WHERE name = ?', [name]);
 
   Future<void> _downloadCovers(List<_RemoteFile> remotes, Set<String> files, Directory directory) async {
     final known = {
@@ -706,6 +794,17 @@ class FamilySyncService {
   }
 
   // ----------------------------------------------------- Reading a file
+
+  /// Not JSON at all: the upload was interrupted. A complete file that cannot
+  /// be understood comes from another version, and is left alone.
+  static bool _isDamaged(List<int> bytes) {
+    try {
+      jsonDecode(utf8.decode(bytes));
+      return false;
+    } on FormatException {
+      return true;
+    }
+  }
 
   /// Checks everything before it reaches the database: one unexpected value
   /// in an enum column would prevent the whole library from loading.

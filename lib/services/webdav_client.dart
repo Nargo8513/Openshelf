@@ -5,7 +5,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 
 /// Why a family sync stopped. The UI turns each value into a message.
-enum SyncProblem { network, credentials, folder, server, badFile, nameTaken, manyDeletions }
+enum SyncProblem { network, credentials, folder, server, badFile, damagedFile, nameTaken, manyDeletions }
 
 class SyncException implements Exception {
   final SyncProblem problem;
@@ -24,7 +24,8 @@ abstract interface class FamilyStore {
   Future<Uint8List?> get(String name);
   Future<void> put(String name, List<int> bytes, {required String contentType});
 
-  /// Only used for the old backups of this phone.
+  /// Only used for the old backups of this phone, the file of its former name
+  /// and the covers nobody uses.
   Future<void> delete(String name);
   void close();
 }

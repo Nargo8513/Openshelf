@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../controllers/import_controller.dart';
 import '../../../controllers/export_controller.dart';
-import '../../../controllers/ui_tweaks_controller.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../controllers/maintenance_controller.dart';
 import '../../../services/reminder_service.dart';
@@ -76,13 +75,6 @@ class DataSection extends ConsumerWidget {
                   exportHint: l10n.dataManagementExportHintJson(l10n.dataManagementLibraryThing),
                   onExport: () => ExportController.exportToLibraryThing(context, ref, onLoading),
                 ),
-              ),
-              const Divider(height: 1, indent: 56),
-              ListTile(
-                leading: const Icon(Icons.bug_report_outlined, color: Colors.red),
-                title: Text(l10n.devDeleteAllBooks, style: const TextStyle(color: Colors.red, fontWeight: FontWeight.bold)),
-                subtitle: Text(l10n.settingsDevClearDbSub),
-                onTap: () => _showDevDeleteConfirm(context, ref),
               ),
             ],
           ),
@@ -197,32 +189,6 @@ class DataSection extends ConsumerWidget {
             const SizedBox(height: 16),
           ],
         ),
-      ),
-    );
-  }
-
-  void _showDevDeleteConfirm(BuildContext context, WidgetRef ref) {
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(context.l10n.devDeleteConfirmTitle),
-        content: Text(context.l10n.devDeleteConfirmContent),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(context.l10n.cancel)),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () async {
-              await UiTweaksController.clearDatabase(ref);
-              if (ctx.mounted) {
-                Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(context.l10n.settingsDevDbCleared)),
-                );
-              }
-            },
-            child: Text(context.l10n.delete),
-          ),
-        ],
       ),
     );
   }

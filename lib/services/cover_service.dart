@@ -3,7 +3,6 @@ import 'dart:isolate';
 import 'dart:math';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
-import 'package:drift/drift.dart' show Value;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:path/path.dart' as p;
@@ -340,37 +339,6 @@ class CoverService {
       debugPrint('CoverService: custom covers folder unavailable, using default: $e');
     }
     return docDir;
-  }
-
-  /// Moves every cover referenced by a book into [newDir] and updates the
-  /// database. Only referenced cover files are moved; nothing else in the old
-  /// folder is touched. Returns the number of covers moved.
-  static Future<int> relocateCovers(AppDatabase db, String newDir) async {
-    final dest = Directory(newDir);
-    if (!await dest.exists()) await dest.create(recursive: true);
-
-    final moved = <String, String>{}; // old path -> new path (shared covers)
-    for (final book in await db.select(db.books).get()) {
-      final old = book.coverPath;
-      if (old == null) continue;
-      if (p.equals(p.dirname(old), dest.path)) continue;
-
-      var target = moved[old];
-      if (target == null) {
-        final src = File(old);
-        if (!await src.exists()) continue;
-        target = p.join(dest.path, p.basename(old));
-        if (await File(target).exists()) target = p.join(dest.path, _uniqueName('cover'));
-        await src.copy(target);
-        moved[old] = target;
-      }
-      await (db.update(db.books)..where((b) => b.id.equals(book.id)))
-          .write(BooksCompanion(coverPath: Value(target)));
-    }
-    for (final old in moved.keys) {
-      if (managedCoverName.hasMatch(p.basename(old))) await _deleteQuietly(old);
-    }
-    return moved.length;
   }
 
   /// Provides a standard UI for cropping imprint/publisher logos.

@@ -40,6 +40,8 @@ class FakeDav {
               puts++;
               files[segments.last] = request.bodyBytes;
               return http.Response('', 201);
+            case 'DELETE':
+              return http.Response('', files.remove(segments.last) == null ? 404 : 204);
           }
           return http.Response('', 405);
         }),
@@ -309,6 +311,97 @@ void main() {
     dav.failWith = 401;
     await expectLater(son(), throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.credentials)));
     expect(await all(sonDb), isEmpty);
+  });
+
+  test('a file cut short is written again by its phone, and blocks nobody', () async {
+    await add(dadDb, 'A', status: ReadingStatus.read, rating: 4);
+    await add(sonDb, 'B');
+    for (var i = 0; i < 2; i++) {
+      await dad();
+      await son();
+    }
+    final whole = dav.files['openshelf-papa.json']!;
+    for (final length in [0, whole.length ~/ 2]) {
+      dav.files['openshelf-papa.json'] = whole.sublist(0, length);
+      await add(sonDb, 'C$length');
+      await expectLater(
+          son(), throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.damagedFile)));
+      // His own changes left anyway, and what was known of dad stays.
+      expect(utf8.decode(dav.files['openshelf-fils.json']!), contains('C$length'));
+      final a = (await all(sonDb)).singleWhere((b) => b.title == 'A');
+      expect((await FamilySyncService.opinionsFor(sonDb, a.id)).single.rating, 4);
+      await dad();
+      await son();
+      expect((await all(dadDb)).map((b) => b.title), contains('C$length'));
+    }
+    expect((await all(sonDb)).length, 4);
+  });
+
+  test('a new phone does not write over a file cut short', () async {
+    await add(dadDb, 'A');
+    await dad();
+    final cut = dav.files['openshelf-papa.json'] = dav.files['openshelf-papa.json']!.sublist(0, 50);
+    final fresh = AppDatabase(NativeDatabase.memory());
+    addTearDown(fresh.close);
+    await expectLater(sync(fresh, 'Papa', device: 'new-phone'),
+        throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.damagedFile)));
+    expect(dav.files['openshelf-papa.json'], cut);
+  });
+
+  test('a member who changes name does not stay under the old one', () async {
+    final id = await add(dadDb, 'A', status: ReadingStatus.read, rating: 4);
+    await dad();
+    await son();
+    await sync(dadDb, 'Ann', device: 'device-Papa');
+    await son();
+    expect(dav.files.keys.toSet(), {'openshelf-ann.json', 'openshelf-fils.json'});
+    expect((await FamilyLibrary(sonDb).load()).members, ['Ann']);
+    expect((await FamilySyncService.opinionsFor(dadDb, id)).map((o) => o.name), ['Fils']);
+    expect((await all(dadDb)).single.rating, 4);
+    expect((await all(sonDb)).length, 1);
+  });
+
+  test('the name of the other phone is refused, and nothing is erased', () async {
+    await add(dadDb, 'A');
+    await dad();
+    await son();
+    await expectLater(sync(dadDb, 'Fils', device: 'device-Papa'),
+        throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.nameTaken)));
+    expect(dav.files.keys.toSet(), {'openshelf-papa.json', 'openshelf-fils.json'});
+  });
+
+  test('a cover nobody uses leaves the shared folder after a month', () async {
+    final id = await add(dadDb, 'A');
+    Future<void> cover(String name) async {
+      final file = File(p.join(root.path, 'Papa', name));
+      await file.writeAsBytes([1]);
+      await (dadDb.update(dadDb.books)..where((b) => b.id.equals(id))).write(BooksCompanion(coverPath: Value(file.path)));
+    }
+
+    bool there(String name) => dav.files.containsKey('openshelf-cover-$name');
+    await cover('cover_1_1.jpg');
+    await dad();
+    await son();
+    await cover('cover_1_2.jpg');
+    await dad();
+    // The other phone still uses the first one.
+    clock = clock.add(const Duration(days: 40));
+    await dad();
+    expect(there('cover_1_1.jpg'), isTrue);
+    await son();
+    await dad();
+    clock = clock.add(const Duration(days: 29));
+    await dad();
+    expect(there('cover_1_1.jpg'), isTrue);
+    clock = clock.add(const Duration(days: 2));
+    // Not while a file cannot be read: it may use this cover.
+    final whole = dav.files['openshelf-fils.json']!;
+    dav.files['openshelf-fils.json'] = whole.sublist(0, 50);
+    await expectLater(dad(), throwsA(isA<SyncException>()));
+    expect(there('cover_1_1.jpg'), isTrue);
+    dav.files['openshelf-fils.json'] = whole;
+    await dad();
+    expect((there('cover_1_1.jpg'), there('cover_1_2.jpg')), (false, true));
   });
 
   test('loans, wishes and series totals are shared, reading progress stays apart', () async {

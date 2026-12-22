@@ -42,45 +42,6 @@ class PermissionService {
     return s.isGranted;
   }
 
-  static Future<bool> requestStorage() async {
-    if (!Platform.isAndroid) return true;
-
-    final info = await DeviceInfoPlugin().androidInfo;
-    
-    // On Android 11+ (API 30), standard Permission.storage.request() 
-    // often returns 'denied' immediately without showing a popup 
-    // due to Scoped Storage, unless we use MANAGE_EXTERNAL_STORAGE.
-    // However, for CSV/ZIP import/export, FilePicker (SAF) works 
-    // WITHOUT manual permission gating.
-    if (info.version.sdkInt >= 30) {
-      return true;
-    }
-
-    final s = await Permission.storage.request();
-    return s.isGranted;
-  }
-
-  static Future<bool> isManageExternalStorageGranted() async {
-    if (!Platform.isAndroid) return true;
-    final info = await DeviceInfoPlugin().androidInfo;
-    if (info.version.sdkInt < 30) return true;
-    return await Permission.manageExternalStorage.isGranted;
-  }
-
-  static Future<void> requestManageExternalStorage() async {
-    if (!Platform.isAndroid) return;
-    
-    // We use a direct MethodChannel to trigger the specific "All files access" 
-    // intent, which is more reliable than the generic request() for this 
-    // special permission on many devices.
-    try {
-      await _systemChannel.invokeMethod('openAllFilesSettings');
-    } catch (e) {
-      debugPrint('Error opening all files settings: $e');
-      await openAppSettings();
-    }
-  }
-
   /// Opens a page in the browser of the phone.
   static Future<void> openWebPage(String url) async {
     if (!Platform.isAndroid) return;

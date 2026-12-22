@@ -1,6 +1,6 @@
 # Pages et Pions
 
-Fork familial d'[Openshelf](README-OPENSHELF.md) (Flutter, GPL-3.0) : une bibliothèque de livres, BD, mangas et jeux de société partagée entre un père et son fils, chacun sur son téléphone Android. Gratuit, sans serveur à soi. Guide d'utilisation : [GUIDE-FAMILLE.md](GUIDE-FAMILLE.md).
+Fork familial d'[Openshelf](README-OPENSHELF.md) (Flutter, GPL-3.0) : une bibliothèque de livres, BD, mangas et jeux de société partagée en famille, chacun sur son téléphone Android. Gratuit, sans serveur à soi. Guide d'utilisation : [GUIDE-FAMILLE.md](GUIDE-FAMILLE.md).
 
 Ce dépôt est **public** : ni prénom, ni adresse, ni identifiant, ni clé dans les fichiers, les commits ou les messages.
 
@@ -24,7 +24,7 @@ Ce dépôt est **public** : ni prénom, ni adresse, ni identifiant, ni clé dans
 ## Architecture
 
 - Flutter 3.47, Riverpod 3, Drift 2 (SQLite). Le code d'Openshelf est gardé tel quel autant que possible. Les ajouts familiaux sont surtout dans `lib/services/family_*`, `lib/views/family/` et `lib/utils/`.
-- **Partage** ([family_sync_service.dart](lib/services/family_sync_service.dart)) : chaque membre écrit son propre `openshelf-<nom>.json` dans un dossier WebDAV partagé (kDrive) et lit ceux des autres. Le plus récent gagne, et les suppressions sont propagées. Les données de la famille sont dans les tables `family_*`, créées par `FamilyLibrary.createTables`, en dehors du schéma Drift.
+- **Partage** ([family_sync_service.dart](lib/services/family_sync_service.dart)) : chaque membre écrit son propre `openshelf-<nom>.json` dans un dossier WebDAV partagé (kDrive) et lit ceux des autres. Le plus récent gagne, et les suppressions sont propagées. Un fichier coupé pendant l'envoi est réécrit par son propre téléphone, sans bloquer l'autre. Une couverture que personne n'utilise quitte le dossier après 30 jours. Les données de la famille sont dans les tables `family_*`, créées par `FamilyLibrary.createTables`, en dehors du schéma Drift.
 - **Rangement par catégories** ([family_library.dart](lib/services/family_library.dart)) : jeu, à acheter, à vendre, gardé pour moi, maison (`Chez …`), type et genre, extension (`Extension de : …`), nouveau tome. Ces catégories internes sont masquées par `FamilyLibrary.isInternal`.
 - **Où est un objet** (`ItemPlace`) : à nous, prêté, emprunté, rendu, à acheter, parti. Il se déduit du journal de propriété (`ownership_log`). La date de retour est stockée dans la note de l'événement (`dueNote`).
 - **Séries** : nom et numéro dans `book_tags` et sur le livre (`collectionName`, `collectionNumber`). Le nombre de tomes et « terminée » sont dans `family_series`, partagée. La vérification hebdomadaire ([series_watch_service.dart](lib/services/series_watch_service.dart)) note dans `family_follow`, partagée aussi, la date, le dernier tome proposé et « ne plus suivre ». Elle ne baisse jamais ce qui a été saisi.

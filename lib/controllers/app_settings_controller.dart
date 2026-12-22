@@ -138,24 +138,6 @@ class AppSettingsController extends Notifier<AppSettings> {
     ref.read(sharedPrefsProvider).setInt(_keySeedColor, color.toARGB32());
   }
 
-  Future<void> setCoversPath(String? path) async {
-    state = state.copyWith(coversPath: path);
-    if (path == null) {
-      await ref.read(sharedPrefsProvider).remove(_keyCoversPath);
-    } else {
-      await ref.read(sharedPrefsProvider).setString(_keyCoversPath, path);
-    }
-  }
-
-  Future<void> setDbPath(String? path) async {
-    state = state.copyWith(dbPath: path);
-    if (path == null) {
-      await ref.read(sharedPrefsProvider).remove(_keyDbPath);
-    } else {
-      await ref.read(sharedPrefsProvider).setString(_keyDbPath, path);
-    }
-  }
-
   void setSearchServers(
     List<BookSearchServer> servers, {
     List<BookSearchServer>? disabledServers,

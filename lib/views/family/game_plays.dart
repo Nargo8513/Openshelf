@@ -3,40 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
-import '../../controllers/shared_prefs_provider.dart';
 import '../../services/database.dart';
 import '../../services/family_library.dart';
 import '../../services/family_sync_service.dart' show FamilySyncService;
-import '../../services/permission_service.dart';
 import '../../utils/text_fold.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'family_dialogs.dart' show formatDay;
 import 'score_sheet_view.dart';
-
-/// Address of the web page of the score sheets, if any.
-class ScorePageController extends Notifier<String?> {
-  static const _key = 'family_score_page';
-
-  @override
-  String? build() => ref.watch(sharedPrefsProvider).getString(_key);
-
-  /// Only https pages. Returns false when the address cannot be used.
-  bool set(String text) {
-    final clean = text.trim();
-    if (clean.isEmpty) {
-      state = null;
-      ref.read(sharedPrefsProvider).remove(_key);
-      return true;
-    }
-    final uri = Uri.tryParse(clean);
-    if (uri == null || uri.scheme != 'https' || uri.host.isEmpty) return false;
-    state = clean;
-    ref.read(sharedPrefsProvider).setString(_key, clean);
-    return true;
-  }
-}
-
-final scorePageProvider = NotifierProvider<ScorePageController, String?>(ScorePageController.new);
 
 String _line(BuildContext context, GamePlay play) => [
       if (play.players.isNotEmpty) play.players.join(', '),
@@ -107,7 +80,6 @@ class GamePlays extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     String t(String fr, String en) => familyText(context, fr, en);
     final plays = ref.watch(gamePlaysProvider(book.id)).value ?? const <GamePlay>[];
-    final page = ref.watch(scorePageProvider);
     final counting = ref.watch(scoreDraftsProvider).containsKey('${book.id}');
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -124,11 +96,6 @@ class GamePlays extends ConsumerWidget {
               onPressed: () => _count(context, ref),
               icon: const Icon(Icons.calculate_outlined),
               label: Text(counting ? t('Reprendre le comptage', 'Go on counting') : t('Compter les points', 'Keep score'))),
-          if (page != null)
-            TextButton.icon(
-                onPressed: () => PermissionService.openWebPage(page),
-                icon: const Icon(Icons.open_in_new),
-                label: Text(t('Page web des scores', 'Web score page'))),
           if (plays.length > 3)
             TextButton(
                 onPressed: () => Navigator.push(

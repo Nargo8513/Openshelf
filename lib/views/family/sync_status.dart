@@ -18,6 +18,8 @@ String syncProblemText(BuildContext context, SyncException e) {
     SyncProblem.server => t('La synchronisation a échoué (${e.detail ?? '?'}).', 'Sync failed (${e.detail ?? '?'}).'),
     SyncProblem.badFile => t('Un fichier de partage est illisible. Mettez les deux téléphones à la même version.',
         'A shared file cannot be read. Install the same version on both phones.'),
+    SyncProblem.damagedFile => t('Le fichier de l\'autre téléphone est abîmé. Il se répare quand ce téléphone synchronise à son tour.',
+        'The file of the other phone is damaged. It is repaired when that phone syncs.'),
     SyncProblem.nameTaken => t('Ce prénom est déjà utilisé par un autre téléphone. Arrête le partage et choisis-en un autre.',
         'Another phone already uses this name. Stop sharing and pick another one.'),
     SyncProblem.manyDeletions => t('${e.detail} livres ont été supprimés sur l\'autre téléphone. Rien n\'a été effacé ici.',

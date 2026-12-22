@@ -43,10 +43,6 @@ class MainActivity : FlutterActivity() {
 
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SYSTEM_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
-                "openAllFilesSettings" -> {
-                    openAllFilesSettings()
-                    result.success(null)
-                }
                 "openWebPage" -> {
                     val url = call.argument<String>("url") ?: ""
                     if (url.startsWith("https://")) {
@@ -70,19 +66,6 @@ class MainActivity : FlutterActivity() {
                     result.success(null)
                 }
                 else -> result.notImplemented()
-            }
-        }
-    }
-
-    private fun openAllFilesSettings() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            try {
-                val intent = Intent(android.provider.Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION)
-                intent.data = Uri.parse("package:$packageName")
-                startActivity(intent)
-            } catch (e: Exception) {
-                val intent = Intent(android.provider.Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION)
-                startActivity(intent)
             }
         }
     }
