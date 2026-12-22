@@ -21,6 +21,7 @@ import 'package:openshelf/views/family/games_view.dart';
 import 'package:openshelf/views/family/group_series_dialog.dart';
 import 'package:openshelf/views/family/library_browser.dart';
 import 'package:openshelf/views/family/publishers_list.dart';
+import 'package:openshelf/views/family/score_table.dart';
 import 'package:openshelf/views/family/series_check.dart';
 import 'package:openshelf/views/family/tracking_done.dart';
 import 'package:openshelf/views/family/trash_view.dart';
@@ -256,7 +257,7 @@ void main() {
     await settle(tester);
     await tester.tap(find.text('Commencer'));
     await settle(tester);
-    expect(find.text('Pierres restantes'), findsOneWidget);
+    expect(find.byType(ScoreTable), findsOneWidget);
     await tester.tap(find.byType(BackButton));
     await settle(tester);
     expect(find.text('Reprendre le comptage'), findsOneWidget);
