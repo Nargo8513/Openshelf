@@ -65,6 +65,12 @@ void main() {
     for (final scale in [1.0, 1.3]) {
       testWidgets('$title: a game from the players to the result, text x$scale', (tester) async {
         await open(tester, title, textScale: scale);
+        await tap(tester, find.byTooltip('Rappel des règles'));
+        expect(find.text('Rappel des règles'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('Chercher les règles sur le Web'), 300,
+            scrollable: find.byType(Scrollable).last);
+        await tester.tapAt(const Offset(180, 5));
+        await tester.pumpAndSettle();
         await tap(tester, find.text('Commencer'));
         await tap(tester, find.text('Suivant'));
         await tap(tester, find.text('Résultat'));

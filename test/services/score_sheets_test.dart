@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openshelf/utils/game_rules.dart';
 import 'package:openshelf/utils/score_sheets.dart';
 
 void main() {
@@ -183,5 +184,19 @@ void main() {
     expect(back.toJson(), game.toJson());
     expect(back.moves, game.moves);
     expect(back.total(back.players.first), game.total(game.players.first));
+  });
+
+  test('every sheet has a reminder of the rules, in both languages, with safe links', () {
+    for (final sheet in ScoreSheet.values) {
+      final rules = GameRules.of(sheet);
+      if (sheet == ScoreSheet.free) {
+        expect(rules, isNull);
+        continue;
+      }
+      expect(rules!.fr, hasLength(rules.en.length), reason: sheet.name);
+      expect([for (final l in rules.links) Uri.parse(l.url).scheme], everyElement('https'), reason: sheet.name);
+      expect(rules.links, isNotEmpty, reason: sheet.name);
+    }
+    expect(GameRules.searchUrl('Yōkaï no Mori & co'), isNot(contains('& co')));
   });
 }

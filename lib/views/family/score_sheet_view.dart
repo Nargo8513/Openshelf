@@ -10,6 +10,7 @@ import '../../utils/score_sheets.dart';
 import '../../utils/text_fold.dart';
 import '../../widgets/book_cover.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import 'game_rules_sheet.dart';
 import 'score_scenery.dart';
 
 /// Games being counted, by book, kept on this phone: a call or a locked screen
@@ -67,17 +68,15 @@ class ScoreSheetView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final page = _ScoreSheetPage(this);
     final scenery = ScoreScenery.of(ScoreSheet.of(book.title));
-    if (scenery == null) return page;
-    return Theme(
-        data: scenery.theme(Theme.of(context)), child: SceneryBackground(scenery: scenery, child: page));
+    return Theme(data: scenery.theme(Theme.of(context)), child: _ScoreSheetPage(this, scenery));
   }
 }
 
 class _ScoreSheetPage extends ConsumerStatefulWidget {
   final ScoreSheetView sheet;
-  const _ScoreSheetPage(this.sheet);
+  final ScoreScenery scenery;
+  const _ScoreSheetPage(this.sheet, this.scenery);
 
   Book get book => sheet.book;
 
@@ -164,46 +163,60 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
         onPopInvokedWithResult: (popped, _) {
           if (!popped) _go(_Step.points);
         },
-        child: Scaffold(
-          appBar: AppBar(
-              title: Row(children: [
-                // The picture already on this phone: it is not part of the app.
-                if (widget.book.coverPath?.isNotEmpty ?? false) ...[
-                  BookCover(
-                      coverPath: widget.book.coverPath, width: 36, height: 36, borderRadius: BorderRadius.circular(6)),
-                  const SizedBox(width: 10),
-                ],
-                Flexible(child: Text(widget.book.title, overflow: TextOverflow.ellipsis)),
-              ]),
-              actions: [
-            if (_game != null)
-              IconButton(
-                  icon: const Icon(Icons.delete_outline),
-                  tooltip: _t('Abandonner le comptage', 'Give up counting'),
-                  onPressed: _giveUp),
-          ]),
-          body: SafeArea(
-            child: Column(children: [
-              if (_step == _Step.points)
-                _tabs()
-              else if (ScoreScenery.of(ScoreSheet.of(widget.book.title)) != null)
-                const SizedBox(height: 130),
-              Expanded(
-                child: SingleChildScrollView(
-                  controller: _scroll,
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: switch (_step) {
-                      _Step.players => _setup(),
-                      _Step.points => _points(),
-                      _Step.result => _result(),
-                    },
+        child: SceneryBackground(
+          scenery: widget.scenery,
+          height: _step == _Step.points ? 150 : 230,
+          child: Scaffold(
+            appBar: AppBar(
+                title: Row(children: [
+                  // The picture already on this phone: it is not part of the app.
+                  if (widget.book.coverPath?.isNotEmpty ?? false) ...[
+                    BookCover(
+                        coverPath: widget.book.coverPath, width: 36, height: 36, borderRadius: BorderRadius.circular(6)),
+                    const SizedBox(width: 10),
+                  ],
+                  Flexible(
+                      child: Text(widget.book.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: widget.book.title.length > 16
+                              ? const TextStyle(fontSize: 17, letterSpacing: 0, height: 1.15)
+                              : null)),
+                ]),
+                actions: [
+                  IconButton(
+                      icon: const Icon(Icons.menu_book_outlined),
+                      tooltip: _t('Rappel des règles', 'Reminder of the rules'),
+                      onPressed: () => showGameRules(context, _game?.sheet ?? _sheet, widget.book.title)),
+                  if (_game != null)
+                    IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        tooltip: _t('Abandonner le comptage', 'Give up counting'),
+                        onPressed: _giveUp),
+                ]),
+            body: SafeArea(
+              child: Column(children: [
+                if (_step == _Step.points)
+                  _tabs()
+                else
+                  const SizedBox(height: 150),
+                Expanded(
+                  child: SingleChildScrollView(
+                    controller: _scroll,
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: switch (_step) {
+                        _Step.players => _setup(),
+                        _Step.points => _points(),
+                        _Step.result => _result(),
+                      },
+                    ),
                   ),
                 ),
-              ),
-              Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: _buttons()),
-            ]),
+                Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: _buttons()),
+              ]),
+            ),
           ),
         ),
       );
