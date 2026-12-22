@@ -4,6 +4,7 @@ import '../../services/permission_service.dart';
 import '../../utils/game_rules.dart';
 import '../../utils/score_sheets.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import 'akropolis_pad.dart';
 
 /// A short reminder of the rules over the score sheet, and links to read more.
 Future<void> showGameRules(BuildContext context, ScoreSheet sheet, String title) => showModalBottomSheet<void>(
@@ -36,13 +37,15 @@ Future<void> showGameRules(BuildContext context, ScoreSheet sheet, String title)
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(familyText(context, 'Pas encore de rappel pour ce jeu.', 'No reminder for this game yet.')),
                 )
-              else
+              else ...[
+                if (sheet == ScoreSheet.akropolis) const AkropolisGuide(),
                 for (final part in french ? rules.fr : rules.en) ...[
                   const SizedBox(height: 16),
                   Text(part.title, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
                   for (final line in part.text.split('\n'))
                     Padding(padding: const EdgeInsets.only(top: 4), child: Text(line)),
                 ],
+              ],
               const SizedBox(height: 16),
               for (final (name, url) in links)
                 Align(

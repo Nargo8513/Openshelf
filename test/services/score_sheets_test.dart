@@ -101,8 +101,10 @@ void main() {
     // It is one more torii.
     expect((of([t, monk, t], t), of([t, monk], t), of([m, monk], m)), (30, 0, 2));
     const rider = NaishiCard.legendRider;
-    expect(of([f, rider, b, null, null, null, t], rider), 12);
-    expect(of([r, rider, n], rider), 0);
+    // Fort and torii 4 each, banner 8.
+    expect(of([f, rider, b, null, null, null, t], rider), 16);
+    expect(of([NaishiCard.mountain, rider, n], rider), 0);
+    expect(of([r, rider, n], rider), 4);
     const ronin = NaishiCard.legendRonin;
     expect([for (final k in [2, 3, 4, 5, 6]) of([ronin, ...List.filled(k, r)], ronin)], [0, 8, 15, 25, 25]);
     expect(of([ronin, ...List.filled(4, traveler)], ronin), 0);
@@ -155,6 +157,16 @@ void main() {
     expect((skyjo.over, skyjo.summary), (false, 'Bob 30, Ann 99'));
     skyjo.players.first.values['m1'] = 20;
     expect(skyjo.over, isTrue);
+    expect(skyjo.losers.single.name, 'Ann');
+    // Another total, or none at all.
+    final longer = ScoreGame(ScoreSheet.skyjo, skyjo.players, limit: 200);
+    expect(longer.over, isFalse);
+    expect(longer.losers, isEmpty);
+    expect(ScoreGame(ScoreSheet.skyjo, skyjo.players, limit: 0).over, isFalse);
+    expect(ScoreGame.fromJson(longer.toJson()).limit, 200);
+    // Kept by the first version of the sheets.
+    expect(ScoreGame.fromJson(skyjo.toJson()..remove('limit')).limit, 100);
+    expect(ScoreGame(ScoreSheet.free, skyjo.players).over, isFalse);
     expect(ScoreGame(ScoreSheet.flip7, [p('Ann', {'m0': 200}), p('Bob', {'m0': 210})]).ranking.first.player.name, 'Bob');
   });
 

@@ -41,7 +41,8 @@ class ScoreScenery {
         foregroundColor: colors.onSurface,
         scrolledUnderElevation: 0,
         titleTextStyle: TextStyle(
-            
+            // Keeps the title readable whatever is drawn behind.
+            shadows: [for (var i = 0; i < 3; i++) Shadow(color: colors.surface, blurRadius: 10)],
             fontFamily: serif ? 'serif' : null,
             fontSize: 24,
             fontWeight: FontWeight.w600,
@@ -176,7 +177,14 @@ class JapanPainter extends SceneryPainter {
     hills(canvas, w, h, pick(0xFFC48A8B, 0xFF2B2747), top: .71, waves: 1.15, shift: 1.7);
     hills(canvas, w, h, pick(0xFF8C5660, 0xFF1D1A33), top: .82, waves: 1.5, shift: 3.4);
     _torii(canvas, Offset(w * .7, h * .9), h * .34, pick(0xFFA32A22, 0xFFB8453A));
-    _branch(canvas, w);
+    // Below the title, and only when there is room for it.
+    if (h >= 230) {
+      canvas
+        ..save()
+        ..translate(0, h * .5 - 80);
+      _branch(canvas, w);
+      canvas.restore();
+    }
   }
 
   void _torii(Canvas canvas, Offset foot, double height, Color color) {

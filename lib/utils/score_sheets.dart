@@ -33,7 +33,7 @@ enum ScoreSheet {
   /// Who wins, when the rules of the game say so. Otherwise the players choose.
   final bool? lowWins;
 
-  /// Total that ends the game.
+  /// Total that ends the game, by the rules.
   final int? limit;
   const ScoreSheet(this.label, this._titles, this.tieFr, this.tieEn, {this.lowWins, this.limit});
 
@@ -45,6 +45,9 @@ enum ScoreSheet {
 
   int get minPlayers => switch (this) { free => 1, tarot => 3, _ => 2 };
   int get maxPlayers => switch (this) { naishi => 2, tarot => 5, _ => 18 };
+
+  /// Whether a total can end the game.
+  bool get hasLimit => limit != null || this == free;
 }
 
 /// One row of the result.
@@ -102,19 +105,30 @@ class ScoreGame {
   final bool extension;
 
   final bool _lowWins;
+
+  /// Total that ends this game, 0 without any.
+  final int limit;
   final List<PlayerScore> players;
   final List<ScoreMove> moves;
 
   ScoreGame(this.sheet, this.players,
-      {this.europe = false, this.extension = false, bool lowWins = false, List<ScoreMove>? moves})
+      {this.europe = false, this.extension = false, bool lowWins = false, int? limit, List<ScoreMove>? moves})
       : _lowWins = lowWins,
+        limit = limit ?? sheet.limit ?? 0,
         moves = moves ?? [];
 
   /// Counting by rounds: the lowest total wins.
   bool get lowWins => sheet.lowWins ?? _lowWins;
 
   /// Somebody reached the total that ends the game.
-  bool get over => sheet.limit != null && players.any((p) => total(p) >= sheet.limit!);
+  bool get over => limit > 0 && players.any((p) => total(p) >= limit);
+
+  /// Those with the worst total once the game is over. Nobody when all are tied.
+  List<PlayerScore> get losers {
+    final sorted = ranking;
+    if (!over || sorted.first.total == sorted.last.total) return const [];
+    return [for (final r in sorted) if (r.total == sorted.last.total) r.player];
+  }
 
   /// Tarot: a deal gives points to everybody.
   int get deals => moves.length ~/ players.length;
@@ -259,6 +273,7 @@ class ScoreGame {
         'europe': europe,
         'extension': extension,
         'lowWins': _lowWins,
+        'limit': limit,
         'players': [for (final p in players) p.toJson()],
         'moves': [for (final m in moves) [m.player, m.zone, m.points]],
       };
@@ -269,6 +284,7 @@ class ScoreGame {
         europe: json['europe'] as bool,
         extension: json['extension'] == true,
         lowWins: json['lowWins'] as bool,
+        limit: json['limit'] as int?,
         moves: [
           for (final m in (json['moves'] as List).cast<List>())
             (player: m[0] as int, zone: m[1] as String, points: m[2] as int),
@@ -464,14 +480,17 @@ Map<NaishiCard, int> naishiPoints(List<NaishiCard?> cards, Map<int, NaishiCard> 
                 .where((j) => has(j, NaishiCard.rice) || has(j, NaishiCard.fort)).length),
     NaishiCard.legendMonk: sum(NaishiCard.legendMonk,
         (i) => 2 * _beside(i).where((j) => icons[j].any((icon) => icon.person || icon.isNinja)).length),
-    // Buildings are the forts and the torii.
+    // Forts, torii, rice fields and banners are in a hexagon, worth 4. The card
+    // gives 4 more for a banner. The ryokan is beside the territory: it touches nobody.
     NaishiCard.legendRider: sum(
         NaishiCard.legendRider,
         (i) =>
             4 *
-            _beside(i)
-                .where((j) => has(j, NaishiCard.fort) || has(j, NaishiCard.torii) || has(j, NaishiCard.banner))
-                .length),
+            (_beside(i)
+                    .where((j) => const [NaishiCard.fort, NaishiCard.torii, NaishiCard.rice, NaishiCard.banner]
+                        .any((card) => has(j, card)))
+                    .length +
+                around(i, NaishiCard.banner))),
     NaishiCard.legendRonin:
         at(NaishiCard.legendRonin).length * switch (largest) { >= 5 => 25, 4 => 15, 3 => 8, _ => 0 },
   };
