@@ -65,6 +65,8 @@ fi
 dire "3/6 Outils Android"
 export JAVA_HOME=$java_home ANDROID_HOME=$travail/android-sdk ANDROID_SDK_ROOT=$travail/android-sdk
 export GRADLE_USER_HOME=$travail/gradle PUB_CACHE=$travail/pub
+# Des réglages à part, pour ne pas changer ceux d'un autre Flutter.
+export XDG_CONFIG_HOME=$travail/reglages
 export PATH=$travail/flutter-$flutter_version/bin:$JAVA_HOME/bin:$PATH
 sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
 if [ ! -x "$sdkmanager" ]; then
@@ -101,6 +103,9 @@ printf 'org.gradle.jvmargs=-Xmx4G -XX:MaxMetaspaceSize=1G\norg.gradle.daemon=fal
 
 dire "5/6 Vérification du code et tests"
 flutter --disable-analytics > /dev/null
+# Flutter préfère le Java d'Android Studio à JAVA_HOME, et Gradle 8.14 refuse
+# un Java trop récent.
+flutter config --jdk-dir="$JAVA_HOME" > /dev/null
 flutter pub get --enforce-lockfile > /dev/null
 dart run tool/l10n_fallback.dart > /dev/null && flutter gen-l10n > /dev/null
 flutter analyze --no-pub --no-fatal-infos --no-fatal-warnings | tail -1
@@ -114,7 +119,7 @@ apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 signataire=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
 empreintes=$("$signataire" verify --print-certs "$apk") || arret "la signature de l'APK n'est pas valable."
 grep -qi "$certificat" <<< "$empreintes" || arret "l'APK n'est pas signé avec la bonne clé."
-sortie=$(xdg-user-dir DOWNLOAD 2> /dev/null || true)
+sortie=$(env -u XDG_CONFIG_HOME xdg-user-dir DOWNLOAD 2> /dev/null || true)
 [ -d "$sortie" ] || sortie=$HOME
 install -m 644 "$apk" "$sortie/openshelf-famille-$version.apk"
 
