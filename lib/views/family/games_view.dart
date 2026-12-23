@@ -14,7 +14,7 @@ import '../../services/database.dart';
 import '../../services/family_library.dart';
 import '../../services/game_lookup_service.dart';
 import '../../utils/book_groups.dart' show titleKey;
-import '../../utils/game_draw.dart';
+import '../../utils/game_facts.dart';
 import '../../utils/text_fold.dart';
 import '../../widgets/add_entity_fab.dart';
 import '../../widgets/book_cover.dart';
@@ -23,24 +23,12 @@ import '../settings/sections/family_section.dart' show familyText;
 import 'bgg_widgets.dart';
 import 'family_dialogs.dart';
 import 'game_draw_view.dart';
+import 'game_filter_bar.dart';
 import 'game_picker_view.dart';
+import 'game_records_view.dart';
 import 'library_browser.dart' show LetterRail;
 import 'sync_status.dart';
 import 'package:drift/drift.dart' show Value;
-
-/// "2-4 joueurs · 45 min · 10+", from what is known.
-String gameSummary(BuildContext context, GameDetails game) {
-  final low = game.minPlayers ?? game.maxPlayers;
-  final high = game.maxPlayers ?? game.minPlayers;
-  return [
-    if (low != null)
-      low == high
-          ? familyText(context, '$low joueur(s)', '$low player(s)')
-          : familyText(context, '$low-$high joueurs', '$low-$high players'),
-    if (game.minutes case final minutes?) '$minutes min',
-    if (game.age case final age?) familyText(context, 'dès $age ans', 'ages $age+'),
-  ].join(' · ');
-}
 
 /// One line of the list: a game with its expansions, or a whole collection.
 class _GameRow {
@@ -71,8 +59,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
   final _query = TextEditingController();
   final _scroll = ScrollController();
   final _top = GlobalKey();
-  int? _players;
-  int? _minutes;
+  GameFilter _filter = const GameFilter();
   String? _touched;
 
   @override
@@ -85,14 +72,13 @@ class _GamesViewState extends ConsumerState<GamesView> {
   bool _matches(FamilyItem item, List<FamilyItem> extensions) {
     if (!item.isGame) return false;
     final words = foldText(_query.text).split(' ').where((w) => w.isNotEmpty);
-    final text = foldText('${item.book.title} ${item.book.author} ${item.gameCollection ?? ''}');
+    final kinds = [for (final k in GameKind.of(item.game)) familyText(context, k.fr, k.en)].join(' ');
+    final text = foldText('${item.book.title} ${item.book.author} ${item.gameCollection ?? ''} $kinds');
     if (!words.every(text.contains)) return false;
     // Like in the library, these only show up in a search.
     final away = item.place == ItemPlace.wish || item.place == ItemPlace.returned || item.place == ItemPlace.gone;
     if (away && words.isEmpty) return false;
-    if (!GameDraw.fits(item, minutes: _minutes)) return false;
-    final players = _players;
-    return players == null || GameDraw.fits(item, players: players, extensions: extensions);
+    return _filter.fits(item, extensions: extensions, now: DateTime.now());
   }
 
   List<_GameRow> _rows(FamilyData family) {
@@ -179,13 +165,20 @@ class _GamesViewState extends ConsumerState<GamesView> {
         title: Text(only ?? t('Ludothèque', 'Games')),
         actions: [
           const SyncAlert(),
-          if (only == null)
+          if (only == null) ...[
+            IconButton(
+              icon: const Icon(Icons.emoji_events_outlined),
+              tooltip: t('Palmarès', 'Hall of fame'),
+              onPressed: () =>
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const GameRecordsView())),
+            ),
             TextButton.icon(
               onPressed: () => Navigator.push(context,
-                  MaterialPageRoute<void>(builder: (_) => GameDrawView(players: _players, minutes: _minutes))),
+                  MaterialPageRoute<void>(builder: (_) => GameDrawView(filter: _filter))),
               icon: const Icon(Icons.casino_outlined),
               label: Text(t('On joue à quoi ?', 'What do we play?')),
             ),
+          ],
           const SizedBox(width: 8),
         ],
       ),
@@ -196,7 +189,6 @@ class _GamesViewState extends ConsumerState<GamesView> {
         error: (e, _) => Center(child: Text('$e')),
         data: (family) {
           final rows = _rows(family);
-          final filtering = _players != null || _minutes != null;
           final all = [for (final i in family.items) if (i.isGame) i];
           final extensions = FamilyData.count(all.where((i) => i.extensionOf != null)).paper;
           final owned = FamilyData.count(all).paper - extensions;
@@ -242,32 +234,20 @@ class _GamesViewState extends ConsumerState<GamesView> {
                               hintText: t('Chercher un jeu', 'Search a game')),
                         ),
                       ),
-                      ChipRow<int>(
-                        label: t('Joueurs', 'Players'),
-                        values: const [1, 2, 3, 4, 5, 6, 8],
-                        text: (v) => '$v',
-                        selected: _players,
-                        onSelected: (v) => setState(() => _players = v),
+                      GameFilterBar(
+                        filter: _filter,
+                        onChanged: (filter) => setState(() => _filter = filter),
+                        count: owned + extensions == 0
+                            ? null
+                            : Text(
+                                [
+                                  t('$owned jeu(x) à vous', '$owned game(s) of yours'),
+                                  if (extensions > 0) t('$extensions extension(s)', '$extensions expansion(s)'),
+                                ].join(' · '),
+                                style: Theme.of(context).textTheme.bodySmall),
                       ),
-                      ChipRow<int>(
-                        label: t('Durée', 'Time'),
-                        values: const [15, 30, 60, 90, 120],
-                        text: (v) => '≤ $v min',
-                        selected: _minutes,
-                        onSelected: (v) => setState(() => _minutes = v),
-                      ),
-                      if (owned + extensions > 0)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                          child: Text(
-                              [
-                                t('$owned jeu(x) à vous', '$owned game(s) of yours'),
-                                if (extensions > 0) t('$extensions extension(s)', '$extensions expansion(s)'),
-                              ].join(' · '),
-                              style: Theme.of(context).textTheme.bodySmall),
-                        ),
                     ],
-                    if (filtering)
+                    if (_filter.needsDetails)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16),
                         child: Text(t('Les jeux sans cette information ne sont pas affichés.',
@@ -345,38 +325,6 @@ class _GamesViewState extends ConsumerState<GamesView> {
   }
 }
 
-/// One choice among a few values, or none.
-class ChipRow<T> extends StatelessWidget {
-  final String label;
-  final List<T> values;
-  final String Function(T) text;
-  final T? selected;
-  final ValueChanged<T?> onSelected;
-  const ChipRow(
-      {super.key,
-      required this.label, required this.values, required this.text, required this.selected, required this.onSelected});
-
-  @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(
-          children: [
-            SizedBox(width: 68, child: Text(label)),
-            for (final value in values)
-              Padding(
-                padding: const EdgeInsets.only(right: 6),
-                child: ChoiceChip(
-                  label: Text(text(value)),
-                  selected: selected == value,
-                  onSelected: (on) => onSelected(on ? value : null),
-                ),
-              ),
-          ],
-        ),
-      );
-}
-
 /// Adds or edits a game.
 class GameFormView extends ConsumerStatefulWidget {
   final BookSearchResult? prefill;
@@ -397,6 +345,13 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
   late final _max = TextEditingController(text: widget.game.maxPlayers?.toString() ?? '');
   late final _minutes = TextEditingController(text: widget.game.minutes?.toString() ?? '');
   late final _age = TextEditingController(text: widget.game.age?.toString() ?? '');
+  late final _weight = TextEditingController(text: _shown(widget.game.weight));
+
+  /// Null until somebody ticks one, or BoardGameGeek says so.
+  late Set<String>? _modes = widget.game.modes;
+
+  /// What only comes from BoardGameGeek.
+  late GameDetails _found = widget.game;
   late String? _cover = widget.existing?.coverPath;
   bool _busy = false;
   bool _saved = false;
@@ -409,13 +364,31 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
 
   @override
   void dispose() {
-    for (final c in [_title, _author, _min, _max, _minutes, _age]) {
+    for (final c in [_title, _author, _min, _max, _minutes, _age, _weight]) {
       c.dispose();
     }
     final cover = _cover;
     if (!_saved && cover != null && cover != widget.existing?.coverPath) CoverService.deleteCover(cover);
     super.dispose();
   }
+
+  static String _shown(double? weight) => weight?.toStringAsFixed(1).replaceFirst('.', ',') ?? '';
+
+  /// Typed with a comma or a point, from 1 to 5.
+  static double? _weightOf(String text) {
+    final value = double.tryParse(text.trim().replaceFirst(',', '.'));
+    return value == null || value < 1 || value > 5 ? null : value;
+  }
+
+  /// What the form holds now.
+  GameDetails get _typed => GameDetails(
+          minPlayers: int.tryParse(_min.text),
+          maxPlayers: int.tryParse(_max.text),
+          minutes: int.tryParse(_minutes.text),
+          age: int.tryParse(_age.text),
+          modes: _modes,
+          weight: _weightOf(_weight.text))
+      .linkedTo(_found);
 
   Future<void> _download(String url) async {
     final path = await CoverService.saveCoverFromUrl(url, shouldCrop: false);
@@ -432,12 +405,7 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
     final found = await Navigator.push<GameMatch>(
         context, MaterialPageRoute(builder: (_) => GamePickerView(title: _title.text.trim())));
     if (found == null || !mounted) return;
-    final known = GameDetails(
-            minPlayers: int.tryParse(_min.text),
-            maxPlayers: int.tryParse(_max.text),
-            minutes: int.tryParse(_minutes.text),
-            age: int.tryParse(_age.text))
-        .completedBy(found.details);
+    final known = _typed.completedBy(found.details);
     setState(() {
       if (_title.text.trim().isEmpty) _title.text = found.name;
       if (_author.text.trim().isEmpty) _author.text = found.designers;
@@ -445,6 +413,9 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
       _max.text = known.maxPlayers?.toString() ?? '';
       _minutes.text = known.minutes?.toString() ?? '';
       _age.text = known.age?.toString() ?? '';
+      _weight.text = _shown(known.weight);
+      _modes = known.modes;
+      if (found.details.bggId != null) _found = found.details;
     });
     if (_cover == null && found.imageUrl != null) await _download(found.imageUrl!);
   }
@@ -475,10 +446,10 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
     final db = ref.read(databaseProvider);
     final library = ref.read(familyLibraryProvider);
     final pending = ref.read(pendingAddProvider.notifier);
-    var low = int.tryParse(_min.text), high = int.tryParse(_max.text);
-    if (low != null && high != null && low > high) (low, high) = (high, low);
-    final game =
-        GameDetails(minPlayers: low, maxPlayers: high, minutes: int.tryParse(_minutes.text), age: int.tryParse(_age.text));
+    var game = _typed;
+    if (game case GameDetails(minPlayers: final low?, maxPlayers: final high?) when low > high) {
+      game = GameDetails(minPlayers: high, maxPlayers: low).completedBy(game);
+    }
     try {
       final existing = widget.existing;
       final int id;
@@ -584,6 +555,27 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
               _number(_minutes, t('Durée (minutes)', 'Time (minutes)')),
               const SizedBox(width: 16),
               _number(_age, t('Âge minimum', 'Minimum age')),
+            ]),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _weight,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              validator: (v) => (v ?? '').trim().isEmpty || _weightOf(v!) != null
+                  ? null
+                  : t('Un nombre de 1 à 5', 'A number from 1 to 5'),
+              decoration: InputDecoration(
+                  labelText: t('Difficulté, de 1 (simple) à 5 (expert)', 'Difficulty, from 1 (simple) to 5 (expert)')),
+            ),
+            const SizedBox(height: 12),
+            Wrap(spacing: 8, children: [
+              for (final mode in GameMode.values)
+                FilterChip(
+                    label: Text(t(mode.fr, mode.en)),
+                    selected: _modes?.contains(mode.name) ?? false,
+                    onSelected: (on) => setState(() => _modes = {
+                          ...?_modes?.where((m) => m != mode.name),
+                          if (on) mode.name,
+                        })),
             ]),
             const SizedBox(height: 24),
             FilledButton(onPressed: _busy ? null : _save, child: Text(t('Enregistrer', 'Save'))),

@@ -9,15 +9,43 @@ import 'database.dart';
 /// Where a book or game stands for the family.
 enum ItemPlace { owned, lent, borrowed, returned, wish, gone }
 
-/// What is printed on the box of a board game.
+/// What is printed on the box of a board game, and what BoardGameGeek adds.
 class GameDetails {
   final int? minPlayers;
   final int? maxPlayers;
   final int? minutes;
   final int? age;
-  const GameDetails({this.minPlayers, this.maxPlayers, this.minutes, this.age});
 
-  bool get isEmpty => minPlayers == null && maxPlayers == null && minutes == null && age == null;
+  /// Names of [GameMode]. Null while nobody said anything, empty once somebody
+  /// took them off: they are then not filled in again.
+  final Set<String>? modes;
+
+  /// Difficulty, from 1 to 5.
+  final double? weight;
+
+  /// Best numbers of players by the votes, such as "3,4".
+  final String? best;
+
+  /// Names of [GameKind], separated by commas.
+  final String? kinds;
+
+  /// Its number on BoardGameGeek, once found there.
+  final int? bggId;
+  const GameDetails(
+      {this.minPlayers, this.maxPlayers, this.minutes, this.age, this.modes, this.weight, this.best, this.kinds, this.bggId});
+
+  bool get isEmpty => this == const GameDetails();
+
+  /// Always written the same way, whatever was ticked first.
+  String? get _modes => modes == null ? null : (modes!.toList()..sort()).join(',');
+
+  Object get _all => (minPlayers, maxPlayers, minutes, age, _modes, weight, best, kinds, bggId);
+
+  @override
+  bool operator ==(Object other) => other is GameDetails && other._all == _all;
+
+  @override
+  int get hashCode => _all.hashCode;
 
   /// Keeps what is known and takes the rest from [other]. Both numbers of
   /// players go together.
@@ -27,8 +55,27 @@ class GameDetails {
         minPlayers: players ? other.minPlayers : minPlayers,
         maxPlayers: players ? other.maxPlayers : maxPlayers,
         minutes: minutes ?? other.minutes,
-        age: age ?? other.age);
+        age: age ?? other.age,
+        modes: modes ?? other.modes,
+        weight: weight ?? other.weight,
+        best: best ?? other.best,
+        kinds: kinds ?? other.kinds,
+        bggId: bggId ?? other.bggId);
   }
+
+  /// The same as another game of BoardGameGeek, chosen by hand.
+  GameDetails linkedTo(GameDetails other) => other.bggId == null
+      ? this
+      : GameDetails(
+          minPlayers: minPlayers,
+          maxPlayers: maxPlayers,
+          minutes: minutes,
+          age: age,
+          modes: modes,
+          weight: weight,
+          best: other.best,
+          kinds: other.kinds,
+          bggId: other.bggId);
 
   bool playableBy(int players) {
     final low = minPlayers ?? maxPlayers;
@@ -64,6 +111,9 @@ class FamilyItem {
 
   /// Members I advised it to.
   final Set<String> advisedTo;
+
+  /// For a game, the last play recorded by anybody.
+  final DateTime? lastPlayed;
   const FamilyItem(this.book, this.categories, this.place,
       {this.person,
       this.since,
@@ -74,7 +124,8 @@ class FamilyItem {
       this.given = false,
       this.piledAt,
       this.advisedBy,
-      this.advisedTo = const {}});
+      this.advisedTo = const {},
+      this.lastPlayed});
 
   /// It leaves the pile once started or read.
   bool get inPile =>
@@ -146,7 +197,8 @@ class GamePlay {
   /// Empty when nobody won, or when it was not said.
   final List<String> winners;
   final String note;
-  const GamePlay(this.id, this.at, this.players, this.winners, this.note);
+  final int bookId;
+  const GamePlay(this.id, this.at, this.players, this.winners, this.note, {required this.bookId});
 
   static List<String> _names(Object? text) =>
       [for (final n in '${text ?? ''}'.split('\n')) if (n.trim().isNotEmpty) n.trim()];
@@ -156,7 +208,8 @@ class GamePlay {
       DateTime.fromMillisecondsSinceEpoch(row['at'] as int),
       _names(row['players']),
       _names(row['winners']),
-      row['note'] as String? ?? '');
+      row['note'] as String? ?? '',
+      bookId: row['book_id'] as int);
 }
 
 /// What the catalogues said about a series, and whether we still want to know.
@@ -393,6 +446,11 @@ class FamilyLibrary {
         '(name TEXT PRIMARY KEY, total INTEGER, finished INTEGER NOT NULL DEFAULT 0, modified INTEGER NOT NULL)');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_games '
         '(book_id INTEGER PRIMARY KEY, min_players INTEGER, max_players INTEGER, minutes INTEGER, age INTEGER)');
+    // Apart from the box, with its own date: an older version of the app on
+    // the other phone sends the box alone, which must not erase the rest.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_game_info '
+        '(book_id INTEGER PRIMARY KEY, modes TEXT, weight REAL, best TEXT, kinds TEXT, bgg_id INTEGER, '
+        'modified INTEGER NOT NULL)');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_opinions '
         '(uid TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, rating REAL, PRIMARY KEY (uid, name))');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_books '
@@ -437,7 +495,8 @@ class FamilyLibrary {
       bool together = false,
       DateTime? piledAt,
       String? advisedBy,
-      Set<String> advisedTo = const {}}) {
+      Set<String> advisedTo = const {},
+      DateTime? lastPlayed}) {
     final labels = categories.toSet();
     final entries = log.toList()
       ..sort((a, b) {
@@ -480,6 +539,7 @@ class FamilyLibrary {
       piledAt: piledAt,
       advisedBy: advisedBy,
       advisedTo: advisedTo,
+      lastPlayed: lastPlayed,
     );
   }
 
@@ -546,6 +606,15 @@ class FamilyLibrary {
           age: row.data['age'] as int?,
         ),
     };
+    for (final row in await db.customSelect('SELECT * FROM family_game_info').get()) {
+      games.update(row.data['book_id'] as int, (box) => box.completedBy(_info(row.data)), ifAbsent: () => _info(row.data));
+    }
+    final played = {
+      for (final row in await db
+          .customSelect('SELECT book_id, MAX(at) AS at FROM family_plays WHERE active = 1 GROUP BY book_id')
+          .get())
+        row.data['book_id'] as int: DateTime.fromMillisecondsSinceEpoch(row.data['at'] as int),
+    };
 
     final together = {
       for (final row in await db.customSelect('SELECT book_id FROM family_together WHERE active = 1').get())
@@ -581,6 +650,7 @@ class FamilyLibrary {
         piledAt: pile[book.id]?.$1,
         advisedBy: switch (pile[book.id]?.$2) { null || '' => null, final name => name },
         advisedTo: advice[book.id] ?? const {},
+        lastPlayed: played[book.id],
       );
       items.add(item);
       for (final l in bookLinks) {
@@ -1111,8 +1181,33 @@ class FamilyLibrary {
     await db.customStatement(
         'INSERT OR REPLACE INTO family_games (book_id, min_players, max_players, minutes, age) VALUES (?, ?, ?, ?, ?)',
         [bookId, game.minPlayers, game.maxPlayers, game.minutes, game.age]);
+    final row = (await db.customSelect('SELECT * FROM family_game_info WHERE book_id = ?',
+        variables: [Variable<int>(bookId)]).getSingleOrNull())?.data;
+    final info = GameDetails(
+        modes: game.modes, weight: game.weight, best: game.best, kinds: game.kinds, bggId: game.bggId);
+    // Dated only when it changes, so as not to hide what the others changed.
+    if (info != (row == null ? const GameDetails() : _info(row))) {
+      await db.customStatement(
+          'INSERT OR REPLACE INTO family_game_info (book_id, modes, weight, best, kinds, bgg_id, modified) '
+          'VALUES (?, ?, ?, ?, ?, ?, ?)',
+          [
+            bookId, info._modes, info.weight, info.best, info.kinds, info.bggId,
+            max(now().millisecondsSinceEpoch, ((row?['modified'] as int?) ?? -1) + 1),
+          ]);
+    }
     _refresh();
   }
+
+  static GameDetails _info(Map<String, Object?> row) => GameDetails(
+        modes: switch (row['modes']) {
+          final String names => {for (final n in names.split(',')) if (n.isNotEmpty) n},
+          _ => null,
+        },
+        weight: (row['weight'] as num?)?.toDouble(),
+        best: row['best'] as String?,
+        kinds: row['kinds'] as String?,
+        bggId: row['bgg_id'] as int?,
+      );
 
   /// Marks a book as read by everyone. The other phones follow at their next
   /// sync; taking it back there or here only concerns that phone. A book

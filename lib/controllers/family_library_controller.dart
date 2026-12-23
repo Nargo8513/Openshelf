@@ -54,6 +54,17 @@ final gamePlaysProvider = StreamProvider.autoDispose.family<List<GamePlay>, int>
       .asyncMap((_) => library.plays(bookId));
 });
 
+/// Every play of every game, the latest first.
+final allPlaysProvider = StreamProvider.autoDispose<List<GamePlay>>((ref) async* {
+  final db = ref.watch(databaseProvider);
+  final library = ref.watch(familyLibraryProvider);
+  await FamilyLibrary.createTables(db);
+  yield* db
+      .customSelect('SELECT COUNT(*) AS n FROM family_plays', readsFrom: {db.books})
+      .watch()
+      .asyncMap((_) => library.plays());
+});
+
 /// Books marked as read together, here or on another phone.
 final readTogetherProvider = StreamProvider.autoDispose<Set<int>>((ref) async* {
   final db = ref.watch(databaseProvider);

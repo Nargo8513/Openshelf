@@ -13,14 +13,16 @@ import '../../../services/family_library.dart';
 import '../../../services/record_refresh_service.dart';
 import '../../book_form/widgets/form_components.dart' show RatingSelector;
 import '../../family/bulk_actions.dart';
+import '../../family/bgg_widgets.dart' show bggServiceProvider;
 import '../../family/class_chooser.dart';
 import '../../family/complete_records.dart';
+import '../../family/expansions_view.dart';
 import '../../family/family_actions.dart';
 import '../../family/family_add_flow.dart';
 import '../../family/family_dialogs.dart';
 import '../../family/game_links.dart';
 import '../../family/game_plays.dart';
-import '../../family/games_view.dart' show gameSummary;
+import '../../family/game_filter_bar.dart' show gameFacts, gameSummary;
 import '../../family/group_books_view.dart';
 import '../../family/pile_view.dart';
 import '../../family/series_check.dart';
@@ -86,7 +88,9 @@ class RecordPage extends ConsumerWidget {
 
     final lines = <Widget>[
       if (item != null && !item.classes.isEmpty) Text(item.classes.label, style: quiet),
-      if (game && stored != null && !stored.game.isEmpty) Text(gameSummary(context, stored.game), style: quiet),
+      if (game && stored != null)
+        for (final text in [gameSummary(context, stored.game), ...gameFacts(context, stored.game)])
+          if (text.isNotEmpty) Text(text, style: quiet),
       if (item != null && game)
         for (final fact in gameLinkFacts(context, null, item)) Text(fact, style: quiet),
       if (place != null)
@@ -147,6 +151,14 @@ class RecordPage extends ConsumerWidget {
                   .join(' · '),
               onTap: () => Navigator.push(
                   context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: extension.book))),
+            ),
+          if (ref.watch(bggServiceProvider) case final service? when stored.extensionOf == null)
+            _Row(
+              icon: Icons.travel_explore,
+              title: t('Extensions existantes', 'Existing expansions'),
+              text: null,
+              onTap: () => Navigator.push(context,
+                  MaterialPageRoute<void>(builder: (_) => ExpansionsView(bookId: book.id, service: service))),
             ),
           GamePlays(book: book, members: data.members, extended: data.extensionsOf(stored).isNotEmpty),
         ],

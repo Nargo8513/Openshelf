@@ -75,7 +75,10 @@ class LibraryGroupingBar extends ConsumerWidget {
   /// Shown on the left of the second line.
   final Widget? count;
   final VoidCallback? onSort;
-  const LibraryGroupingBar({super.key, this.count, this.onSort});
+
+  /// Draws a book to read.
+  final VoidCallback? onDraw;
+  const LibraryGroupingBar({super.key, this.count, this.onSort, this.onDraw});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -98,6 +101,11 @@ class LibraryGroupingBar extends ConsumerWidget {
           Row(
             children: [
               Expanded(child: count ?? const SizedBox.shrink()),
+              if (onDraw != null)
+                IconButton(
+                    icon: const Icon(Icons.casino_outlined),
+                    tooltip: familyText(context, 'On lit quoi ?', 'What do we read?'),
+                    onPressed: onDraw),
               if (onSort != null)
                 IconButton(
                     icon: const Icon(Icons.sort), tooltip: familyText(context, 'Trier', 'Sort'), onPressed: onSort),

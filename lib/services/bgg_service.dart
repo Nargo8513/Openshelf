@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart' show Value;
 import 'package:http/http.dart' as http;
 
+import '../utils/game_facts.dart';
 import '../utils/text_fold.dart';
 import 'cover_service.dart';
 import 'database.dart';
@@ -69,9 +70,9 @@ class BggService {
   }
 
   Future<Map<int, GameMatch>> details(Iterable<int> ids) async =>
-      parseThings(await _get('thing', {'id': ids.take(maxIds).join(',')}));
+      parseThings(await _get('thing', {'id': ids.take(maxIds).join(','), 'stats': '1'}));
 
-  /// The same games with their players, time, age and picture.
+  /// The same games with their players, time, picture and the rest.
   Future<List<GameMatch>> withDetails(List<GameMatch> games) async {
     final ids = [for (final g in games) ?g.id];
     if (ids.isEmpty) return games;
@@ -102,9 +103,10 @@ class BggService {
     for (final (i, item) in items.indexed) {
       if (stopped?.call() ?? false) break;
       onProgress?.call(i + 1);
-      final id = await idOf(item.book.title);
+      final known = item.game.bggId;
+      final id = known ?? await idOf(item.book.title);
       if (id != null) (found[id] ??= []).add(item);
-      await Future<void>.delayed(pause);
+      if (known == null) await Future<void>.delayed(pause);
       if (found.length == maxIds) await flush();
     }
     await flush();
@@ -112,7 +114,7 @@ class BggService {
   }
 
   static bool isIncomplete(FamilyItem item) =>
-      item.isGame && ((item.game.minPlayers ?? item.game.maxPlayers) == null || item.game.minutes == null || item.game.age == null);
+      item.isGame && ((item.game.minPlayers ?? item.game.maxPlayers) == null || item.game.minutes == null || item.game.age == null || item.game.bggId == null);
 
   static Future<bool> fill(FamilyLibrary library, FamilyItem item, GameMatch found) async {
     final db = library.db;
@@ -120,10 +122,7 @@ class BggService {
     final merged = game.completedBy(found.details);
     final author = book.author.trim().isEmpty && found.designers.isNotEmpty;
     final cover = (book.coverPath ?? '').isEmpty && (book.coverUrl ?? '').isEmpty && found.imageUrl != null;
-    final details = merged.minPlayers != game.minPlayers ||
-        merged.maxPlayers != game.maxPlayers ||
-        merged.minutes != game.minutes ||
-        merged.age != game.age;
+    final details = merged != game;
     if (!details && !author && !cover) return false;
     if (author || cover) {
       final path = cover ? await CoverService.saveCoverFromUrl(found.imageUrl!, shouldCrop: false) : null;
@@ -184,6 +183,21 @@ class BggService {
         return value.startsWith('https://') ? value : null;
       }
 
+      final links = <String, Map<int, String>>{};
+      for (final link in RegExp(r'<link\b[^>]*>').allMatches(body)) {
+        final tag = link.group(0)!;
+        final (type, number, value) = (_attribute(tag, 'type'), int.tryParse(_attribute(tag, 'id') ?? ''), _attribute(tag, 'value'));
+        // On an expansion, the same links lead back to its games.
+        if (type == null || number == null || value == null || _attribute(tag, 'inbound') == 'true') continue;
+        (links[type] ??= {})[number] = value;
+      }
+      Iterable<String> linked(String type) => links[type]?.values ?? const [];
+      final modes = {
+        for (final mode in GameMode.values)
+          if (linked('boardgamemechanic').contains(mode.bgg)) mode.name,
+      };
+      final kinds = GameKind.among([...linked('boardgamecategory'), ...linked('boardgamemechanic')]);
+
       final names = [for (final n in RegExp(r'<name\b[^>]*>').allMatches(body)) n.group(0)!];
       final primary = names.where((n) => _attribute(n, 'type') == 'primary').firstOrNull ?? names.firstOrNull;
       games[id] = GameMatch(
@@ -194,12 +208,18 @@ class BggService {
         thumbnailUrl: address('thumbnail'),
         year: _year(body),
         designers: [
-          for (final link in RegExp(r'<link\b[^>]*>').allMatches(body))
-            if (_attribute(link.group(0)!, 'type') == 'boardgamedesigner' &&
-                _attribute(link.group(0)!, 'value') != '(Uncredited)')
-              ?_attribute(link.group(0)!, 'value'),
+          for (final name in linked('boardgamedesigner'))
+            if (name != '(Uncredited)') name,
         ].join(', '),
+        names: [for (final n in names) ?_attribute(n, 'value')],
+        expansions: links['boardgameexpansion'] ?? const {},
         details: GameDetails(
+            // Nothing said is not the same as "no": it stays open.
+            modes: modes.isEmpty ? null : modes,
+            weight: _weight(body),
+            best: bestPlayers(body),
+            kinds: kinds.isEmpty ? null : [for (final k in kinds) k.name].join(','),
+            bggId: id,
             minPlayers: number('minplayers'),
             maxPlayers: number('maxplayers'),
             minutes: number('playingtime'),
@@ -207,6 +227,35 @@ class BggService {
       );
     }
     return games;
+  }
+
+  static double? _weight(String body) {
+    final tag = RegExp(r'<averageweight\b[^>]*>').firstMatch(body)?.group(0);
+    final value = double.tryParse(tag == null ? '' : _attribute(tag, 'value') ?? '');
+    return value == null || value < 1 || value > 5 ? null : (value * 10).round() / 10;
+  }
+
+  /// The numbers of players that most voters call the best, or the one with
+  /// the most such votes. Null when too few people voted.
+  static String? bestPlayers(String body) {
+    final poll = RegExp(r'<poll\s[^>]*name="suggested_numplayers"[^>]*>(.*?)</poll>', dotAll: true).firstMatch(body);
+    if (poll == null || (int.tryParse(_attribute(poll.group(0)!, 'totalvotes') ?? '') ?? 0) < 5) return null;
+    final best = <int>[];
+    (int, int)? top;
+    for (final row in RegExp(r'<results\b([^>]*)>(.*?)</results>', dotAll: true).allMatches(poll.group(1)!)) {
+      // "4+" is for more players than the box says.
+      final players = int.tryParse(_attribute(row.group(1)!, 'numplayers') ?? '');
+      if (players == null) continue;
+      final votes = {
+        for (final r in RegExp(r'<result\b[^>]*>').allMatches(row.group(2)!))
+          _attribute(r.group(0)!, 'value'): int.tryParse(_attribute(r.group(0)!, 'numvotes') ?? '') ?? 0,
+      };
+      final mine = votes['Best'] ?? 0;
+      if (mine > (votes['Recommended'] ?? 0) && mine > (votes['Not Recommended'] ?? 0)) best.add(players);
+      if (mine > (top?.$2 ?? 0)) top = (players, mine);
+    }
+    if (best.isEmpty && top != null) best.add(top.$1);
+    return best.isEmpty ? null : best.join(',');
   }
 
   static int? _year(String body) {

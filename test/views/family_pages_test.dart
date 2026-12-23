@@ -4,15 +4,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:openshelf/controllers/database_provider.dart';
 import 'package:openshelf/controllers/family_library_controller.dart';
 import 'package:openshelf/controllers/shared_prefs_provider.dart';
 import 'package:openshelf/l10n/app_localizations.dart';
+import 'package:openshelf/services/bgg_service.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/views/book_detail/book_detail_view.dart';
 import 'package:openshelf/models/book_search_result.dart';
 import 'package:openshelf/views/family/add_scan_view.dart';
+import 'package:openshelf/views/family/expansions_view.dart';
 import 'package:openshelf/views/family/family_add_flow.dart' show openAfterAdd;
 import 'package:openshelf/views/family/more_view.dart';
 import 'package:openshelf/views/book_form/add_book_modal.dart';
@@ -261,6 +265,111 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await settle(tester);
     expect(find.text('Reprendre le comptage'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('games: filters, what is known of one, records and the form', (tester) async {
+    await FamilyLibrary.createTables(db);
+    Future<int> game(String title, {String? modes, double? weight}) async {
+      final id = await add(title);
+      await tag(id, FamilyLibrary.gameCategory);
+      await db.customStatement(
+          'INSERT INTO family_game_info (book_id, modes, weight, best, kinds, bgg_id, modified) VALUES (?, ?, ?, ?, ?, 1, 0)',
+          [id, modes, weight, '3,4', 'cards,dice']);
+      return id;
+    }
+
+    await game('Pandemic', modes: 'coop', weight: 2.4);
+    final duel = await game('Duel', weight: 1.5);
+    await db.customStatement("INSERT INTO family_plays (id, book_id, at, players, winners, note, modified, active) "
+        "VALUES ('x', ?, ?, 'Ann\nBob', 'Bob', 'Bob 12, Ann 7', 0, 1)", [duel, DateTime.now().millisecondsSinceEpoch]);
+    await open(tester, const GamesView());
+    await tester.tap(find.text('Filtres'));
+    await settle(tester);
+    await tester.tap(find.text('Collaboratif'));
+    await tester.tap(find.text('Voir'));
+    await settle(tester);
+    expect(find.text('Pandemic'), findsOneWidget);
+    expect(find.text('Duel'), findsNothing);
+    expect(find.text('Filtres (1)'), findsOneWidget);
+    // The draw starts with the same filters.
+    await tester.tap(find.text('On joue à quoi ?'));
+    await settle(tester);
+    await tester.tap(find.text('Tirer un jeu'));
+    await settle(tester);
+    expect(find.textContaining('Collaboratif · Difficulté 2,4 sur 5 · Idéal à 3 ou 4'), findsOneWidget);
+    await tester.tap(find.byType(BackButton));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Enlever'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'des');
+    await settle(tester);
+    expect(find.text('Duel'), findsOneWidget);
+    await tester.tap(find.byTooltip('Palmarès'));
+    await settle(tester);
+    expect(find.text('Meilleur score : 12, Bob'), findsOneWidget);
+    await tester.tap(find.text('Duel'));
+    await settle(tester);
+    expect(find.text('Cartes, Dés'), findsOneWidget);
+    await tester.tap(find.byTooltip('Éditer'));
+    await settle(tester);
+    expect(find.widgetWithText(TextField, '1,5'), findsOneWidget);
+    await tester.ensureVisible(find.text('En équipe'));
+    await tester.tap(find.text('En équipe'));
+    await settle(tester);
+    await close(tester);
+  });
+
+  testWidgets('what do we read: a type, a book, and nothing when none fits', (tester) async {
+    await tag(await add('Une BD'), 'BD');
+    await tag(await add('Un roman au titre vraiment très long pour un petit écran'), 'Roman');
+    await open(tester, const LibraryView());
+    await tester.tap(find.byTooltip('On lit quoi ?'));
+    await settle(tester);
+    expect(find.text('Manga'), findsNothing);
+    await tester.tap(find.text('BD'));
+    await settle(tester);
+    await tester.tap(find.text('Tirer un livre'));
+    await settle(tester);
+    expect(find.text('Une BD'), findsOneWidget);
+    expect(find.text('Commencer à lire'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('expansions: ours are recognised, the others can be linked', (tester) async {
+    final base = await add('Carcassonne');
+    await tag(base, FamilyLibrary.gameCategory);
+    for (final title in ['La Tour', 'La Rivière']) {
+      final id = await add(title);
+      await tag(id, FamilyLibrary.gameCategory);
+      await tag(id, '${FamilyLibrary.extensionPrefix}Carcassonne');
+    }
+    await FamilyLibrary.createTables(db);
+    await db.customStatement('INSERT INTO family_game_info (book_id, bgg_id, modified) VALUES (?, 822, 0)', [base]);
+    final service = BggService('x', pause: Duration.zero, client: MockClient((request) async {
+      final list = request.url.queryParameters['id'] == '822';
+      return http.Response(
+          list
+              ? '<items><item id="822"><name type="primary" value="Carcassonne" />'
+                  '<link type="boardgameexpansion" id="1" value="The Tower" />'
+                  '<link type="boardgameexpansion" id="2" value="The River" />'
+                  '<link type="boardgameexpansion" id="3" value="Abbey and Mayor" /></item></items>'
+              : '<items><item id="1"><name type="primary" value="The Tower" />'
+                  '<name type="alternate" value="La Tour" /></item></items>',
+          200);
+    }));
+    await open(tester, ExpansionsView(bookId: base, service: service));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+    await settle(tester);
+    expect(find.text('Dans ta liste (1)'), findsOneWidget);
+    expect(find.text('Il vous manque (2)'), findsOneWidget);
+    expect(find.textContaining('Pas reconnue(s) : La Rivière'), findsOneWidget);
+    await tester.tap(find.text('The River'));
+    await settle(tester);
+    await tester.tap(find.text('C\'est « La Rivière »'));
+    await settle(tester);
+    expect(find.text('Il vous manque (1)'), findsOneWidget);
+    expect(find.textContaining('Pas reconnue(s)'), findsNothing);
     await close(tester);
   });
 

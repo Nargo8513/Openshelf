@@ -131,6 +131,25 @@ void main() {
     expect(find.text('Ann : +4 (Villes)'), findsNothing);
   });
 
+  testWidgets('Ticket to Ride: routes are counted one by one during the game', (tester) async {
+    await open(tester, 'Les Aventuriers du Rail');
+    await tap(tester, find.text('Commencer'));
+    expect(find.byType(ScoreTable), findsNothing);
+    await tap(tester, find.byTooltip('Plus, routes de 6'));
+    await tap(tester, find.byTooltip('Plus, routes de 6'));
+    await tap(tester, find.byTooltip('Moins, routes de 6'));
+    await tap(tester, find.byTooltip('Plus, routes de 3'));
+    expect(find.text('Wagons posés : 9 sur 45'), findsOneWidget);
+    await type(tester, 'Ann', 'ok', '12');
+    await tap(tester, find.text('Suivant'));
+    expect(find.text('Wagons posés : 0 sur 45'), findsOneWidget);
+    await tap(tester, find.byTooltip('Plus, routes de 1'));
+    await tap(tester, find.text('Résultat'));
+    expect(find.text('Ann gagne'), findsOneWidget);
+    await tap(tester, find.text('Enregistrer'));
+    expect(saved!.note, 'Ann 31, Bob 1');
+  });
+
   testWidgets('Naishi: only two players, and the ninja copies somebody', (tester) async {
     await open(tester, 'Naishi');
     await tap(tester, find.text('Cid'));

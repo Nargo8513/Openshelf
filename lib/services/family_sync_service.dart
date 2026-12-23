@@ -61,8 +61,11 @@ class _Remote {
 
   /// Times a game was played, removed ones included.
   final List<Map<String, Object?>> plays;
+
+  /// Row of `family_game_info`, absent from older versions.
+  final Map<String, Object?>? info;
   const _Remote(this.uid, this.modified, this.shared, this.status, this.rating, this.together, this.advice, this.pile,
-      this.plays);
+      this.plays, this.info);
 }
 
 class _RemoteSeries {
@@ -108,6 +111,7 @@ class FamilySyncService {
     'open_library_edition_key', 'media_type',
   ];
   static const gameColumns = ['min_players', 'max_players', 'minutes', 'age'];
+  static const _infoColumns = ['modes', 'weight', 'best', 'kinds', 'bgg_id', 'modified'];
   static const _playColumns = ['id', 'at', 'players', 'winners', 'note', 'modified', 'active'];
   static const _followColumns = ['name', 'seen', 'checked', 'published', 'source', 'stopped', 'modified'];
   static const _intColumns = {'total_pages', 'collection_number', 'publish_year', 'copies'};
@@ -239,6 +243,7 @@ class FamilySyncService {
     final removedIds = <int>[];
     final removedBy = <int, (String, String)>{};
     var received = 0;
+    // Plays or facts about the games.
     var played = false;
     var postponed = 0;
     await db.transaction(() async {
@@ -293,6 +298,11 @@ class FamilySyncService {
             'LEFT JOIN books b ON b.id = p.book_id'))
           // Of a book that came back under another number: taken again.
           r['id'] as String: r['book'] == null ? -1 : r['modified'] as int,
+      };
+
+      final infos = {
+        for (final r in await _rows('SELECT book_id, modified FROM family_game_info'))
+          r['book_id'] as int: r['modified'] as int,
       };
 
       final opinions = <(String, String), (String, num?)>{};
@@ -357,6 +367,13 @@ class FamilySyncService {
                 'INSERT OR REPLACE INTO family_plays (${_playColumns.join(', ')}, book_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 [for (final c in _playColumns) play[c], local.bookId]);
             plays[id] = modified;
+            played = true;
+          }
+          if (book.info case final info? when (info['modified'] as int) > (infos[local.bookId] ?? -1)) {
+            await db.customStatement(
+                'INSERT OR REPLACE INTO family_game_info (${_infoColumns.join(', ')}, book_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [for (final c in _infoColumns) info[c], local.bookId]);
+            infos[local.bookId] = info['modified'] as int;
             played = true;
           }
           if (!isOwn) opinions[(local.uid, remote.name)] = (book.status, book.rating);
@@ -499,6 +516,11 @@ class FamilySyncService {
       plays.putIfAbsent(r['book_id'] as int, () => []).add({for (final c in _playColumns) c: r[c]});
     }
 
+    final infos = {
+      for (final r in await _rows('SELECT * FROM family_game_info'))
+        r['book_id'] as int: {for (final c in _infoColumns) c: r[c]},
+    };
+
     // Covers first: a published book must never point to a missing cover.
     for (final local in locals.values) {
       final cover = local.shared['cover'] as String?;
@@ -526,6 +548,7 @@ class FamilySyncService {
               'advice': ?advice[local.bookId],
               'pile': ?pile[local.bookId],
               'plays': ?plays[local.bookId],
+              'info': ?infos[local.bookId],
             },
       ],
       'series': [
@@ -904,6 +927,17 @@ class FamilySyncService {
               'modified': p['modified'] as int,
               'active': p['active'] as int,
             },
-        ]);
+        ],
+        switch (json['info']) {
+          final Map<String, Object?> info => {
+              'modes': info['modes'] as String?,
+              'weight': (info['weight'] as num?)?.toDouble(),
+              'best': info['best'] as String?,
+              'kinds': info['kinds'] as String?,
+              'bgg_id': info['bgg_id'] as int?,
+              'modified': info['modified'] as int,
+            },
+          _ => null,
+        });
   }
 }

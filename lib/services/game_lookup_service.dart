@@ -17,14 +17,27 @@ class GameMatch {
   final int? year;
   final String designers;
   final GameDetails details;
+
+  /// Every title it was sold under, in all languages.
+  final List<String> names;
+
+  /// The expansions of this game on BoardGameGeek, by number.
+  final Map<int, String> expansions;
   const GameMatch(this.name, this.imageUrl, this.confidence,
-      {this.id, this.thumbnailUrl, this.year, this.designers = '', this.details = const GameDetails()});
+      {this.id,
+      this.thumbnailUrl,
+      this.year,
+      this.designers = '',
+      this.details = const GameDetails(),
+      this.names = const [],
+      this.expansions = const {}});
 
   /// Keeps the name, often the one in the language that was searched.
   GameMatch completedBy(GameMatch? other) => other == null
       ? this
       : GameMatch(name, other.imageUrl ?? imageUrl, confidence,
-          id: id, thumbnailUrl: other.thumbnailUrl, year: other.year, designers: other.designers, details: other.details);
+          id: id, thumbnailUrl: other.thumbnailUrl, year: other.year, designers: other.designers, details: other.details,
+          names: other.names, expansions: other.expansions);
 }
 
 /// Finds board games by barcode with GameUPC (https://gameupc.com), a

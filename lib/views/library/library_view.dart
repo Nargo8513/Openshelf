@@ -24,6 +24,7 @@ import '../../controllers/shelf_creation_buffer_controller.dart';
 import '../../controllers/book_selection_controller.dart';
 import '../../widgets/selection_app_bar.dart';
 import '../stats/stats_view.dart';
+import '../family/book_draw_view.dart';
 import '../family/family_view.dart';
 import '../family/games_view.dart';
 import '../family/library_browser.dart';
@@ -237,6 +238,8 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
               ),
             LibraryGroupingBar(
               count: filters.query.isEmpty && (matching.value?.isNotEmpty ?? false) ? _OwnedLine(matching.value!) : null,
+              onDraw: () =>
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const BookDrawView())),
               onSort: () {
                 final controller = ref.read(displayPreferencesProvider.notifier);
                 final l10n = context.l10n;

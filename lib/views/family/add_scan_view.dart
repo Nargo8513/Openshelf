@@ -463,7 +463,9 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
       if (_game) await library.addCategory(id, FamilyLibrary.gameCategory);
     }
     if (_game) {
-      if (_match case final match? when !match.details.isEmpty) await library.setGame(id, match.details);
+      if (_match case final match? when !match.details.isEmpty) {
+        await library.setGame(id, (item?.game ?? const GameDetails()).completedBy(match.details));
+      }
     } else {
       final before = item?.book;
       if (series != (before?.collectionName ?? '') || (series.isNotEmpty && number != before?.collectionNumber)) {

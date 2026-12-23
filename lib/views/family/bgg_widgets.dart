@@ -158,9 +158,9 @@ class _BggTokenCardState extends ConsumerState<BggTokenCard> {
                 style: Theme.of(context).textTheme.titleSmall),
             const SizedBox(height: 4),
             Text(t(
-                'Donne les joueurs, la durée, l\'âge et l\'image des jeux. Le token se crée sur '
+                'Donne les joueurs, la durée, la difficulté, le type et l\'image des jeux. Le token se crée sur '
                     'boardgamegeek.com/applications et reste sur ce téléphone.',
-                'Gives the players, time, age and picture of games. The token is created on '
+                'Gives the players, time, difficulty, type and picture of games. The token is created on '
                     'boardgamegeek.com/applications and stays on this phone.')),
             const SizedBox(height: 12),
             TextField(

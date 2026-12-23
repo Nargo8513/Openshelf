@@ -6,16 +6,15 @@ import '../../controllers/family_library_controller.dart';
 import '../../controllers/library_grouping_controller.dart';
 import '../../services/family_library.dart';
 import '../../utils/game_draw.dart';
-import '../../widgets/book_cover.dart';
-import '../book_detail/book_detail_view.dart';
+import '../../utils/game_facts.dart';
 import '../settings/sections/family_section.dart' show familyText;
-import 'games_view.dart';
+import 'drawn_card.dart';
+import 'game_filter_bar.dart';
 
 /// "What do we play?": draws a game for this many players and this time.
 class GameDrawView extends ConsumerStatefulWidget {
-  final int? players;
-  final int? minutes;
-  const GameDrawView({super.key, this.players, this.minutes});
+  final GameFilter filter;
+  const GameDrawView({super.key, this.filter = const GameFilter()});
 
   @override
   ConsumerState<GameDrawView> createState() => _GameDrawViewState();
@@ -23,8 +22,7 @@ class GameDrawView extends ConsumerStatefulWidget {
 
 class _GameDrawViewState extends ConsumerState<GameDrawView> {
   final _draw = GameDraw();
-  late int? _players = widget.players;
-  late int? _minutes = widget.minutes;
+  late GameFilter _filter = widget.filter;
   bool _hereOnly = true;
   int? _drawn;
 
@@ -47,15 +45,14 @@ class _GameDrawViewState extends ConsumerState<GameDrawView> {
         ];
     final fitting = [
       for (final g in games)
-        if (GameDraw.fits(g, players: _players, minutes: _minutes, extensions: extensions(g))) g,
+        if (_filter.fits(g, extensions: extensions(g), now: DateTime.now())) g,
     ];
-    final unknown = games.where((g) => GameDraw.lacksDetails(g, players: _players, minutes: _minutes)).length;
+    final unknown = games.where(_filter.lacksDetails).length;
     final drawn = fitting.where((g) => g.book.id == _drawn).firstOrNull;
-    final players = _players;
+    final players = _filter.players;
     final needed = drawn == null || players == null || drawn.game.playableBy(players)
         ? null
         : GameDraw.extensionFor(players, extensions(drawn));
-    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(title: Text(t('On joue à quoi ?', 'What do we play?'))),
@@ -63,20 +60,7 @@ class _GameDrawViewState extends ConsumerState<GameDrawView> {
         padding: const EdgeInsets.only(bottom: 32),
         children: [
           const SizedBox(height: 8),
-          ChipRow<int>(
-            label: t('Joueurs', 'Players'),
-            values: const [1, 2, 3, 4, 5, 6, 7, 8],
-            text: (v) => '$v',
-            selected: _players,
-            onSelected: (v) => setState(() => _players = v),
-          ),
-          ChipRow<int>(
-            label: t('Durée', 'Time'),
-            values: const [15, 30, 45, 60, 90, 120],
-            text: (v) => '≤ $v min',
-            selected: _minutes,
-            onSelected: (v) => setState(() => _minutes = v),
-          ),
+          GameFilterBar(filter: _filter, onChanged: (filter) => setState(() => _filter = filter)),
           // Only worth asking when some games are in the other house.
           if (everywhere.length != near.length)
             SwitchListTile(
@@ -89,35 +73,14 @@ class _GameDrawViewState extends ConsumerState<GameDrawView> {
             child: Column(
               children: [
                 if (drawn != null) ...[
-                  InkWell(
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => Navigator.push(
-                        context, MaterialPageRoute<void>(builder: (_) => BookDetailView(book: drawn.book))),
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Column(
-                        children: [
-                          BookCover(
-                              coverPath: drawn.book.coverPath,
-                              coverUrl: drawn.book.coverUrl,
-                              width: 200,
-                              height: 200,
-                              borderRadius: BorderRadius.circular(12)),
-                          const SizedBox(height: 16),
-                          Text(drawn.book.title, style: theme.textTheme.headlineSmall, textAlign: TextAlign.center),
-                          Text(
-                              [
-                                gameSummary(context, drawn.game),
-                                if (!_hereOnly) ?drawn.home,
-                                if (needed != null)
-                                  t('À $players, avec l\'extension ${needed.book.title}',
-                                      'With $players, use the expansion ${needed.book.title}'),
-                              ].where((s) => s.isNotEmpty).join('\n'),
-                              textAlign: TextAlign.center),
-                        ],
-                      ),
-                    ),
-                  ),
+                  DrawnCard(drawn, lines: [
+                    gameSummary(context, drawn.game),
+                    ...gameFacts(context, drawn.game).take(1),
+                    if (!_hereOnly) drawn.home ?? '',
+                    if (needed != null)
+                      t('À $players, avec l\'extension ${needed.book.title}',
+                          'With $players, use the expansion ${needed.book.title}'),
+                  ]),
                   const SizedBox(height: 16),
                 ],
                 FilledButton.icon(
@@ -139,8 +102,8 @@ class _GameDrawViewState extends ConsumerState<GameDrawView> {
                       final n => t('$n jeux correspondent.', '$n matching games.'),
                     },
                     if (unknown > 0)
-                      t('$unknown jeu(x) laissé(s) de côté : joueurs ou durée pas encore remplis.',
-                          '$unknown game(s) left out: players or time not filled in yet.'),
+                      t('$unknown jeu(x) laissé(s) de côté : cette information n\'est pas encore remplie.',
+                          '$unknown game(s) left out: this information is not filled in yet.'),
                   ].join('\n'),
                   textAlign: TextAlign.center,
                 ),

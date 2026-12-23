@@ -137,6 +137,10 @@ class DataMigrationService {
           if (!hidden.contains(row['book_id'])) row,
       ],
       'follow': await rows('SELECT * FROM family_follow'),
+      'infos': [
+        for (final row in await rows('SELECT i.* FROM family_game_info i JOIN books b ON b.id = i.book_id'))
+          if (!hidden.contains(row['book_id'])) row,
+      ],
     });
   }
 
@@ -165,6 +169,14 @@ class DataMigrationService {
             'INSERT OR REPLACE INTO family_plays (id, book_id, at, players, winners, note, modified, active) '
             'VALUES (?, ?, ?, ?, ?, ?, ?, 1)',
             [row['id'], id, row['at'], row['players'], row['winners'], row['note'], row['modified']]);
+      }
+      for (final row in (root['infos'] as List? ?? const []).cast<Map<String, Object?>>()) {
+        final id = bookIdMap[row['book_id']];
+        if (id == null) continue;
+        await _db.customStatement(
+            'INSERT OR IGNORE INTO family_game_info (book_id, modes, weight, best, kinds, bgg_id, modified) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [id, row['modes'], row['weight'], row['best'], row['kinds'], row['bgg_id'], row['modified']]);
       }
       for (final row in (root['follow'] as List? ?? const []).cast<Map<String, Object?>>()) {
         await _db.customStatement(

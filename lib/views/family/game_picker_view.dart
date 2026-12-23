@@ -4,7 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../services/game_lookup_service.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'bgg_widgets.dart';
-import 'games_view.dart' show gameSummary;
+import 'game_filter_bar.dart' show gameSummary;
 
 /// Lists the games matching a barcode or a name, and returns the chosen one.
 class GamePickerView extends ConsumerStatefulWidget {
@@ -125,7 +125,7 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
                   },
                 ),
                 title: Text(match.year == null ? match.name : '${match.name} (${match.year})'),
-                subtitle: match.details.isEmpty ? null : Text(gameSummary(context, match.details)),
+                subtitle: switch (gameSummary(context, match.details)) { '' => null, final text => Text(text) },
                 onTap: () => Navigator.pop(context, match),
               ),
             const SizedBox(height: 16),

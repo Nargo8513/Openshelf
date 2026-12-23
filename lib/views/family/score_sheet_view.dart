@@ -202,7 +202,7 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
               child: Column(children: [
                 if (_step != _Step.points)
                   const SizedBox(height: 150)
-                else if (_g.sheet == ScoreSheet.carcassonne)
+                else if (_g.sheet == ScoreSheet.carcassonne || _g.sheet == ScoreSheet.rail)
                   _tabs()
                 else
                   const SizedBox(height: 16),
@@ -225,7 +225,11 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: switch (_step) {
                         _Step.players => _setup(),
-                        _Step.points => _g.sheet == ScoreSheet.naishi ? _naishi() : _carcassonne(),
+                        _Step.points => switch (_g.sheet) {
+                            ScoreSheet.naishi => _naishi(),
+                            ScoreSheet.rail => _rail(),
+                            _ => _carcassonne(),
+                          },
                         _Step.result => _result(),
                       },
                     ),
@@ -264,7 +268,7 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
 
   /// What else can be done while counting.
   (String, VoidCallback)? _secondAction(ScoreSheet sheet) => switch (sheet) {
-        ScoreSheet.carcassonne => (_t('Suivant', 'Next'), () => setState(() => _on = (_on + 1) % _g.players.length)),
+        ScoreSheet.carcassonne || ScoreSheet.rail => (_t('Suivant', 'Next'), () => setState(() => _on = (_on + 1) % _g.players.length)),
         ScoreSheet.tarot => (_t('Ajouter une donne', 'Add a deal'), _addDeal),
         _ when _isRounds => (_t('Nouvelle manche', 'New round'), _addRound),
         _ => null,
@@ -456,7 +460,8 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
 
   // Everybody on one page
 
-  bool get _isTable => _g.sheet != ScoreSheet.naishi && _g.sheet != ScoreSheet.carcassonne;
+  /// The others are counted during the game, one player at a time.
+  bool get _isTable => !const {ScoreSheet.naishi, ScoreSheet.carcassonne, ScoreSheet.rail}.contains(_g.sheet);
 
   bool get _isRounds => const {
         ScoreSheet.rummikub,
@@ -476,7 +481,7 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
       totals: [for (final p in _g.players) _g.total(p)],
       labelWidth: switch (sheet) {
         ScoreSheet.akropolis => 44,
-        ScoreSheet.rail || ScoreSheet.faraway => 104,
+        ScoreSheet.faraway => 104,
         _ => 40,
       },
       minColumn: pad ? 74 : 62,
@@ -491,7 +496,6 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
       controller: _scroll,
       rows: switch (sheet) {
         ScoreSheet.akropolis => _akropolis(),
-        ScoreSheet.rail => _rail(),
         ScoreSheet.faraway => _faraway(),
         ScoreSheet.tarot => _deals(),
         _ => _rounds(),
@@ -506,10 +510,6 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
                   text: _t(' quartiers bien placés : 1 au premier niveau, 2 au deuxième, 3 au troisième.',
                       ' well placed districts: 1 on the first level, 2 on the second, 3 on the third.')),
             ])),
-          ],
-        ScoreSheet.rail => [
-            Text(_t('Destinations : le total des points, sans le signe moins. Le chemin le plus long vaut 10 points, aussi en cas d\'égalité.',
-                'Tickets: the total points, without the minus sign. The longest route is worth 10 points, also when tied.')),
           ],
         ScoreSheet.faraway => [
             Text(_t('La région 8 est la dernière posée, comptée en premier. Sanctuaires : le total de tous les tiens.',
@@ -578,36 +578,39 @@ class _ScoreSheetPageState extends ConsumerState<_ScoreSheetPage> {
             cell: (i) => _number(i, 'pierres', _t('pierres', 'stones'), width: 40)),
       ];
 
-  List<ScoreRow> _rail() => [
-        for (final (length, points) in _g.routes)
-          ScoreRow(
-              label: _rowTitle(length == 1 ? _t('1 wagon', '1 train') : _t('$length wagons', '$length trains'),
-                  points == 1 ? _t('1 pt la route', '1 pt a route') : _t('$points pts la route', '$points pts a route')),
-              cell: (i) => _number(i, 'r$length', _t('routes de $length', 'routes of $length'), max: 45)),
-        ScoreRow(
-            height: 36,
-            label: _rowTitle(_t('Wagons, sur 45', 'Trains, of 45')),
-            cell: (i) => Text('${_g.wagons(_g.players[i])}',
-                style: _g.wagons(_g.players[i]) > 45
-                    ? TextStyle(color: Theme.of(context).colorScheme.error, fontWeight: FontWeight.w700)
-                    : null)),
-        ScoreRow(
-            label: _rowTitle(_t('Destinations réussies', 'Completed tickets')),
-            cell: (i) => _number(i, 'ok', _t('destinations réussies', 'completed tickets'))),
-        ScoreRow(
-            label: _rowTitle(_t('Destinations ratées', 'Failed tickets')),
-            cell: (i) => _number(i, 'ko', _t('destinations ratées', 'failed tickets'))),
-        if (_g.europe)
-          ScoreRow(
-              label: _rowTitle(_t('Gares en réserve', 'Stations left'), _t('4 pts chacune', '4 pts each')),
-              cell: (i) => _number(i, 'gares', _t('gares', 'stations'), max: 3)),
-        ScoreRow(
-            label: _rowTitle(_t('Chemin le plus long', 'Longest route')),
-            cell: (i) => Checkbox(
-                semanticLabel: _t('${_g.players[i].name}, chemin le plus long', '${_g.players[i].name}, longest route'),
-                value: _g.players[i]['long'] == 1,
-                onChanged: (on) => _change(() => _g.players[i].values['long'] = on! ? 1 : 0))),
-      ];
+  /// Counted route after route: one touch adds what was just built.
+  List<Widget> _rail() {
+    Widget stepper(String field, int max, String label) => _Stepper(
+        value: _p[field], max: max, label: label, onChanged: (v) => _change(() => _p.values[field] = v));
+    return [
+      for (final (length, points) in _g.routes)
+        _Field(
+            length == 1 ? _t('1 wagon', '1 train') : _t('$length wagons', '$length trains'),
+            stepper('r$length', 45, _t('routes de $length', 'routes of $length')),
+            hint: points == 1
+                ? _t('1 point par route', '1 point per route')
+                : _t('$points points par route', '$points points per route')),
+      Padding(
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        child: Text(
+          _t('Wagons posés : ${_g.wagons(_p)} sur 45', 'Trains placed: ${_g.wagons(_p)} of 45'),
+          style: _g.wagons(_p) > 45 ? TextStyle(color: Theme.of(context).colorScheme.error) : null,
+        ),
+      ),
+      _Field(_t('Destinations réussies', 'Completed tickets'),
+          _number(_on, 'ok', _t('destinations réussies', 'completed tickets'), width: 88),
+          hint: _t('Total des points', 'Total points')),
+      _Field(_t('Destinations ratées', 'Failed tickets'),
+          _number(_on, 'ko', _t('destinations ratées', 'failed tickets'), width: 88),
+          hint: _t('Total, sans le signe moins', 'Total, without the minus sign')),
+      if (_g.europe)
+        _Field(_t('Gares en réserve', 'Stations left'), stepper('gares', 3, _t('gares', 'stations')),
+            hint: _t('4 points chacune', '4 points each')),
+      _Field(_t('Chemin le plus long', 'Longest route'),
+          Switch(value: _p['long'] == 1, onChanged: (on) => _change(() => _p.values['long'] = on ? 1 : 0)),
+          hint: _t('10 points, aussi en cas d\'égalité', '10 points, also when tied')),
+    ];
+  }
 
   List<ScoreRow> _faraway() => [
         for (var n = 8; n > 0; n--)

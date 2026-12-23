@@ -297,7 +297,7 @@ void main() {
   });
 
   test('the shared copy holds nothing private, and restores the rest', () async {
-    final id = await game('Catane', details: const GameDetails(minPlayers: 3, maxPlayers: 4));
+    final id = await game('Catane', details: const GameDetails(minPlayers: 3, maxPlayers: 4, modes: {'team'}, weight: 2.3));
     await (db.update(db.books)..where((b) => b.id.equals(id))).write(const BooksCompanion(notes: Value('ma note')));
     final secret = await add('Secret');
     await library.setPrivate(secret, true);
@@ -317,6 +317,7 @@ void main() {
     await DataMigrationService(other).importFromBackup(file, compress: false);
     final restored = (await FamilyLibrary(other).load()).items.single;
     expect((restored.book.title, restored.isGame, restored.game.maxPlayers), ('Catane', true, 4));
+    expect((restored.game.modes!.single, restored.game.weight), ('team', 2.3));
     await other.close();
   });
 

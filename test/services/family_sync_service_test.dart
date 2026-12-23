@@ -450,6 +450,43 @@ void main() {
     expect((item.book.title, item.game.minutes), ('Catan', 75));
   });
 
+  test('facts about a game travel apart, the latest wins, and an older version keeps them', () async {
+    final dadLibrary = FamilyLibrary(dadDb), sonLibrary = FamilyLibrary(sonDb, now: () => DateTime(2100));
+    final id = await add(dadDb, 'Pandemic');
+    await dadLibrary.addCategory(id, FamilyLibrary.gameCategory);
+    await dadLibrary.setGame(id, const GameDetails(minutes: 45));
+    await dad();
+    await son();
+    const facts = GameDetails(minutes: 45, modes: {'coop'}, weight: 2.4, best: '4', kinds: 'cards', bggId: 30549);
+    // The record itself does not change: the facts still arrive.
+    await dadLibrary.setGame(id, facts);
+    await dad();
+    await son();
+    Future<FamilyItem> there() async => (await sonLibrary.load()).items.single;
+    expect((await there()).game, facts);
+    // Taken off by hand on the other phone, and it stays so.
+    await sonLibrary.setGame((await there()).book.id, const GameDetails(minutes: 45, modes: {}, bggId: 30549));
+    await son();
+    await dad();
+    var item = (await dadLibrary.load()).items.single;
+    expect(item.game.modes, isEmpty);
+    expect(item.game.weight, isNull);
+    expect(item.game.completedBy(facts).modes, isEmpty);
+    final puts = dav.puts;
+    await dad();
+    await son();
+    expect(dav.puts, puts);
+    // An older app publishes no facts.
+    final json = jsonDecode(utf8.decode(dav.files['openshelf-fils.json']!)) as Map<String, dynamic>;
+    ((json['books'] as List).single as Map<String, dynamic>)
+      ..remove('info')
+      ..['modified'] = DateTime(2101).millisecondsSinceEpoch;
+    dav.files['openshelf-fils.json'] = utf8.encode(jsonEncode(json));
+    await dad();
+    item = (await dadLibrary.load()).items.single;
+    expect((item.game.minutes, item.game.bggId), (45, 30549));
+  });
+
   test('a book read together is read on both phones, once', () async {
     final id = await add(dadDb, 'Livre');
     await dad();
