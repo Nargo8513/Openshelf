@@ -52,7 +52,8 @@ cd "$travail"
 
 dire "2/6 Flutter $flutter_version (environ 1,5 Go la première fois)"
 if [ ! -x "flutter-$flutter_version/bin/flutter" ]; then
-  curl -fL --progress-bar --retry 3 -C - -o flutter.tar.xz \
+  # Déjà complet si le script a été coupé pendant l'extraction.
+  echo "$flutter_sha  flutter.tar.xz" | sha256sum -c --status 2> /dev/null || curl -fL --progress-bar --retry 3 -C - -o flutter.tar.xz \
     "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$flutter_version-stable.tar.xz"
   echo "$flutter_sha  flutter.tar.xz" | sha256sum -c --quiet || { rm flutter.tar.xz; arret "téléchargement abîmé, relance le script."; }
   rm -rf flutter.partiel && mkdir flutter.partiel
@@ -111,7 +112,8 @@ flutter build apk --release --split-per-abi --target-platform android-arm64 --bu
 
 apk=build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
 signataire=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-"$signataire" verify --print-certs "$apk" | grep -qi "$certificat" || arret "l'APK n'est pas signé avec la bonne clé."
+empreintes=$("$signataire" verify --print-certs "$apk") || arret "la signature de l'APK n'est pas valable."
+grep -qi "$certificat" <<< "$empreintes" || arret "l'APK n'est pas signé avec la bonne clé."
 sortie=$(xdg-user-dir DOWNLOAD 2> /dev/null || true)
 [ -d "$sortie" ] || sortie=$HOME
 install -m 644 "$apk" "$sortie/openshelf-famille-$version.apk"
