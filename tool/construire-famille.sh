@@ -22,6 +22,7 @@ certificat=590dbc51d6424986e240f3a7e1448e42ad1b6553ffe4e3cd052af4dcffdde680
 
 dire() { printf '\n== %s\n' "$*"; }
 arret() { printf '\nARRÊT : %s\n' "$*" >&2; exit 1; }
+trap 'printf "\nARRÊT à la ligne %s. Rien n’est publié. Garde les 30 dernières lignes affichées.\n" "$LINENO" >&2' ERR
 
 dire "1/6 Vérifications"
 [ "$(uname -s)-$(uname -m)" = Linux-x86_64 ] || arret "il faut un Linux 64 bits (x86_64)."
@@ -51,11 +52,11 @@ cd "$travail"
 
 dire "2/6 Flutter $flutter_version (environ 1,5 Go la première fois)"
 if [ ! -x "flutter-$flutter_version/bin/flutter" ]; then
-  curl -fL --retry 3 -C - -o flutter.tar.xz \
+  curl -fL --progress-bar --retry 3 -C - -o flutter.tar.xz \
     "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_$flutter_version-stable.tar.xz"
   echo "$flutter_sha  flutter.tar.xz" | sha256sum -c --quiet || { rm flutter.tar.xz; arret "téléchargement abîmé, relance le script."; }
   rm -rf flutter.partiel && mkdir flutter.partiel
-  tar xf flutter.tar.xz -C flutter.partiel
+  tar xf flutter.tar.xz --no-same-owner -C flutter.partiel
   mv flutter.partiel/flutter "flutter-$flutter_version"
   rmdir flutter.partiel && rm flutter.tar.xz
 fi
@@ -66,7 +67,7 @@ export GRADLE_USER_HOME=$travail/gradle PUB_CACHE=$travail/pub
 export PATH=$travail/flutter-$flutter_version/bin:$JAVA_HOME/bin:$PATH
 sdkmanager=$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager
 if [ ! -x "$sdkmanager" ]; then
-  curl -fL --retry 3 -o outils.zip "https://dl.google.com/android/repository/$outils_android"
+  curl -fL --progress-bar --retry 3 -o outils.zip "https://dl.google.com/android/repository/$outils_android"
   rm -rf outils && unzip -q outils.zip -d outils
   mkdir -p "$ANDROID_HOME/cmdline-tools"
   mv outils/cmdline-tools "$ANDROID_HOME/cmdline-tools/latest"
