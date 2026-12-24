@@ -26,6 +26,7 @@ import '../../family/game_filter_bar.dart' show gameFacts, gameSummary;
 import '../../family/group_books_view.dart';
 import '../../family/pile_view.dart';
 import '../../family/series_check.dart';
+import '../../family/surprise_dialog.dart';
 import '../../family/tracking_done.dart' show trackingDone;
 import '../../settings/sections/family_section.dart' show familyText;
 import '../book_detail_view.dart';
@@ -112,7 +113,14 @@ class RecordPage extends ConsumerWidget {
             style: TextStyle(color: colors.primary)),
       if (book.status == ReadingStatus.abandoned) Text(t('Abandonné', 'Given up'), style: quiet),
       if (item?.forSale ?? false) Text(t('À vendre', 'To sell'), style: quiet),
-      if (item?.isPrivate ?? false) Text(t('Gardé pour moi', 'Kept to myself'), style: quiet),
+      if (item?.isPrivate ?? false)
+        Text(
+            switch (stored?.surprise) {
+              final surprise? => t('Surprise jusqu\'au ${formatMoment(context, surprise.at)}',
+                  'Surprise until ${formatMoment(context, surprise.at)}'),
+              null => t('Gardé pour moi', 'Kept to myself'),
+            },
+            style: quiet),
     ];
 
     return ListView(
@@ -336,6 +344,14 @@ class RecordPage extends ConsumerWidget {
                 final chosen = await askHome(context, known: [...homes, ref.read(hereProvider)], current: home);
                 if (chosen != null) await library.setHome(book.id, chosen);
               },
+            ),
+          if (shared)
+            (
+              icon: Icons.card_giftcard,
+              label: stored?.surprise == null
+                  ? t('Cadeau surprise', 'Surprise present')
+                  : t('Changer la date de la surprise', 'Change the date of the surprise'),
+              run: () => wrapSurprise(context, ref, book, stored?.surprise),
             ),
           (
             icon: item.isPrivate ? Icons.lock_open : Icons.lock_outline,

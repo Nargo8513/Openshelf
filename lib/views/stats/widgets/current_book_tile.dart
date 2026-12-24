@@ -13,6 +13,7 @@ import '../../../controllers/audiobook_info_provider.dart';
 import '../../../utils/media_progress.dart';
 import 'widget_header.dart';
 import 'stats_scale_helper.dart';
+import '../../../widgets/book_cover.dart';
 
 class CurrentBookTile extends ConsumerStatefulWidget {
   final StatWidgetSize size;
@@ -177,7 +178,7 @@ class _CurrentBookTileState extends ConsumerState<CurrentBookTile> {
           if (book.coverPath != null)
             ClipRRect(
               borderRadius: BorderRadius.circular(8 * scale),
-              child: Image.file(File(book.coverPath!), width: 45 * scale, height: 68 * scale, fit: BoxFit.cover),
+              child: Image.file(File(book.coverPath!), width: 45 * scale, height: 68 * scale, cacheWidth: coverDecodeWidth(context, 45 * scale), fit: BoxFit.cover),
             )
           else
             Container(

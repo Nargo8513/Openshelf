@@ -7,6 +7,7 @@ import '../../../services/database.dart';
 import '../../book_detail/book_detail_view.dart';
 import 'widget_header.dart';
 import '../../../l10n/l10n_extension.dart';
+import '../../../widgets/book_cover.dart';
 
 class LastAddedTile extends ConsumerStatefulWidget {
   final StatWidgetSize size;
@@ -94,7 +95,7 @@ class _LastAddedTileState extends ConsumerState<LastAddedTile> {
           if (book.coverPath != null)
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: Image.file(File(book.coverPath!), width: 40, height: 60, fit: BoxFit.cover),
+              child: Image.file(File(book.coverPath!), width: 40, height: 60, cacheWidth: coverDecodeWidth(context, 40), fit: BoxFit.cover),
             )
           else
             Container(
@@ -155,7 +156,7 @@ class _LastAddedTileState extends ConsumerState<LastAddedTile> {
           if (book.coverPath != null)
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: Image.file(File(book.coverPath!), width: coverWidth, height: coverHeight, fit: BoxFit.cover),
+              child: Image.file(File(book.coverPath!), width: coverWidth, height: coverHeight, cacheWidth: coverDecodeWidth(context, coverWidth), fit: BoxFit.cover),
             )
           else
             Container(

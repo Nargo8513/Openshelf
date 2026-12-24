@@ -10,7 +10,7 @@ import '../../services/database.dart';
 import '../../controllers/display_preferences_controller.dart';
 import '../../controllers/fab_visibility_controller.dart';
 import '../../controllers/books_controller.dart';
-import '../../controllers/family_library_controller.dart' show dueSoonProvider;
+import '../../controllers/family_library_controller.dart' show dueSoonProvider, familyDataProvider;
 import '../../controllers/search_filters_controller.dart';
 import '../../widgets/sort_bottom_sheet.dart';
 import '../../widgets/books_list_or_grid.dart';
@@ -30,6 +30,8 @@ import '../family/games_view.dart';
 import '../family/library_browser.dart';
 import '../family/library_filters.dart';
 import '../family/more_view.dart';
+import '../family/parcel_view.dart';
+import '../family/pile_shelf.dart';
 import '../family/sync_status.dart';
 import '../../services/family_library.dart';
 import '../../utils/book_classes.dart';
@@ -166,6 +168,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
     final classFilter = ref.watch(classFilterProvider);
     final sorting = ref.watch(displayPreferencesProvider.select((p) => (p.sortOrder.first, p.sortDirections['title'])));
     final complete = ref.watch(libraryBooksProvider).value;
+    final pile = ref.watch(familyDataProvider.select((d) => d.value))?.pile ?? const <FamilyItem>[];
     // The plain view also handles loading, errors and the empty library. A
     // search shows every single book it finds.
     final loaded = booksAsync.value;
@@ -267,6 +270,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
                 );
               },
             ),
+            if (!_searchVisible) const ParcelBanner(),
             Expanded(
               child: Container(
                 color: Theme.of(context).scaffoldBackgroundColor,
@@ -282,6 +286,7 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
                             letters: grouping != LibraryGrouping.books || byTitle,
                             byAuthor: grouping == LibraryGrouping.authors,
                             scrollController: _scrollController,
+                            header: pile.isEmpty ? null : (PileShelf(pile), PileShelf.heightOf(context)),
                           )
                     : BooksListOrGrid(
                         booksAsync: matching,

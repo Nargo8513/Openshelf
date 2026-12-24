@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../controllers/family_library_controller.dart' show lastSeenProvider;
 import '../../controllers/family_sync_controller.dart';
 import '../../controllers/library_navigation_controller.dart';
 import '../../l10n/l10n_extension.dart';
@@ -8,6 +9,7 @@ import '../settings/sections/family_section.dart' show familyText;
 import '../settings/settings_view.dart';
 import 'add_scan_view.dart' show scanAndCheck;
 import 'backups_view.dart';
+import 'family_dialogs.dart' show formatDay;
 import 'here_switch.dart';
 import 'sync_status.dart';
 import 'trash_view.dart';
@@ -22,6 +24,18 @@ class BackToMore extends ConsumerWidget {
       color: color, onPressed: () => ref.read(libraryNavigationProvider.notifier).setIndex(5));
 }
 
+/// "aujourd'hui à 14:02", "hier à 9:30" or "le 20.12.2026".
+String whenSeen(BuildContext context, DateTime at, {DateTime? now}) {
+  final today = now ?? DateTime.now();
+  final days = DateTime.utc(today.year, today.month, today.day).difference(DateTime.utc(at.year, at.month, at.day)).inDays;
+  final time = TimeOfDay.fromDateTime(at).format(context);
+  return switch (days) {
+    0 => familyText(context, 'aujourd\'hui à $time', 'today at $time'),
+    1 => familyText(context, 'hier à $time', 'yesterday at $time'),
+    _ => familyText(context, 'le ${formatDay(context, at)}', 'on ${formatDay(context, at)}'),
+  };
+}
+
 /// What is not needed every day.
 class MoreView extends ConsumerWidget {
   const MoreView({super.key});
@@ -31,6 +45,7 @@ class MoreView extends ConsumerWidget {
     String t(String fr, String en) => familyText(context, fr, en);
     final sync = ref.watch(familySyncProvider);
     final last = sync.lastSuccess;
+    final seen = sync.config == null ? const <String, DateTime>{} : ref.watch(lastSeenProvider).value ?? const {};
     void page(Widget view) => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => view));
     void tab(int index) => ref.read(libraryNavigationProvider.notifier).setIndex(index);
     Widget tile(IconData icon, String title, String subtitle, VoidCallback onTap) => ListTile(
@@ -64,12 +79,15 @@ class MoreView extends ConsumerWidget {
                 t('Synchroniser', 'Sync'),
                 sync.config == null
                     ? t('Le partage n\'est pas activé', 'Sharing is off')
-                    : sync.running
-                        ? t('En cours…', 'Running…')
-                        : last == null
-                            ? t('Pas encore faite', 'Not done yet')
-                            : t('Dernière fois à ${TimeOfDay.fromDateTime(last).format(context)}',
-                                'Last time at ${TimeOfDay.fromDateTime(last).format(context)}'),
+                    : [
+                        sync.running
+                            ? t('En cours…', 'Running…')
+                            : last == null
+                                ? t('Pas encore faite', 'Not done yet')
+                                : t('Ici : ${whenSeen(context, last)}', 'Here: ${whenSeen(context, last)}'),
+                        for (final MapEntry(key: name, value: at) in seen.entries)
+                          t('$name : ${whenSeen(context, at)}', '$name: ${whenSeen(context, at)}'),
+                      ].join('\n'),
                 () => syncNow(context, ref)),
             tile(Icons.settings_outlined, context.l10n.settingsTitle, t('Partage, recherche, apparence', 'Sharing, search, appearance'),
                 () => SettingsView.show(context)),

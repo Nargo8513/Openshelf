@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../services/database.dart';
+import 'book_cover.dart';
 
 /// A horizontal sequence of up to 3 book covers.
 /// The first two are fully visible, and the third fades out towards the right.
@@ -63,6 +64,7 @@ class CoverStackFade extends StatelessWidget {
             child: File(path).existsSync()
                 ? Image.file(
                     File(path),
+                    cacheWidth: coverDecodeWidth(context, coverWidth),
                     fit: BoxFit.cover,
                     errorBuilder: (context, error, stackTrace) => Container(color: Colors.black12),
                   )

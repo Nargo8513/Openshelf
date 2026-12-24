@@ -29,13 +29,18 @@ class LibraryBrowser extends ConsumerStatefulWidget {
   final bool numbered;
   final bool byAuthor;
   final ScrollController? scrollController;
+
+  /// Shown above the first card, and scrolls away with it. Its height has to
+  /// be known, to jump to a letter.
+  final (Widget, double)? header;
   const LibraryBrowser(
       {super.key,
       required this.groups,
       this.letters = false,
       this.numbered = false,
       this.byAuthor = false,
-      this.scrollController});
+      this.scrollController,
+      this.header});
 
   @override
   ConsumerState<LibraryBrowser> createState() => _LibraryBrowserState();
@@ -83,7 +88,8 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
 
       final rows = <(String?, List<BookGroup>)>[];
       final offsets = <String, double>{};
-      var offset = 8.0;
+      final top = widget.header == null ? 0 : 1;
+      var offset = 8.0 + (widget.header?.$2 ?? 0);
       void addRows(List<BookGroup> groups) {
         for (var i = 0; i < groups.length; i += columns) {
           rows.add((null, groups.sublist(i, i + columns > groups.length ? groups.length : i + columns)));
@@ -112,11 +118,15 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(left, 8, right, 96),
-            itemCount: rows.length,
-            itemExtentBuilder: (index, _) =>
-                index >= rows.length ? null : (rows[index].$1 == null ? rowHeight : _headerHeight),
+            itemCount: rows.length + top,
+            itemExtentBuilder: (index, _) {
+              if (index < top) return widget.header!.$2;
+              if (index >= rows.length + top) return null;
+              return rows[index - top].$1 == null ? rowHeight : _headerHeight;
+            },
             itemBuilder: (context, index) {
-              final (letter, groups) = rows[index];
+              if (index < top) return widget.header!.$1;
+              final (letter, groups) = rows[index - top];
               if (letter != null) {
                 return Align(
                   alignment: Alignment.bottomLeft,

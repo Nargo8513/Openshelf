@@ -89,6 +89,7 @@ final maintenanceProvider = Provider<void>((ref) {
     ready = true;
     final db = ref.read(databaseProvider);
     await step('publishers', () => ref.read(familyLibraryProvider).adoptImprints());
+    await step('surprises', () => ref.read(familyLibraryProvider).liftSurprises());
     await step('empty series', () => db.tagDao.pruneEmptyGroups());
     await step('paused', () => ref.read(familyLibraryProvider).dropPaused());
     await step('trash', () => FamilyTrash.empty(db, before: DateTime.now().subtract(FamilyTrash.keep)));

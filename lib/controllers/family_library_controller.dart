@@ -4,6 +4,8 @@ import 'package:rxdart/rxdart.dart';
 
 import '../models/book_search_result.dart';
 import '../services/family_library.dart';
+import '../services/family_parcels.dart';
+import '../services/family_sync_service.dart';
 import '../utils/book_classes.dart';
 import 'database_provider.dart';
 import 'family_sync_controller.dart';
@@ -21,6 +23,18 @@ final familyDataProvider = StreamProvider<FamilyData>((ref) {
       .debounceTime(const Duration(milliseconds: 200))
       .startWith(const <TableUpdate>{})
       .switchMap((_) => Stream.fromFuture(library.load()));
+});
+
+/// Presents of the others that wait on this phone, refreshed after each sync.
+final parcelsProvider = FutureProvider<List<FamilyParcel>>((ref) {
+  ref.watch(familySyncProvider.select((s) => s.lastSuccess));
+  return FamilyParcels.waiting(ref.watch(databaseProvider), DateTime.now());
+});
+
+/// When the other phones last synced, as seen in the last sync of this one.
+final lastSeenProvider = FutureProvider<Map<String, DateTime>>((ref) {
+  ref.watch(familySyncProvider.select((s) => s.lastSuccess));
+  return FamilySyncService.lastSeen(ref.watch(databaseProvider));
 });
 
 /// Things to give back within two days, or already late. A light query: the

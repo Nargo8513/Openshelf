@@ -13,6 +13,7 @@ import '../../widgets/imprint_placeholder.dart';
 import '../../widgets/standard_progress_row.dart';
 import '../../widgets/tag_form_dialog.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import '../../widgets/book_cover.dart';
 
 /// The books of one publisher, whatever the capitals and accents.
 class PublisherGroup {
@@ -90,7 +91,7 @@ class PublishersList extends ConsumerWidget {
             leading: ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: logo != null && File(logo).existsSync()
-                  ? Image.file(File(logo), width: 48, height: 48, fit: BoxFit.cover)
+                  ? Image.file(File(logo), width: 48, height: 48, cacheWidth: coverDecodeWidth(context, 48), fit: BoxFit.cover)
                   : ImprintPlaceholder(size: 48, iconSize: 22, name: group.name),
             ),
             title: Text(group.name, style: const TextStyle(fontWeight: FontWeight.bold)),

@@ -20,6 +20,10 @@ class SyncException implements Exception {
 abstract interface class FamilyStore {
   Future<Set<String>> list();
 
+  /// The same names, each with what changes whenever its content does. Null
+  /// when the server says nothing reliable: the file is then read every time.
+  Future<Map<String, String?>> versions();
+
   /// Null when the file does not exist.
   Future<Uint8List?> get(String name);
   Future<void> put(String name, List<int> bytes, {required String contentType});
@@ -82,7 +86,7 @@ class WebDavClient implements FamilyStore {
     final uri = folder.replace(pathSegments: [...folder.pathSegments.where((s) => s.isNotEmpty), '']);
     final response = await _send('PROPFIND', uri,
         headers: {'Depth': '1', 'Content-Type': 'application/xml; charset=utf-8'},
-        body: utf8.encode('<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/></prop></propfind>'));
+        body: utf8.encode('<?xml version="1.0"?><propfind xmlns="DAV:"><prop><resourcetype/><getetag/><getlastmodified/><getcontentlength/></prop></propfind>'));
     if (response.statusCode != 207) _fail(response.statusCode);
     return utf8.decode(response.bodyBytes, allowMalformed: true);
   }
@@ -101,6 +105,20 @@ class WebDavClient implements FamilyStore {
   Future<Set<String>> list() async => {
         for (final response in _responses(await _propfind()))
           if (_path(response) case [..., final name]) name,
+      };
+
+  /// The date alone is not enough: two changes can happen in one second.
+  static String? _version(String response) {
+    String? value(String name) =>
+        RegExp('<(?:[\\w-]+:)?$name[^>]*>\\s*([^<]+?)\\s*<').firstMatch(response)?.group(1);
+    final tag = value('getetag');
+    return tag == null ? null : [tag, value('getlastmodified'), value('getcontentlength')].join('|');
+  }
+
+  @override
+  Future<Map<String, String?>> versions() async => {
+        for (final response in _responses(await _propfind()))
+          if (_path(response) case [..., final name]) name: _version(response),
       };
 
   /// Full paths of the folders directly inside this one.

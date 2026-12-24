@@ -11,6 +11,7 @@ import '../../book_detail/book_detail_view.dart';
 import '../../shelves/shelf_books_view.dart';
 import 'widget_header.dart';
 import '../../../l10n/l10n_extension.dart';
+import '../../../widgets/book_cover.dart';
 
 class ReadListTile extends ConsumerWidget {
   final StatWidgetConfig config;
@@ -201,7 +202,7 @@ class _ReadListContentState extends State<_ReadListContent> {
                 if (book.coverPath != null)
                   ClipRRect(
                     borderRadius: BorderRadius.circular(4),
-                    child: Image.file(File(book.coverPath!), width: 24, height: 36, fit: BoxFit.cover),
+                    child: Image.file(File(book.coverPath!), width: 24, height: 36, cacheWidth: coverDecodeWidth(context, 24), fit: BoxFit.cover),
                   )
                 else
                   Container(

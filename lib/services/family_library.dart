@@ -5,6 +5,7 @@ import 'package:drift/drift.dart';
 import '../utils/book_classes.dart';
 import '../utils/text_fold.dart';
 import 'database.dart';
+import 'family_parcels.dart';
 
 /// Where a book or game stands for the family.
 enum ItemPlace { owned, lent, borrowed, returned, wish, gone }
@@ -114,6 +115,9 @@ class FamilyItem {
 
   /// For a game, the last play recorded by anybody.
   final DateTime? lastPlayed;
+
+  /// A present, hidden from the others until then.
+  final ({DateTime at, bool teaser})? surprise;
   const FamilyItem(this.book, this.categories, this.place,
       {this.person,
       this.since,
@@ -125,7 +129,8 @@ class FamilyItem {
       this.piledAt,
       this.advisedBy,
       this.advisedTo = const {},
-      this.lastPlayed});
+      this.lastPlayed,
+      this.surprise});
 
   /// It leaves the pile once started or read.
   bool get inPile =>
@@ -475,6 +480,12 @@ class FamilyLibrary {
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_follow '
         '(name TEXT PRIMARY KEY, seen INTEGER NOT NULL, checked INTEGER, published INTEGER, source TEXT NOT NULL, '
         'stopped INTEGER NOT NULL, modified INTEGER NOT NULL)');
+    // My presents: private records shared from a given moment. [uid] is the
+    // one they will have, [sum] what was sent of them.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_surprises '
+        '(book_id INTEGER PRIMARY KEY, uid TEXT NOT NULL, opens INTEGER NOT NULL, teaser INTEGER NOT NULL, '
+        'modified INTEGER NOT NULL, sum TEXT, lifted INTEGER NOT NULL DEFAULT 0)');
+    await FamilyParcels.createTables(db);
   }
 
   /// Books in the board game category.
@@ -496,7 +507,8 @@ class FamilyLibrary {
       DateTime? piledAt,
       String? advisedBy,
       Set<String> advisedTo = const {},
-      DateTime? lastPlayed}) {
+      DateTime? lastPlayed,
+      ({DateTime at, bool teaser})? surprise}) {
     final labels = categories.toSet();
     final entries = log.toList()
       ..sort((a, b) {
@@ -540,6 +552,7 @@ class FamilyLibrary {
       advisedBy: advisedBy,
       advisedTo: advisedTo,
       lastPlayed: lastPlayed,
+      surprise: surprise,
     );
   }
 
@@ -633,6 +646,14 @@ class FamilyLibrary {
       advice.putIfAbsent(row.data['book_id'] as int, () => {}).add(row.data['member'] as String);
     }
 
+    final surprises = {
+      for (final row in await db.customSelect('SELECT book_id, opens, teaser FROM family_surprises WHERE lifted = 0').get())
+        row.data['book_id'] as int: (
+          at: DateTime.fromMillisecondsSinceEpoch(row.data['opens'] as int),
+          teaser: row.data['teaser'] == 1
+        ),
+    };
+
     final items = <FamilyItem>[];
     final volumes = <String, Map<int, List<FamilyItem>>>{};
     for (final book in books) {
@@ -651,6 +672,7 @@ class FamilyLibrary {
         advisedBy: switch (pile[book.id]?.$2) { null || '' => null, final name => name },
         advisedTo: advice[book.id] ?? const {},
         lastPlayed: played[book.id],
+        surprise: surprises[book.id],
       );
       items.add(item);
       for (final l in bookLinks) {
@@ -1007,7 +1029,6 @@ class FamilyLibrary {
     _refresh();
   }
 
-  /// A private book is withdrawn from the shared folder at the next sync.
   /// Puts it on the list of what we want to sell, or takes it off.
   Future<void> setForSale(int bookId, bool forSale) async {
     if (forSale) {
@@ -1018,13 +1039,67 @@ class FamilyLibrary {
     }
   }
 
+  /// A private book is withdrawn from the shared folder at the next sync.
   Future<void> setPrivate(int bookId, bool private) async {
+    await createTables(db);
+    // Chosen by hand: there is no surprise any more.
+    await db.customStatement('DELETE FROM family_surprises WHERE book_id = ?', [bookId]);
     if (private) {
       await addCategory(bookId, privateCategory);
     } else {
       await _removeCategories(bookId, (c) => sameLabel(c, privateCategory));
       _refresh();
     }
+  }
+
+  /// Whether the other phones may already have it.
+  Future<bool> isShared(int bookId) async {
+    await createTables(db);
+    return (await db.customSelect('SELECT 1 FROM family_books WHERE book_id = ?', variables: [Variable<int>(bookId)]).get())
+        .isNotEmpty;
+  }
+
+  /// Hides it from the other phones until [at], when they get a parcel to open.
+  /// With [teaser], they see the parcel closed until then.
+  Future<void> setSurprise(int bookId, DateTime at, {bool teaser = true}) async {
+    await createTables(db);
+    await db.transaction(() async {
+      final time = now().millisecondsSinceEpoch;
+      await db.customStatement('DELETE FROM family_surprises WHERE book_id = ? AND lifted = 1', [bookId]);
+      await db.customStatement(
+          'INSERT INTO family_surprises (book_id, uid, opens, teaser, modified) '
+          'VALUES (?, lower(hex(randomblob(16))), ?, ?, ?) '
+          'ON CONFLICT (book_id) DO UPDATE SET opens = excluded.opens, teaser = excluded.teaser',
+          [bookId, at.millisecondsSinceEpoch, teaser ? 1 : 0, time]);
+      await addCategory(bookId, privateCategory);
+    });
+    _refresh();
+  }
+
+  /// Shares the presents whose moment has come, or that were [opened] already.
+  Future<void> liftSurprises({Set<String> opened = const {}}) async {
+    await createTables(db);
+    final rows = await db
+        .customSelect('SELECT s.book_id, s.uid, s.opens, ${notPrivateSql('b')} AS shared '
+            'FROM family_surprises s JOIN books b ON b.id = s.book_id WHERE s.lifted = 0')
+        .get();
+    final time = now().millisecondsSinceEpoch;
+    var changed = false;
+    for (final row in rows) {
+      final id = row.data['book_id'] as int;
+      // Made public some other way, such as with its categories.
+      if (row.data['shared'] == 1) {
+        await db.customStatement('DELETE FROM family_surprises WHERE book_id = ?', [id]);
+        continue;
+      }
+      if ((row.data['opens'] as int) > time && !opened.contains(row.data['uid'])) continue;
+      await db.transaction(() async {
+        await _removeCategories(id, (c) => sameLabel(c, privateCategory));
+        await db.customStatement('UPDATE family_surprises SET lifted = 1 WHERE book_id = ?', [id]);
+      });
+      changed = true;
+    }
+    if (changed) _refresh();
   }
 
   /// Replaces the type and the genres.

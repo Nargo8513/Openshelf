@@ -71,8 +71,11 @@ class SupabaseStore implements FamilyStore {
   }
 
   @override
-  Future<Set<String>> list() async {
-    final names = <String>{};
+  Future<Set<String>> list() async => (await versions()).keys.toSet();
+
+  @override
+  Future<Map<String, String?>> versions() async {
+    final names = <String, String?>{};
     for (var offset = 0;; offset += _page) {
       final response = await _send('POST', ['storage', 'v1', 'object', 'list', bucket],
           headers: {'Content-Type': 'application/json'},
@@ -84,7 +87,10 @@ class SupabaseStore implements FamilyStore {
           })));
       if (response.statusCode != 200) _fail(response);
       final entries = jsonDecode(utf8.decode(response.bodyBytes)) as List;
-      names.addAll(entries.map((e) => (e as Map)['name'] as String));
+      for (final entry in entries.cast<Map<String, Object?>>()) {
+        final tag = (entry['metadata'] as Map?)?['eTag'];
+        names[entry['name'] as String] = tag == null ? null : '$tag|${entry['updated_at']}';
+      }
       if (entries.length < _page) return names;
     }
   }

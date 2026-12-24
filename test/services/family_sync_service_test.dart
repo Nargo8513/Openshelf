@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/services/family_library.dart';
+import 'package:openshelf/services/family_parcels.dart';
 import 'package:openshelf/services/family_sync_service.dart';
 import 'package:openshelf/services/family_trash.dart';
 import 'package:openshelf/services/webdav_client.dart';
@@ -16,7 +17,16 @@ import 'package:path/path.dart' as p;
 /// Minimal WebDAV folder kept in memory.
 class FakeDav {
   final files = <String, List<int>>{};
+
+  /// Uploads, without the small files that only say who synced and when.
   int puts = 0;
+  final gets = <String>[];
+
+  /// Says nothing about versions, like a server without entity tags.
+  bool silent = false;
+  final _versions = <String, int>{};
+
+  Set<String> get lists => {for (final name in files.keys) if (!name.startsWith('passage-')) name};
   int? failWith;
 
   WebDavClient client() => WebDavClient(
@@ -31,13 +41,17 @@ class FakeDav {
           switch (request.method) {
             case 'PROPFIND':
               final hrefs = ['', ...files.keys].map((n) =>
-                  '<D:response><D:href>/Common%20documents/Livres/${Uri.encodeComponent(n)}</D:href></D:response>');
+                  '<D:response><D:href>/Common%20documents/Livres/${Uri.encodeComponent(n)}</D:href>'
+                  '${silent ? '' : '<D:propstat><D:prop><D:getetag>&quot;${_versions[n]}-${files[n].hashCode}&quot;</D:getetag>'
+                      '</D:prop></D:propstat>'}</D:response>');
               return http.Response('<D:multistatus xmlns:D="DAV:">${hrefs.join()}</D:multistatus>', 207);
             case 'GET':
+              gets.add(segments.last);
               final bytes = files[segments.last];
               return bytes == null ? http.Response('', 404) : http.Response.bytes(bytes, 200);
             case 'PUT':
-              puts++;
+              if (!segments.last.startsWith('passage-')) puts++;
+              _versions.update(segments.last, (v) => v + 1, ifAbsent: () => 1);
               files[segments.last] = request.bodyBytes;
               return http.Response('', 201);
             case 'DELETE':
@@ -354,7 +368,7 @@ void main() {
     await son();
     await sync(dadDb, 'Ann', device: 'device-Papa');
     await son();
-    expect(dav.files.keys.toSet(), {'openshelf-ann.json', 'openshelf-fils.json'});
+    expect(dav.lists, {'openshelf-ann.json', 'openshelf-fils.json'});
     expect((await FamilyLibrary(sonDb).load()).members, ['Ann']);
     expect((await FamilySyncService.opinionsFor(dadDb, id)).map((o) => o.name), ['Fils']);
     expect((await all(dadDb)).single.rating, 4);
@@ -367,7 +381,7 @@ void main() {
     await son();
     await expectLater(sync(dadDb, 'Fils', device: 'device-Papa'),
         throwsA(isA<SyncException>().having((e) => e.problem, 'problem', SyncProblem.nameTaken)));
-    expect(dav.files.keys.toSet(), {'openshelf-papa.json', 'openshelf-fils.json'});
+    expect(dav.lists, {'openshelf-papa.json', 'openshelf-fils.json'});
   });
 
   test('a cover nobody uses leaves the shared folder after a month', () async {
@@ -662,5 +676,204 @@ void main() {
   test('file names', () {
     expect(FamilySyncService.fileNameFor(' Éloïse M. '), 'openshelf-eloise-m.json');
     expect(FamilySyncService.fileNameFor('***'), 'openshelf-membre.json');
+  });
+
+  test('only what changed is downloaded', () async {
+    await add(dadDb, 'A');
+    for (var i = 0; i < 3; i++) {
+      await dad();
+      await son();
+    }
+    bool isList(String name) => name.endsWith('.json');
+    dav.gets.clear();
+    await dad();
+    await son();
+    expect(dav.gets.where(isList), isEmpty);
+    // What is not downloaded is still known.
+    expect((await all(sonDb)).single.title, 'A');
+    expect(await sonDb.customSelect('SELECT * FROM family_opinions').get(), hasLength(1));
+
+    await add(dadDb, 'B');
+    await dad();
+    dav.gets.clear();
+    await son();
+    expect(dav.gets.where(isList), ['openshelf-papa.json']);
+    expect((await all(sonDb)).map((b) => b.title), ['A', 'B']);
+
+    // A day later, everything is read again, whatever the server says.
+    clock = clock.add(const Duration(days: 1));
+    dav.gets.clear();
+    await son();
+    expect(dav.gets.where(isList).toSet(), {'openshelf-papa.json', 'openshelf-fils.json'});
+  });
+
+  test('a server without versions is read every time', () async {
+    dav.silent = true;
+    await add(dadDb, 'A');
+    for (var i = 0; i < 2; i++) {
+      await dad();
+      await son();
+    }
+    dav.gets.clear();
+    await son();
+    expect(dav.gets, containsAll(['openshelf-papa.json', 'openshelf-fils.json']));
+  });
+
+  test('each phone knows when the others last synced', () async {
+    await dad();
+    final at = clock;
+    await son();
+    expect(await FamilySyncService.lastSeen(sonDb), {'Papa': at});
+    expect(await FamilySyncService.lastSeen(dadDb), isEmpty);
+    // Not written again at once, but some minutes later.
+    await dad();
+    await son();
+    expect(await FamilySyncService.lastSeen(sonDb), {'Papa': at});
+    clock = clock.add(const Duration(minutes: 10));
+    await dad();
+    await son();
+    expect(await FamilySyncService.lastSeen(sonDb), {'Papa': clock.subtract(const Duration(minutes: 1))});
+    // Under another name, the former one disappears.
+    await sync(dadDb, 'Ann', device: 'device-Papa');
+    await son();
+    expect((await FamilySyncService.lastSeen(sonDb)).keys, ['Ann']);
+  });
+
+  group('a present', () {
+    Future<FamilySyncResult> at(DateTime time, AppDatabase db, String name) {
+      clock = time;
+      return sync(db, name);
+    }
+
+    final day = DateTime(2027, 3, 25, 10);
+    final before = DateTime(2027, 3, 20);
+    late int id;
+    late FamilyLibrary library;
+
+    Future<List<FamilyParcel>> parcels(DateTime now) => FamilyParcels.waiting(sonDb, now);
+
+    setUp(() async {
+      clock = before;
+      library = FamilyLibrary(dadDb, now: () => clock);
+      final cover = File(p.join(root.path, 'Papa', 'cover_9_9.jpg'));
+      await cover.writeAsBytes([1, 2, 3]);
+      id = await add(dadDb, 'Le jeu secret');
+      await library.addCategory(id, FamilyLibrary.gameCategory);
+      await library.setGame(id, const GameDetails(minPlayers: 1, maxPlayers: 5, minutes: 60, weight: 3.5));
+      await (dadDb.update(dadDb.books)..where((b) => b.id.equals(id))).write(BooksCompanion(coverPath: Value(cover.path)));
+      await library.setSurprise(id, day);
+    });
+
+    test('is announced without its title, then opened and shared once', () async {
+      await dad();
+      await son();
+      for (final MapEntry(key: name, value: bytes) in dav.files.entries) {
+        expect('$name ${utf8.decode(bytes, allowMalformed: true)}', isNot(contains('secret')));
+        expect(name, isNot(contains('cover')));
+      }
+      expect(await all(sonDb), isEmpty);
+      final parcel = (await parcels(before)).single;
+      expect((parcel.title, parcel.sender, parcel.opensAt, parcel.isGame, parcel.game.maxPlayers),
+          ('Le jeu secret', 'Papa', day, true, 5));
+      expect(parcel.cover, [1, 2, 3]);
+      expect((parcel.canOpen(before), parcel.canOpen(day)), (false, true));
+
+      // The record is shared on the day, but waits for the parcel.
+      await at(day, dadDb, 'Papa');
+      expect((await library.load()).items.single.isPrivate, isFalse);
+      await at(day, sonDb, 'Fils');
+      expect(await all(sonDb), isEmpty);
+      await FamilyParcels.open(sonDb, parcel.uid);
+      await son();
+      expect((await all(sonDb)).single.title, 'Le jeu secret');
+      expect(await parcels(day), isEmpty);
+
+      for (var i = 0; i < 2; i++) {
+        await dad();
+        await son();
+      }
+      expect((await all(dadDb)).length, 1);
+      expect((await all(sonDb)).length, 1);
+      final item = (await FamilyLibrary(sonDb).load()).items.single;
+      expect((item.isGame, item.isPrivate, item.game.weight), (true, false, 3.5));
+      expect(await File(item.book.coverPath!).readAsBytes(), [1, 2, 3]);
+    });
+
+    test('can be opened while the other phone is off', () async {
+      await dad();
+      await son();
+      await FamilyParcels.open(sonDb, (await parcels(day)).single.uid);
+      await at(day.add(const Duration(minutes: 5)), sonDb, 'Fils');
+      final book = (await all(sonDb)).single;
+      expect(book.title, 'Le jeu secret');
+      expect(await File(book.coverPath!).readAsBytes(), [1, 2, 3]);
+      final item = (await FamilyLibrary(sonDb).load()).items.single;
+      expect((item.isPrivate, item.game.weight), (false, 3.5));
+      // The clock of the other phone is late: still one single record.
+      await at(day.subtract(const Duration(hours: 1)), dadDb, 'Papa');
+      expect((await all(dadDb)).length, 1);
+      expect((await library.load()).items.single.isPrivate, isFalse);
+      await son();
+      await dad();
+      expect(((await all(dadDb)).length, (await all(sonDb)).length), (1, 1));
+    });
+
+    test('stays unseen until its day without a closed parcel, and follows a new date', () async {
+      await library.setSurprise(id, day, teaser: false);
+      await dad();
+      await son();
+      expect(await parcels(before), isEmpty);
+      expect(await parcels(day), hasLength(1));
+      final later = day.add(const Duration(days: 2));
+      await library.setSurprise(id, later);
+      await dad();
+      await son();
+      expect((await parcels(before)).single.opensAt, later);
+    });
+
+    test('called off, the parcel leaves, and nothing stays in the folder', () async {
+      await dad();
+      await son();
+      expect(dav.files.keys.where((n) => n.startsWith('paquet-')), hasLength(1));
+      await library.setPrivate(id, true);
+      await dad();
+      await son();
+      expect(await parcels(day), isEmpty);
+      expect(await all(sonDb), isEmpty);
+      expect(dav.files.keys.where((n) => n.startsWith('paquet-')), isEmpty);
+      await library.setPrivate(id, false);
+      await dad();
+      await son();
+      expect((await all(sonDb)).single.title, 'Le jeu secret');
+    });
+
+    test('nobody opened it: the record comes by itself after a month', () async {
+      await dad();
+      await son();
+      final late = day.add(const Duration(days: 31));
+      await at(late, dadDb, 'Papa');
+      await son();
+      expect((await all(sonDb)).single.title, 'Le jeu secret');
+      expect(await parcels(late), isEmpty);
+    });
+
+    test('a book already shared is withdrawn first', () async {
+      final known = await add(dadDb, 'Déjà là');
+      await dad();
+      await son();
+      expect((await all(sonDb)).map((b) => b.title), ['Déjà là']);
+      expect(await library.isShared(known), isTrue);
+      await library.setSurprise(known, day);
+      await dad();
+      await son();
+      expect(await all(sonDb), isEmpty);
+      expect(await parcels(before), hasLength(2));
+      await at(day, dadDb, 'Papa');
+      for (final parcel in await parcels(day)) {
+        await FamilyParcels.open(sonDb, parcel.uid);
+      }
+      await son();
+      expect((await all(sonDb)).map((b) => b.title), ['Déjà là', 'Le jeu secret']);
+    });
   });
 }

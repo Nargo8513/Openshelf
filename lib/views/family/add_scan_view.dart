@@ -33,6 +33,7 @@ import 'family_dialogs.dart';
 import 'game_picker_view.dart';
 import 'group_books_view.dart' show SeriesBooksView;
 import 'loan_flow.dart' show defaultDue, lenderKey;
+import 'surprise_dialog.dart';
 
 /// What stays the same from one scan to the next.
 class AddDefaults {
@@ -253,6 +254,9 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
   _Start _start = _Start.none;
   bool _pile = false;
   bool _whole = false;
+
+  /// Hidden from the others until then.
+  Surprise? _surprise;
 
   String _t(String fr, String en) => familyText(context, fr, en);
 
@@ -498,6 +502,10 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
         await library.startReading(id);
     }
     if (_pile && _start == _Start.none) await library.addToPile([id]);
+    // In the same transaction: the next sync must not share it before.
+    if (_surprise case final surprise? when _target == AddTarget.library) {
+      await library.setSurprise(id, surprise.at, teaser: surprise.teaser);
+    }
     return id;
   }
 
@@ -684,6 +692,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     final kept = _target != AddTarget.wish;
     void start(_Start value) {
       _start = _start == value ? _Start.none : value;
+      if (_start == _Start.together) _surprise = null;
       if (_start != _Start.none) _pile = false;
     }
 
@@ -854,6 +863,23 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
           if (shared)
             _chip(_game ? _t('Joué ensemble', 'Played together') : _t('Lu ensemble', 'Read together'),
                 _start == _Start.together, () => start(_Start.together)),
+          if (shared && _target == AddTarget.library && !_whole && _start != _Start.together)
+            FilterChip(
+              avatar: const Icon(Icons.card_giftcard, size: 18),
+              showCheckmark: false,
+              label: Text(_surprise == null
+                  ? _t('Cadeau surprise', 'Surprise present')
+                  : _t('Surprise : ${formatMoment(context, _surprise!.at)}', 'Surprise: ${formatMoment(context, _surprise!.at)}')),
+              selected: _surprise != null,
+              onSelected: (selected) async {
+                if (!selected) return setState(() => _surprise = null);
+                final known = _item;
+                final sent = known != null && await ref.read(familyLibraryProvider).isShared(known.book.id);
+                if (!mounted) return;
+                final chosen = await askSurprise(context, shared: sent);
+                if (chosen != null && mounted) setState(() => _surprise = chosen);
+              },
+            ),
           if (!_game && kept && !_whole) ...[
             _chip(_t('Je le commence', 'I am starting it'), _start == _Start.now, () => start(_Start.now)),
             _chip(_t('Dans ma pile', 'In my pile'), _pile, () {
@@ -866,6 +892,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
             _chip(_t('Toute la série', 'The whole series'), _whole, () {
               _whole = !_whole;
               if (_whole) {
+                _surprise = null;
                 _pile = false;
                 if (_start == _Start.now) _start = _Start.none;
               }

@@ -121,6 +121,12 @@ class FamilyView extends ConsumerWidget {
   }
 }
 
+/// The whole pile on its own page, also reached from the library.
+void openPile(BuildContext context) => Navigator.push(
+    context,
+    MaterialPageRoute<void>(
+        builder: (_) => _SectionPage(section: _Section.pile, title: familyText(context, 'Ma pile', 'My pile'))));
+
 /// One list of its own, kept up to date.
 class _SectionPage extends ConsumerWidget {
   final _Section section;

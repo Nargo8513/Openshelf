@@ -9,6 +9,7 @@ import 'package:path/path.dart' as p;
 import 'cover_service.dart';
 import 'database.dart';
 import 'family_library.dart';
+import 'family_parcels.dart';
 import 'family_trash.dart';
 import 'webdav_client.dart';
 
@@ -76,6 +77,9 @@ class _RemoteSeries {
   const _RemoteSeries(this.name, this.total, this.finished, this.modified);
 }
 
+/// A present announced in a shared file, without its content.
+typedef _Announced = ({String uid, int opens, bool teaser, String sum});
+
 class _RemoteFile {
   final String name;
   final String device;
@@ -85,7 +89,8 @@ class _RemoteFile {
 
   /// Rows of `family_follow`.
   final List<Map<String, Object?>> follow;
-  const _RemoteFile(this.name, this.device, this.books, this.deleted, this.series, this.follow);
+  final List<_Announced> parcels;
+  const _RemoteFile(this.name, this.device, this.books, this.deleted, this.series, this.follow, this.parcels);
 }
 
 /// Shares one list of books between family members through a common folder
@@ -119,6 +124,15 @@ class FamilySyncService {
   static final _coverName = RegExp(r'^[\w-]+\.(jpg|jpeg|png|webp)$', caseSensitive: false);
   static final _memberFile = RegExp(r'^openshelf-[a-z0-9-]+\.json$');
   static const _coverPrefix = 'openshelf-cover-';
+  static final _seenFile = RegExp(r'^passage-[a-z0-9-]+\.txt$');
+
+  /// A copy of a shared file is trusted this long, even if the server says
+  /// that nothing changed.
+  static const _copyAge = Duration(days: 1);
+
+  /// How often this phone says that it was here: each time would mean one more
+  /// upload per sync.
+  static const seenEvery = Duration(minutes: 5);
 
   /// How long a cover nobody uses stays in the shared folder: as long as a
   /// deleted book can come back from the trash.
@@ -167,6 +181,11 @@ class FamilySyncService {
     // Covers of the shared folder that no member uses, and since when.
     await db.customStatement(
         'CREATE TABLE IF NOT EXISTS family_unused_covers (name TEXT PRIMARY KEY, since INTEGER NOT NULL)');
+    // Last content read of each shared file, to download only what changed.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_copies '
+        '(name TEXT PRIMARY KEY, version TEXT NOT NULL, at INTEGER NOT NULL, data BLOB NOT NULL)');
+    // When each member last synced. The empty name is this phone.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_seen (name TEXT PRIMARY KEY, at INTEGER NOT NULL)');
   }
 
   static Future<List<FamilyOpinion>> opinionsFor(AppDatabase db, int bookId) async {
@@ -186,6 +205,16 @@ class FamilySyncService {
     ];
   }
 
+  /// When the other phones last synced, by name of their member. Those with an
+  /// older version of the app do not say it.
+  static Future<Map<String, DateTime>> lastSeen(AppDatabase db) async {
+    await createTables(db);
+    return {
+      for (final row in await db.customSelect("SELECT name, at FROM family_seen WHERE name <> '' ORDER BY name").get())
+        row.data['name'] as String: DateTime.fromMillisecondsSinceEpoch(row.data['at'] as int),
+    };
+  }
+
   // ---------------------------------------------------------------- Sync
 
   /// [acceptDeletions] confirms an unusually large number of removals.
@@ -196,10 +225,14 @@ class FamilySyncService {
 
     final firstRun = (await _rows('SELECT 1 AS x FROM family_books LIMIT 1')).isEmpty &&
         (await _rows('SELECT 1 AS x FROM family_deleted LIMIT 1')).isEmpty;
+    final library = FamilyLibrary(db, now: now);
+    await library.liftSurprises();
     // Dates the local changes before waiting for the network.
     await db.transaction(_scan);
 
-    final files = await dav.list();
+    final versions = await dav.versions();
+    final files = versions.keys.toSet();
+    await _forgetCopies(files);
     final remotes = <_RemoteFile>[];
     // Files of other members cut short by an interrupted upload.
     final damaged = <String>{};
@@ -208,7 +241,7 @@ class FamilySyncService {
     var complete = true;
     String? publishedHash;
     for (final file in files.where(_memberFile.hasMatch).toList()..sort()) {
-      final bytes = await dav.get(file);
+      final bytes = await _read(file, versions[file]);
       if (bytes == null) {
         complete = false;
         continue;
@@ -237,6 +270,12 @@ class FamilySyncService {
       }
     }
 
+    // Every cover in use, also those of the presents held back below.
+    final sharedCovers = {
+      for (final remote in remotes)
+        for (final book in remote.books) ?book.shared['cover'] as String?,
+    };
+    await _receiveParcels(remotes, files, ownFile, directory, certain: complete && damaged.isEmpty);
     await _downloadCovers(remotes, files, directory);
 
     final replacedCovers = <String>[];
@@ -247,6 +286,11 @@ class FamilySyncService {
     var played = false;
     var postponed = 0;
     await db.transaction(() async {
+      // Opened over there, perhaps with a clock ahead of this one.
+      await library.liftSurprises(opened: {
+        for (final remote in remotes)
+          for (final book in remote.books) book.uid,
+      });
       // Scans again: the user may have edited a book during the downloads.
       final locals = await _scan();
       final deleted = {
@@ -422,7 +466,6 @@ class FamilySyncService {
         }
       }
       await _readTogether({...together}..removeWhere((id, _) => removedIds.contains(id)));
-      final library = FamilyLibrary(db, now: now);
       for (final MapEntry(key: id, value: (added, origin)) in ownPile.entries) {
         if (removedIds.contains(id)) continue;
         await db.customStatement(
@@ -461,11 +504,9 @@ class FamilySyncService {
       await _tryDelete(file);
     }
     if (complete && damaged.isEmpty) {
-      for (final remote in remotes) {
-        covers.addAll([for (final book in remote.books) ?book.shared['cover'] as String?]);
-      }
-      await _cleanCovers(files, covers);
+      await _cleanCovers(files, covers..addAll(sharedCovers));
     }
+    await _exchangeSeen(versions, ownFile);
     // Said last: what could be exchanged was. The other phone repairs its own
     // file at its next sync.
     if (damaged.isNotEmpty) throw SyncException(SyncProblem.damagedFile, damaged.join(', '));
@@ -531,6 +572,7 @@ class FamilySyncService {
       files.add('$_coverPrefix$cover');
     }
 
+    final parcels = await _sendParcels(files, ownFile);
     final sorted = locals.values.toList()..sort((a, b) => a.uid.compareTo(b.uid));
     final bytes = utf8.encode(jsonEncode({
       'format': format,
@@ -563,11 +605,197 @@ class FamilySyncService {
         for (final r in await _rows('SELECT uid, modified FROM family_deleted ORDER BY uid'))
           r['uid'] as String: r['modified'],
       },
+      // Ignored by older versions, which get the record on its day.
+      if (parcels.isNotEmpty) 'parcels': parcels,
     }));
     if (sha1.convert(bytes).toString() != publishedHash) {
       await dav.put(ownFile, bytes, contentType: 'application/json');
     }
+    final sent = {for (final parcel in parcels) FamilyParcels.fileName(ownFile, parcel['sum'] as String)};
+    for (final file in files) {
+      if (FamilyParcels.isFileOf(ownFile, file) && !sent.contains(file)) await _tryDelete(file);
+    }
     return {for (final local in locals.values) ?local.shared['cover'] as String?};
+  }
+
+  // -------------------------------------------------------------- Copies
+
+  /// The content of a shared file, downloaded only when it changed.
+  Future<Uint8List?> _read(String file, String? version) async {
+    final time = now().millisecondsSinceEpoch;
+    if (version != null) {
+      final copy = (await _rows('SELECT version, at, data FROM family_copies WHERE name = ?', [file])).firstOrNull;
+      if (copy != null && copy['version'] == version) {
+        final age = time - (copy['at'] as int);
+        if (age >= 0 && age < _copyAge.inMilliseconds) {
+          return Uint8List.fromList(gzip.decode(copy['data'] as List<int>));
+        }
+      }
+    }
+    final bytes = await dav.get(file);
+    if (bytes != null && version != null && !_isDamaged(bytes)) {
+      await db.customStatement('INSERT OR REPLACE INTO family_copies (name, version, at, data) VALUES (?, ?, ?, ?)',
+          [file, version, time, Uint8List.fromList(gzip.encode(bytes))]);
+    }
+    return bytes;
+  }
+
+  Future<void> _forgetCopies(Set<String> files) async {
+    for (final r in await _rows('SELECT name FROM family_copies')) {
+      if (!files.contains(r['name'])) {
+        await db.customStatement('DELETE FROM family_copies WHERE name = ?', [r['name']]);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------- Last syncs
+
+  /// Tells the others that this phone synced, and learns when they did. In
+  /// small files of their own: the big one must only change with the books.
+  Future<void> _exchangeSeen(Map<String, String?> versions, String ownFile) async {
+    final time = now().millisecondsSinceEpoch;
+    final own = ownFile.replaceFirst('openshelf-', 'passage-').replaceFirst('.json', '.txt');
+    try {
+      final others = <String, int>{};
+      for (final file in versions.keys.where(_seenFile.hasMatch)) {
+        if (file == own) continue;
+        final bytes = await _read(file, versions[file]);
+        if (bytes == null) continue;
+        try {
+          final json = jsonDecode(utf8.decode(bytes)) as Map<String, Object?>;
+          if (json['device'] == deviceId) {
+            // This phone, under its former name.
+            await _tryDelete(file);
+          } else {
+            others[json['name'] as String] = json['at'] as int;
+          }
+        } catch (_) {
+          // Cut short, or from another version: said again next time.
+        }
+      }
+      await db.transaction(() async {
+        await db.customStatement("DELETE FROM family_seen WHERE name <> ''");
+        for (final MapEntry(key: name, value: at) in others.entries) {
+          await db.customStatement('INSERT OR REPLACE INTO family_seen (name, at) VALUES (?, ?)', [name, at]);
+        }
+      });
+      final last = (await _rows("SELECT at FROM family_seen WHERE name = ''")).firstOrNull?['at'] as int?;
+      if (versions.containsKey(own) && last != null && (time - last).abs() < seenEvery.inMilliseconds) return;
+      await dav.put(own, utf8.encode(jsonEncode({'device': deviceId, 'name': memberName.trim(), 'at': time})),
+          contentType: 'application/octet-stream');
+      await db.customStatement("INSERT OR REPLACE INTO family_seen (name, at) VALUES ('', ?)", [time]);
+    } on SyncException {
+      // Only a piece of information: the books were exchanged.
+    }
+  }
+
+  // ------------------------------------------------------------ Presents
+
+  /// Sends the content of my presents, and returns how they are announced.
+  Future<List<Map<String, Object?>>> _sendParcels(Set<String> files, String ownFile) async {
+    final announced = <Map<String, Object?>>[];
+    final oldest = now().subtract(FamilyParcels.keep).millisecondsSinceEpoch;
+    for (final r in await _rows('SELECT s.*, b.cover_path FROM family_surprises s JOIN books b ON b.id = s.book_id '
+        'WHERE s.lifted = 0 OR (s.sum IS NOT NULL AND s.opens > ?) ORDER BY s.uid', [oldest])) {
+      var sum = r['sum'] as String?;
+      // Once shared, the parcel keeps what it had.
+      if (r['lifted'] == 0) {
+        final id = r['book_id'] as int;
+        final shared = (await _readAllShared(id, true))[id]!;
+        final path = r['cover_path'] as String?;
+        final cover = path != null && shared['cover'] != null && await File(path).exists()
+            ? await File(path).readAsBytes()
+            : null;
+        final info = (await _rows('SELECT * FROM family_game_info WHERE book_id = ?', [id])).firstOrNull;
+        final parcel = FamilyParcels.pack({
+          'uid': r['uid'],
+          'modified': r['modified'],
+          // A cover that cannot be sent would hold the record back.
+          'shared': {...shared, if (cover == null) 'cover': null},
+          'me': {'status': ReadingStatus.wantToRead.name, 'rating': null},
+          if (info != null) 'info': {for (final c in _infoColumns) c: info[c]},
+        }, cover);
+        final file = FamilyParcels.fileName(ownFile, parcel.sum);
+        if (!files.contains(file)) {
+          await dav.put(file, parcel.bytes, contentType: 'application/octet-stream');
+        }
+        if (parcel.sum != sum) {
+          sum = parcel.sum;
+          await db.customStatement('UPDATE family_surprises SET sum = ? WHERE book_id = ?', [sum, id]);
+        }
+      }
+      announced.add({'uid': r['uid'], 'opens': r['opens'], 'teaser': r['teaser'] == 1, 'sum': sum});
+    }
+    return announced;
+  }
+
+  /// Keeps the presents of the others, holds back the records of those still
+  /// wrapped, and lets in those already opened. [certain] when every shared
+  /// file was read.
+  Future<void> _receiveParcels(List<_RemoteFile> remotes, Set<String> files, String ownFile, Directory directory,
+      {required bool certain}) async {
+    final known = {for (final r in await _rows('SELECT * FROM family_parcels')) r['uid'] as String: r};
+    final announced = <String>{};
+    final wrapped = <String>{};
+    for (final remote in remotes) {
+      final file = fileNameFor(remote.name);
+      if (file == ownFile || remote.device == deviceId) continue;
+      for (final parcel in remote.parcels) {
+        announced.add(parcel.uid);
+        final row = known[parcel.uid];
+        if (row?['opened'] == 1) {
+          await _letIn(remote, remotes, row!, directory);
+          continue;
+        }
+        var data = row?['sum'] == parcel.sum ? row!['data'] as Uint8List? : null;
+        final name = FamilyParcels.fileName(file, parcel.sum);
+        if (data == null && files.contains(name)) {
+          final bytes = await dav.get(name);
+          final content = bytes == null ? null : FamilyParcels.unpack(bytes);
+          if (content != null && _understood(content.book) != null) data = bytes;
+        }
+        // The former content is better than none.
+        data ??= row?['data'] as Uint8List?;
+        await db.customStatement(
+            'INSERT OR REPLACE INTO family_parcels (uid, sender, opens, teaser, sum, data, opened) '
+            'VALUES (?, ?, ?, ?, ?, ?, 0)',
+            [parcel.uid, remote.name, parcel.opens, parcel.teaser ? 1 : 0, parcel.sum, data]);
+        if (data != null) wrapped.add(parcel.uid);
+      }
+    }
+    for (final remote in remotes) {
+      remote.books.removeWhere((b) => wrapped.contains(b.uid));
+    }
+    if (!certain) return;
+    for (final uid in known.keys) {
+      if (!announced.contains(uid)) await db.customStatement('DELETE FROM family_parcels WHERE uid = ?', [uid]);
+    }
+  }
+
+  /// The record of an opened present, without waiting for the phone that
+  /// offered it to share it.
+  Future<void> _letIn(_RemoteFile from, List<_RemoteFile> remotes, Map<String, Object?> row, Directory directory) async {
+    final uid = row['uid'] as String;
+    if (remotes.any((r) => r.books.any((b) => b.uid == uid))) return;
+    if ((await _rows('SELECT 1 AS x FROM family_books WHERE uid = ?', [uid])).isNotEmpty) return;
+    final content = switch (row['data']) { final Uint8List data => FamilyParcels.unpack(data), _ => null };
+    final book = content == null ? null : _understood(content.book);
+    if (book == null || book.uid != uid) return;
+    if (content?.cover case final bytes?) {
+      if (book.shared['cover'] case final String name) {
+        final target = File(p.join(directory.path, name));
+        if (!await target.exists()) await target.writeAsBytes(bytes, flush: true);
+      }
+    }
+    from.books.add(book);
+  }
+
+  static _Remote? _understood(Map<String, Object?> book) {
+    try {
+      return _parseBook(book);
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Tidying up must never make a sync fail.
@@ -651,12 +879,18 @@ class FamilySyncService {
   Future<Map<String, _Local>> _scan() async {
     final time = now().millisecondsSinceEpoch;
     final tracked = {for (final r in await _rows('SELECT * FROM family_books')) r['book_id'] as int: r};
+    // The other phone may already know it, from its parcel.
+    final offered = {
+      for (final r in await _rows('SELECT book_id, uid FROM family_surprises WHERE lifted = 1 '
+          'AND uid NOT IN (SELECT uid FROM family_books) AND uid NOT IN (SELECT uid FROM family_deleted)'))
+        r['book_id'] as int: r['uid'] as String,
+    };
     final locals = <String, _Local>{};
     for (final MapEntry(key: bookId, value: shared) in (await _readAllShared()).entries) {
       final row = tracked.remove(bookId);
       final hash = _hash(shared);
       if (row == null) {
-        final uid = randomId();
+        final uid = offered[bookId] ?? randomId();
         await db.customStatement('INSERT INTO family_books (book_id, uid, modified, hash) VALUES (?, ?, ?, ?)',
             [bookId, uid, time, hash]);
         locals[uid] = _Local(uid, bookId, time, shared);
@@ -684,7 +918,7 @@ class FamilySyncService {
 
   Future<Map<String, Object?>> _readShared(int bookId) async => (await _readAllShared(bookId))[bookId]!;
 
-  Future<Map<int, Map<String, Object?>>> _readAllShared([int? bookId]) async {
+  Future<Map<int, Map<String, Object?>>> _readAllShared([int? bookId, bool private = false]) async {
     final args = [?bookId];
     final tags = <int, List<Map<String, Object?>>>{};
     for (final r in await _rows(
@@ -692,6 +926,8 @@ class FamilySyncService {
         'JOIN tags t ON t.id = bt.tag_id ${bookId == null ? '' : 'WHERE bt.book_id = ? '}'
         'ORDER BY bt.book_id, t.type, t.name, t.id',
         args)) {
+      // Only means something on this phone.
+      if (private && FamilyLibrary.sameLabel(r['name'] as String, FamilyLibrary.privateCategory)) continue;
       tags.putIfAbsent(r['book_id'] as int, () => []).add({
         'name': r['name'], 'type': r['type'], 'color': r['color'], 'number': r['collection_number'],
       });
@@ -715,7 +951,7 @@ class FamilySyncService {
         'SELECT b.id, ${columns.map((c) => 'b.$c').join(', ')}, b.cover_path, b.created_at, '
         'c.name AS collection, i.name AS imprint FROM books b '
         'LEFT JOIN tags c ON c.id = b.collection_id LEFT JOIN tags i ON i.id = b.imprint_id'
-        ' WHERE ${FamilyLibrary.notPrivateSql('b')}${bookId == null ? '' : ' AND b.id = ?'}',
+        ' WHERE ${private ? '1' : FamilyLibrary.notPrivateSql('b')}${bookId == null ? '' : ' AND b.id = ?'}',
         args)) {
       final id = r['id'] as int;
       final cover = r['cover_path'] == null ? null : p.basename(r['cover_path'] as String);
@@ -856,6 +1092,10 @@ class FamilySyncService {
               'stopped': f['stopped'] as int,
               'modified': f['modified'] as int,
             },
+        ],
+        [
+          for (final a in (root['parcels'] as List? ?? const []).cast<Map<String, Object?>>())
+            (uid: a['uid'] as String, opens: a['opens'] as int, teaser: a['teaser'] as bool, sum: a['sum'] as String),
         ],
       );
     } catch (e) {

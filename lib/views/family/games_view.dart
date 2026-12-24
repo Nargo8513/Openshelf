@@ -27,6 +27,7 @@ import 'game_filter_bar.dart';
 import 'game_picker_view.dart';
 import 'game_records_view.dart';
 import 'library_browser.dart' show LetterRail;
+import 'parcel_view.dart';
 import 'sync_status.dart';
 import 'package:drift/drift.dart' show Value;
 
@@ -218,6 +219,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (only == null) ...[
+                      const ParcelBanner(),
                       Padding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
                         child: TextField(

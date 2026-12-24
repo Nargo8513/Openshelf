@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../services/database.dart';
+import 'book_cover.dart';
 
 /// A 2x2 grid display of book covers.
 /// Used to represent groups of books (Shelves, Collections, etc.)
@@ -57,10 +58,13 @@ class CoverMosaic extends StatelessWidget {
         final path = hasCovers[index].coverPath!;
         if (!File(path).existsSync()) return Container(color: Colors.black12);
         
-        return Image.file(
-          File(path),
-          fit: BoxFit.cover,
-          errorBuilder: (context, error, stackTrace) => Container(color: Colors.black12),
+        return LayoutBuilder(
+          builder: (context, constraints) => Image.file(
+            File(path),
+            cacheWidth: coverDecodeWidth(context, constraints.maxWidth),
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => Container(color: Colors.black12),
+          ),
         );
       },
     );

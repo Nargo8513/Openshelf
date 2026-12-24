@@ -1,5 +1,16 @@
-import 'package:flutter/material.dart';
 import 'dart:io';
+import 'dart:math' show max;
+
+import 'package:flutter/material.dart';
+
+/// Width in pixels at which to decode a cover shown [width] wide: a stored
+/// cover is up to 1000 pixels high, many times what a list needs. Rounded up,
+/// so that nearby sizes share one decoded picture.
+int coverDecodeWidth(BuildContext context, double width) {
+  // A cover wider than its frame is cropped: it needs a few more pixels.
+  final pixels = width * 1.2 * MediaQuery.devicePixelRatioOf(context);
+  return max(1, (pixels / 64).ceil()) * 64;
+}
 
 /// A reusable book cover widget that handles both local files and network images.
 /// It includes a placeholder for cases where the image is missing or fails to load.
@@ -31,7 +42,12 @@ class BookCover extends StatelessWidget {
       decoration: BoxDecoration(
         color: Theme.of(context).colorScheme.surfaceContainerHighest,
       ),
-      child: _buildImage(context),
+      child: switch (width) {
+        final fixed? when fixed.isFinite => _buildImage(context, fixed),
+        _ => LayoutBuilder(
+            builder: (context, constraints) =>
+                _buildImage(context, constraints.hasBoundedWidth ? constraints.maxWidth : null)),
+      },
     );
 
     if (borderRadius != null) {
@@ -44,17 +60,20 @@ class BookCover extends StatelessWidget {
     return content;
   }
 
-  Widget _buildImage(BuildContext context) {
+  Widget _buildImage(BuildContext context, double? shown) {
+    ImageProvider sized(ImageProvider image) => shown == null || shown <= 0
+        ? image
+        : ResizeImage.resizeIfNeeded(coverDecodeWidth(context, shown), null, image);
     if (coverPath != null && coverPath!.isNotEmpty) {
       return AdaptiveCoverImage(
-        image: FileImage(File(coverPath!)),
+        image: sized(FileImage(File(coverPath!))),
         alignment: alignment,
         errorBuilder: (context, error, stackTrace) => _placeholder(context),
       );
     }
     if (coverUrl != null && coverUrl!.isNotEmpty) {
       return AdaptiveCoverImage(
-        image: NetworkImage(coverUrl!),
+        image: sized(NetworkImage(coverUrl!)),
         alignment: alignment,
         errorBuilder: (context, error, stackTrace) => _placeholder(context),
       );

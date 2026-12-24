@@ -33,6 +33,8 @@ class _MemoryStore implements FamilyStore {
   @override
   Future<Set<String>> list() async => files.keys.toSet();
   @override
+  Future<Map<String, String?>> versions() async => {for (final name in files.keys) name: null};
+  @override
   Future<Uint8List?> get(String name) async => files[name] == null ? null : Uint8List.fromList(files[name]!);
   @override
   Future<void> put(String name, List<int> bytes, {required String contentType}) async => files[name] = bytes;

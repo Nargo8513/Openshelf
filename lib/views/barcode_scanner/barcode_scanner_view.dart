@@ -18,6 +18,7 @@ import 'dart:io';
 import 'ocr_processor.dart';
 import 'ocr_models.dart';
 import 'ocr_hocr_parser.dart';
+import '../../widgets/book_cover.dart';
 
 enum ScannerMode { barcode, ocr }
 
@@ -693,7 +694,7 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
                         if (book.coverPath != null && File(book.coverPath!).existsSync())
                           ClipRRect(
                             borderRadius: BorderRadius.circular(4),
-                            child: Image.file(File(book.coverPath!), width: 30, height: 45, fit: BoxFit.cover),
+                            child: Image.file(File(book.coverPath!), width: 30, height: 45, cacheWidth: coverDecodeWidth(context, 30), fit: BoxFit.cover),
                           )
                         else
                           Container(width: 30, height: 45, decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(4)), child: const Icon(Icons.book, size: 16, color: Colors.white24)),

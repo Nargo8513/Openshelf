@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'book_cover.dart';
 
 /// A unified, reusable grid box for selection criteria (Categories, Imprints, Collections).
 /// Supports specific aesthetics for each type:
@@ -67,6 +68,7 @@ class FilterGridBox extends StatelessWidget {
                   child: (imagePath != null && File(imagePath!).existsSync())
                     ? Image.file(
                         File(imagePath!),
+                        cacheWidth: coverDecodeWidth(context, 24),
                         width: 24,
                         height: 24,
                         fit: BoxFit.cover,
