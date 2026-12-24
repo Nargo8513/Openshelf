@@ -10,6 +10,7 @@ import '../../controllers/books_controller.dart';
 import '../../controllers/display_preferences_controller.dart';
 import '../../models/display_preferences.dart';
 import '../../services/database.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/book_groups.dart';
 import '../../utils/text_fold.dart';
 import '../../widgets/book_cover.dart';
@@ -79,11 +80,15 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
     final scaler = MediaQuery.textScalerOf(context);
     return LayoutBuilder(builder: (context, constraints) {
       final rail = widget.letters && widget.groups.length >= 12;
+      // In line with the title of the page.
+      const margin = 16.0;
       final columns = isList ? 1 : max(1, gridColumns);
-      final left = _spacing, right = rail ? 28.0 : _spacing;
+      final left = margin, right = rail ? 28.0 : margin;
       final width = (constraints.maxWidth - left - right - _spacing * (columns - 1)) / columns;
       // Two lines of title, one of details.
-      final text = scaler.scale(13) * 2.6 + scaler.scale(11) * 1.4 + 12;
+      final text = isList
+          ? scaler.scale(16) * 2.6 + scaler.scale(14) * 1.4 + 4
+          : scaler.scale(13) * 2.6 + scaler.scale(12) * 1.4 + 12;
       final rowHeight = (isList ? max(84.0, text) : width * 1.5 + text) + _spacing;
 
       final rows = <(String?, List<BookGroup>)>[];
@@ -97,7 +102,7 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
         }
       }
 
-      if (widget.letters) {
+      if (rail) {
         var start = 0;
         for (var i = 1; i <= widget.groups.length; i++) {
           if (i < widget.groups.length && widget.groups[i].letter == widget.groups[start].letter) continue;
@@ -159,7 +164,7 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
             Positioned(
               right: 0,
               top: 4,
-              bottom: 4,
+              bottom: LetterRail.clearOfButton,
               width: 28,
               child: LetterRail(
                 present: offsets.keys.toSet(),
@@ -185,6 +190,9 @@ class _LibraryBrowserState extends ConsumerState<LibraryBrowser> {
 
 /// Letters to jump to, along the side of a list sorted by name.
 class LetterRail extends StatelessWidget {
+  /// Leaves the floating button alone.
+  static const clearOfButton = 80.0;
+
   static final _letters = ['#', ...List.generate(26, (i) => String.fromCharCode(65 + i))];
 
   final Set<String> present;
@@ -197,6 +205,8 @@ class LetterRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     return LayoutBuilder(builder: (context, constraints) {
+      // Too small to read or to touch, above a keyboard for example.
+      if (constraints.maxHeight < _letters.length * 8) return const SizedBox.shrink();
       void at(Offset position) {
         final i = (position.dy / constraints.maxHeight * _letters.length).floor().clamp(0, _letters.length - 1);
         onLetter(_letters[i]);
@@ -302,7 +312,7 @@ class _GroupCard extends ConsumerWidget {
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   color: colors.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(6),
+                  borderRadius: BorderRadius.circular(AppTheme.coverRadius),
                   border: Border.all(color: colors.outlineVariant),
                 ),
               ),
@@ -315,7 +325,7 @@ class _GroupCard extends ConsumerWidget {
               coverPath: front.coverPath,
               coverUrl: front.coverUrl,
               author: front.author,
-              borderRadius: BorderRadius.circular(6)),
+              borderRadius: BorderRadius.circular(AppTheme.coverRadius)),
         ),
         if (numbered && front.collectionNumber != null)
           Positioned(left: 4, top: 4, child: _Badge(text: '${front.collectionNumber}')),
@@ -345,11 +355,11 @@ class _GroupCard extends ConsumerWidget {
     final title = Text(name,
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 13, height: 1.3, fontWeight: FontWeight.w600));
+        style: TextStyle(fontSize: list ? 16 : 13, height: 1.3, fontWeight: FontWeight.w500));
     final details = Text(_details(context, marks),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(fontSize: 11, height: 1.4, color: colors.onSurfaceVariant));
+        style: TextStyle(fontSize: list ? 14 : 12, height: 1.4, color: colors.onSurfaceVariant));
     return Semantics(
       selected: selecting && selected,
       child: Material(
@@ -363,7 +373,7 @@ class _GroupCard extends ConsumerWidget {
               ? Row(
                   children: [
                     SizedBox(width: 56, child: cover),
-                    const SizedBox(width: 12),
+                    const SizedBox(width: 16),
                     Expanded(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,

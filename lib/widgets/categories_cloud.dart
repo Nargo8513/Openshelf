@@ -96,7 +96,6 @@ class CategoriesCloud extends ConsumerWidget {
   void _showTagOptions(BuildContext context, WidgetRef ref, Tag tag) {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -134,14 +133,13 @@ class CategoriesCloud extends ConsumerWidget {
   void _showColorPicker(BuildContext context, WidgetRef ref, Tag tag) async {
     await showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(context.l10n.tagColorLabel, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+            Text(context.l10n.tagColorLabel, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500)),
             const SizedBox(height: 16),
             AppColorPicker(
               selectedColor: (tag.color != null && tag.color!.length == 6) ? Color(int.parse('0xFF${tag.color}')) : null,

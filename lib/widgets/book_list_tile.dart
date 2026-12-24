@@ -154,7 +154,7 @@ class BookListTile extends ConsumerWidget {
                             Text(
                               book.title,
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w500,
                               ),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,

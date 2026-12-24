@@ -4,6 +4,7 @@ import '../services/database.dart';
 import '../controllers/books_controller.dart';
 import '../l10n/l10n_extension.dart';
 import 'tag_chip.dart';
+import 'sheet_handle.dart';
 
 class TagGridSelector extends ConsumerWidget {
   final List<Tag> selected;
@@ -40,9 +41,6 @@ class TagGridSelector extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => _TagPickerSheet(
         type: type,
         selected: selected,
@@ -94,22 +92,10 @@ class _TagPickerSheetState extends ConsumerState<_TagPickerSheet> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 20),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            const SheetHandle(below: 20),
             Text(
               context.l10n.sectionCategories,
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+              style: Theme.of(context).textTheme.headlineSmall,
             ),
             const SizedBox(height: 20),
             Expanded(

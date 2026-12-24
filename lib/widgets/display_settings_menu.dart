@@ -5,6 +5,7 @@ import '../controllers/display_preferences_controller.dart';
 import '../models/display_preferences.dart';
 import '../l10n/l10n_extension.dart';
 import '../views/settings/settings_view.dart';
+import 'sheet_handle.dart';
 
 class DisplaySettingsMenu extends ConsumerWidget {
   const DisplaySettingsMenu({super.key});
@@ -13,9 +14,6 @@ class DisplaySettingsMenu extends ConsumerWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => const DisplaySettingsMenu(),
     );
   }
@@ -60,25 +58,13 @@ class DisplaySettingsMenu extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
+          const SheetHandle(below: 16),
           Row(
             children: [
               Expanded(
                 child: Text(
                   l10n.displaySettings,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
               IconButton(

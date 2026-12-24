@@ -5,7 +5,6 @@ import '../../../l10n/l10n_extension.dart';
 void showPaginationColorPicker(BuildContext context, String? initialColor, Function(String?) onSelected) {
   showModalBottomSheet(
     context: context,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
     builder: (ctx) => Padding(
       padding: const EdgeInsets.all(24),
       child: Column(

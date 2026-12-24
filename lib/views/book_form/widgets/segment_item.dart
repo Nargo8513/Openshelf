@@ -218,7 +218,6 @@ class _OffsetFieldState extends State<_OffsetField> {
       decoration: InputDecoration(
         labelText: context.l10n.paginationOffset,
         isDense: true,
-        border: const OutlineInputBorder(),
         filled: !widget.enabled,
       ),
       keyboardType: TextInputType.number,
@@ -393,7 +392,6 @@ class _SegmentRangeInputState extends State<_SegmentRangeInput> {
                         ? context.l10n.audioSectionStart
                         : (widget.useVisual ? context.l10n.paginationStartVisual : context.l10n.paginationStartPhysical),
                     isDense: true,
-                    border: const OutlineInputBorder(),
                     filled: !widget.isFirst,
                     suffixText: widget.timeMode ? durationUnit : null,
                   ),
@@ -413,7 +411,6 @@ class _SegmentRangeInputState extends State<_SegmentRangeInput> {
                         ? context.l10n.audioSectionEnd
                         : (widget.useVisual ? context.l10n.paginationEndVisual : context.l10n.paginationEndPhysical),
                     isDense: true,
-                    border: const OutlineInputBorder(),
                     suffixText: widget.timeMode ? durationUnit : null,
                   ),
                   keyboardType: widget.timeMode

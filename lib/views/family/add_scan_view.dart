@@ -712,7 +712,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                       : _t('Déjà emprunté, rendu le ${formatDay(context, item.since!)}.',
                           'Borrowed before, returned on ${formatDay(context, item.since!)}.'),
                 },
-                style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+                style: TextStyle(color: Theme.of(context).colorScheme.onPrimaryContainer)),
           ),
         if (_editing) ...[
           if (widget.code != null && _found == null && _match == null && _item == null)

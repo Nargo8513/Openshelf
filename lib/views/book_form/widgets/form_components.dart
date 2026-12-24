@@ -53,8 +53,6 @@ class FormFieldWidget extends StatelessWidget {
         labelText: label,
         prefixIcon: icon != null ? Icon(icon) : null,
         suffixIcon: suffixIcon,
-        border: const OutlineInputBorder(),
-        filled: readOnly,
         fillColor: readOnly ? Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3) : null,
       ),
       validator: required
@@ -81,10 +79,9 @@ class StatusSelector extends StatelessWidget {
         final color = status.color;
         
         return ChoiceChip(
-          avatar: Icon(status.icon, size: 16, color: isSelected ? color : null),
+          avatar: Icon(status.icon, size: 16, color: isSelected ? Theme.of(context).colorScheme.onPrimary : color),
           label: Text(status.label(context)),
           selected: isSelected,
-          selectedColor: color.withValues(alpha: 0.15),
           onSelected: (_) => onChanged(status),
         );
       }).toList(),
@@ -108,10 +105,9 @@ class OwnershipStatusSelector extends StatelessWidget {
         final color = status.color;
 
         return ChoiceChip(
-          avatar: Icon(status.icon, size: 16, color: isSelected ? color : null),
+          avatar: Icon(status.icon, size: 16, color: isSelected ? Theme.of(context).colorScheme.onPrimary : color),
           label: Text(status.label(context)),
           selected: isSelected,
-          selectedColor: color.withValues(alpha: 0.15),
           onSelected: (_) => onChanged(isSelected ? null : status),
         );
       }).toList(),
@@ -132,11 +128,9 @@ class FormatSelector extends StatelessWidget {
       runSpacing: 8,
       children: BookFormat.values.map((format) {
         final isSelected = selected == format;
-        final color = Theme.of(context).colorScheme.primary;
         return ChoiceChip(
           label: Text(format.label(context)),
           selected: isSelected,
-          selectedColor: color.withValues(alpha: 0.15),
           onSelected: (_) => onChanged(isSelected ? null : format),
         );
       }).toList(),
@@ -232,7 +226,6 @@ class _DurationFormFieldState extends State<DurationFormField> {
         helperText: widget.helperText,
         suffixText: durationUnit,
         prefixIcon: widget.icon != null ? Icon(widget.icon) : null,
-        border: const OutlineInputBorder(),
       ),
       onChanged: widget.onChanged,
       onFieldSubmitted: (_) => _normalize(),
@@ -474,7 +467,6 @@ class _DelimitedAutocompleteFormFieldState
                   },
                 )
               : null,
-          border: const OutlineInputBorder(),
         ),
         validator: widget.required
             ? (v) => (v == null || v.trim().isEmpty) ? context.l10n.requiredField : null

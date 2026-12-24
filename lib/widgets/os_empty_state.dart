@@ -112,17 +112,6 @@ class _OsEmptyStateState extends State<OsEmptyState> with SingleTickerProviderSt
                                   ? Colors.black.withValues(alpha: 0.4) 
                                   : Colors.white.withValues(alpha: 0.5),
                               borderRadius: BorderRadius.circular(28),
-                              border: Border.all(
-                                color: effectiveAccentColor.withValues(alpha: 0.4),
-                                width: 1.5,
-                              ),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: effectiveAccentColor.withValues(alpha: 0.15),
-                                  blurRadius: 25,
-                                  spreadRadius: 1,
-                                ),
-                              ],
                             ),
                             child: Center(
                               child: widget.iconWidget ?? Icon(
@@ -146,8 +135,7 @@ class _OsEmptyStateState extends State<OsEmptyState> with SingleTickerProviderSt
                             widget.message,
                             textAlign: TextAlign.center,
                             style: theme.textTheme.headlineSmall?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              fontFamily: 'Serif',
+                              fontWeight: FontWeight.w500,
                             ),
                           ),
                           
@@ -174,12 +162,6 @@ class _OsEmptyStateState extends State<OsEmptyState> with SingleTickerProviderSt
                               style: FilledButton.styleFrom(
                                 backgroundColor: effectiveAccentColor,
                                 foregroundColor: Colors.white,
-                                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(16),
-                                ),
-                                elevation: 10,
-                                shadowColor: effectiveAccentColor.withValues(alpha: 0.4),
                               ),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,

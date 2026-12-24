@@ -74,7 +74,7 @@ class _GroupSeriesDialogState extends State<_GroupSeriesDialog> {
                               keyboardType: TextInputType.number,
                               textAlign: TextAlign.center,
                               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                              decoration: const InputDecoration(isDense: true, border: OutlineInputBorder()),
+                              decoration: const InputDecoration(isDense: true),
                               onChanged: (_) => setState(() {}),
                             ),
                           ),

@@ -13,11 +13,14 @@ import '../../services/cover_service.dart';
 import '../../services/database.dart';
 import '../../services/family_library.dart';
 import '../../services/game_lookup_service.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/book_groups.dart' show titleKey;
 import '../../utils/game_facts.dart';
 import '../../utils/text_fold.dart';
 import '../../widgets/add_entity_fab.dart';
 import '../../widgets/book_cover.dart';
+import '../../widgets/library_app_bar.dart' show AddMenuButton, HeaderIconButton;
+import '../../widgets/search_box.dart';
 import '../book_detail/book_detail_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'bgg_widgets.dart';
@@ -59,7 +62,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
   static const _headerHeight = 36.0;
   final _query = TextEditingController();
   final _scroll = ScrollController();
-  final _top = GlobalKey();
+  bool _searchVisible = false;
   GameFilter _filter = const GameFilter();
   String? _touched;
 
@@ -69,6 +72,11 @@ class _GamesViewState extends ConsumerState<GamesView> {
     _scroll.dispose();
     super.dispose();
   }
+
+  void _closeSearch() => setState(() {
+        _query.clear();
+        _searchVisible = false;
+      });
 
   bool _matches(FamilyItem item, List<FamilyItem> extensions) {
     if (!item.isGame) return false;
@@ -118,8 +126,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
     setState(() => _touched = letter);
     final target = offsets.entries.where((e) => e.key.compareTo(letter) >= 0).firstOrNull ?? offsets.entries.lastOrNull;
     if (target == null || !_scroll.hasClients) return;
-    final above = _top.currentContext?.size?.height ?? 0;
-    _scroll.jumpTo((above + target.value).clamp(0, _scroll.position.maxScrollExtent).toDouble());
+    _scroll.jumpTo(target.value.clamp(0, _scroll.position.maxScrollExtent).toDouble());
   }
 
   Widget _tile(_GameRow row) {
@@ -145,7 +152,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
           coverUrl: cover.book.coverUrl,
           width: 56,
           height: 56,
-          borderRadius: BorderRadius.circular(6)),
+          borderRadius: BorderRadius.circular(AppTheme.coverRadius)),
       title: Text(row.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       subtitle: Text(lines.where((s) => s.isNotEmpty).join('\n'), maxLines: 2, overflow: TextOverflow.ellipsis),
       trailing: item == null ? const Icon(Icons.chevron_right) : (played > 0 ? const Icon(Icons.check) : null),
@@ -167,20 +174,21 @@ class _GamesViewState extends ConsumerState<GamesView> {
         actions: [
           const SyncAlert(),
           if (only == null) ...[
-            IconButton(
-              icon: const Icon(Icons.emoji_events_outlined),
+            HeaderIconButton(
+              icon: Icons.search,
+              tooltip: t('Chercher', 'Search'),
+              isActive: _searchVisible,
+              onPressed: () => _searchVisible ? _closeSearch() : setState(() => _searchVisible = true),
+            ),
+            HeaderIconButton(
+              icon: Icons.emoji_events_outlined,
               tooltip: t('Palmarès', 'Hall of fame'),
               onPressed: () =>
                   Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const GameRecordsView())),
             ),
-            TextButton.icon(
-              onPressed: () => Navigator.push(context,
-                  MaterialPageRoute<void>(builder: (_) => GameDrawView(filter: _filter))),
-              icon: const Icon(Icons.casino_outlined),
-              label: Text(t('On joue à quoi ?', 'What do we play?')),
-            ),
+            const AddMenuButton(),
           ],
-          const SizedBox(width: 8),
+          const SizedBox(width: 4),
         ],
       ),
       floatingActionButton: only == null ? const AddEntityFab() : null,
@@ -195,7 +203,7 @@ class _GamesViewState extends ConsumerState<GamesView> {
           final owned = FamilyData.count(all).paper - extensions;
           final rail = rows.length >= 12;
           final scaler = MediaQuery.textScalerOf(context);
-          final rowHeight = max(80.0, scaler.scale(16) * 1.5 + scaler.scale(14) * 2.9 + 20);
+          final rowHeight = max(80.0, scaler.scale(16) * 1.35 + scaler.scale(14) * 2.7 + 20);
           // Headings and games, each with a known height, to jump to a letter.
           final entries = <(String?, _GameRow?)>[];
           final offsets = <String, double>{};
@@ -209,65 +217,67 @@ class _GamesViewState extends ConsumerState<GamesView> {
             entries.add((null, row));
             offset += rowHeight;
           }
+          // Above the list, as in the library: the letters stay clear of it.
+          final header = [
+            if (only == null) ...[
+              if (_searchVisible)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: DecoratedBox(
+                    decoration: SearchBox.decorationOf(context),
+                    child: SearchBox(
+                      controller: _query,
+                      hint: t('Chercher un jeu', 'Search a game'),
+                      onChanged: (_) => setState(() {}),
+                      actions: [
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          tooltip: t('Effacer', 'Clear'),
+                          onPressed: () => _query.text.isEmpty ? _closeSearch() : setState(_query.clear),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              GameFilterBar(
+                filter: _filter,
+                onChanged: (filter) => setState(() => _filter = filter),
+                onDraw: () => Navigator.push(
+                    context, MaterialPageRoute<void>(builder: (_) => GameDrawView(filter: _filter))),
+                count: owned + extensions == 0
+                    ? null
+                    : Text(
+                        [
+                          t('$owned jeu(x) à vous', '$owned game(s) of yours'),
+                          if (extensions > 0) t('$extensions extension(s)', '$extensions expansion(s)'),
+                        ].join(' · '),
+                        style: Theme.of(context).textTheme.bodySmall),
+              ),
+              if (!_searchVisible) const ParcelBanner(),
+            ],
+            if (_filter.needsDetails)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Text(t('Les jeux sans cette information ne sont pas affichés.',
+                    'Games without this information are not shown.')),
+              ),
+          ];
           final list = CustomScrollView(
             controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             slivers: [
-              SliverToBoxAdapter(
-                child: Column(
-                  key: _top,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (only == null) ...[
-                      const ParcelBanner(),
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                        child: TextField(
-                          controller: _query,
-                          onChanged: (_) => setState(() {}),
-                          decoration: InputDecoration(
-                              prefixIcon: const Icon(Icons.search),
-                              suffixIcon: _query.text.isEmpty
-                                  ? null
-                                  : IconButton(
-                                      icon: const Icon(Icons.close),
-                                      tooltip: t('Effacer', 'Clear'),
-                                      onPressed: () => setState(_query.clear)),
-                              hintText: t('Chercher un jeu', 'Search a game')),
-                        ),
-                      ),
-                      GameFilterBar(
-                        filter: _filter,
-                        onChanged: (filter) => setState(() => _filter = filter),
-                        count: owned + extensions == 0
-                            ? null
-                            : Text(
-                                [
-                                  t('$owned jeu(x) à vous', '$owned game(s) of yours'),
-                                  if (extensions > 0) t('$extensions extension(s)', '$extensions expansion(s)'),
-                                ].join(' · '),
-                                style: Theme.of(context).textTheme.bodySmall),
-                      ),
-                    ],
-                    if (_filter.needsDetails)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: Text(t('Les jeux sans cette information ne sont pas affichés.',
-                            'Games without this information are not shown.')),
-                      ),
-                    if (rows.isEmpty)
-                      Padding(
-                        padding: const EdgeInsets.all(32),
-                        child: Text(
-                          all.isNotEmpty
-                              ? t('Aucun jeu ne correspond.', 'No matching game.')
-                              : t('Aucun jeu. Touche + puis scanne une boîte.', 'No games yet. Tap + and scan a box.'),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                  ],
+              if (rows.isEmpty)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.all(32),
+                    child: Text(
+                      all.isNotEmpty
+                          ? t('Aucun jeu ne correspond.', 'No matching game.')
+                          : t('Aucun jeu. Touche + puis scanne une boîte.', 'No games yet. Tap + and scan a box.'),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
                 ),
-              ),
               SliverPadding(
                 padding: EdgeInsets.only(right: rail ? 24 : 0),
                 sliver: SliverVariedExtentList.builder(
@@ -294,31 +304,39 @@ class _GamesViewState extends ConsumerState<GamesView> {
               ),
             ],
           );
-          return Stack(
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PullToSync(child: list),
-              if (rail)
-                Positioned(
-                  right: 0,
-                  top: 4,
-                  bottom: 4,
-                  width: 28,
-                  child: LetterRail(
-                    present: offsets.keys.toSet(),
-                    touched: _touched,
-                    onLetter: (letter) => _jump(letter, offsets),
-                    onEnd: () => setState(() => _touched = null),
-                  ),
+              ...header,
+              Expanded(
+                child: Stack(
+                  children: [
+                    PullToSync(child: list),
+                    if (rail)
+                      Positioned(
+                        right: 0,
+                        top: 4,
+                        bottom: LetterRail.clearOfButton,
+                        width: 28,
+                        child: LetterRail(
+                          present: offsets.keys.toSet(),
+                          touched: _touched,
+                          onLetter: (letter) => _jump(letter, offsets),
+                          onEnd: () => setState(() => _touched = null),
+                        ),
+                      ),
+                    if (_touched case final letter?)
+                      IgnorePointer(
+                        child: Center(
+                          child: CircleAvatar(
+                            radius: 36,
+                            child: Text(letter, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold)),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              if (_touched case final letter?)
-                IgnorePointer(
-                  child: Center(
-                    child: CircleAvatar(
-                      radius: 36,
-                      child: Text(letter, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ),
+              ),
             ],
           );
         },
@@ -512,7 +530,7 @@ class _GameFormViewState extends ConsumerState<GameFormView> {
                 const SizedBox(width: 16),
                 Expanded(
                   child: Wrap(
-                    spacing: 8,
+                    spacing: 8, runSpacing: 8,
                     children: [
                       OutlinedButton.icon(
                           onPressed: () => _photo(camera: true),

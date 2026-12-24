@@ -63,7 +63,7 @@ class ShelfBooksView extends ConsumerWidget {
                     children: [
                       Text(
                         displayName,
-                        style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                        style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w500),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
@@ -80,7 +80,7 @@ class ShelfBooksView extends ConsumerWidget {
                                   return Text(
                                     tags.map((t) => '#$t').join(' '),
                                     style: theme.textTheme.labelSmall?.copyWith(
-                                      color: theme.colorScheme.primary,
+                                      color: theme.colorScheme.onPrimaryContainer,
                                       fontWeight: FontWeight.bold,
                                       fontSize: 10,
                                     ),
@@ -181,7 +181,7 @@ class TagBooksView extends ConsumerWidget {
                 color: Colors.transparent,
                 child: Text(
                   tag.name,
-                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+                  style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w500),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -240,7 +240,7 @@ class TagBooksView extends ConsumerWidget {
                 child: Text(
                   book.title,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w500,
                       ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,

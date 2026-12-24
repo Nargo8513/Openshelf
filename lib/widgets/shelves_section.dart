@@ -33,9 +33,6 @@ class ShelvesSection extends ConsumerWidget {
             onActionPressed: () => showModalBottomSheet(
               context: context,
               isScrollControlled: true,
-              shape: const RoundedRectangleBorder(
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-              ),
               builder: (ctx) => ShelfFormSheet(
                 onSave: (shelf, tagIds) async {
                   final db = ref.read(databaseProvider);
@@ -79,7 +76,6 @@ class ShelvesSection extends ConsumerWidget {
   void _showShelfOptions(BuildContext context, WidgetRef ref, Shelf shelf) {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -92,7 +88,6 @@ class ShelvesSection extends ConsumerWidget {
                 showModalBottomSheet(
                   context: context,
                   isScrollControlled: true,
-                  shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
                   builder: (ctx2) => ShelfFormSheet(
                     existing: shelf,
                     onSave: (companion, tagIds) async {

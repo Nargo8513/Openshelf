@@ -27,7 +27,7 @@ class StatusChipField extends StatelessWidget {
         Text(
           label.toUpperCase(),
           style: theme.textTheme.labelSmall?.copyWith(
-            color: theme.colorScheme.primary,
+            color: theme.colorScheme.onPrimaryContainer,
             fontWeight: FontWeight.bold,
             letterSpacing: 1.2,
           ),

@@ -112,7 +112,6 @@ class _BookSearchFormState extends State<BookSearchForm> {
                       prefixIcon: const Icon(Icons.title, size: 20),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
                 ),
@@ -142,7 +141,6 @@ class _BookSearchFormState extends State<BookSearchForm> {
                       prefixIcon: const Icon(Icons.person_outline, size: 20),
                       isDense: true,
                       contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                   ),
                 ),
@@ -172,7 +170,6 @@ class _BookSearchFormState extends State<BookSearchForm> {
                         },
                         style: OutlinedButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.5)),
                         ),
                         child: const Icon(Icons.qr_code_scanner, size: 20),
@@ -191,7 +188,6 @@ class _BookSearchFormState extends State<BookSearchForm> {
                           isDense: true,
                           errorText: _isbnError(isbnText, context),
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                     ),
@@ -208,7 +204,6 @@ class _BookSearchFormState extends State<BookSearchForm> {
                         },
                         style: OutlinedButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.5)),
                         ),
                         child: const Icon(Icons.close, size: 20),
@@ -234,7 +229,6 @@ class _BookSearchFormState extends State<BookSearchForm> {
                           prefixIcon: const Icon(Icons.business_outlined, size: 20),
                           isDense: true,
                           contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-                          border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                         ),
                       ),
                     ),
@@ -251,7 +245,6 @@ class _BookSearchFormState extends State<BookSearchForm> {
                         },
                         style: OutlinedButton.styleFrom(
                           padding: EdgeInsets.zero,
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                           side: BorderSide(color: colorScheme.outline.withValues(alpha: 0.5)),
                         ),
                         child: const Icon(Icons.close, size: 20),
@@ -325,7 +318,6 @@ class _BookSearchFormState extends State<BookSearchForm> {
                   FilledButton(
                     onPressed: hasInput ? () => _triggerSearch(context) : null,
                     style: FilledButton.styleFrom(
-                      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
                     ),
                     child: Text(context.l10n.coverSearch),
                   ),

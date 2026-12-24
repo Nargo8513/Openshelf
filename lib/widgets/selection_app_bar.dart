@@ -22,30 +22,25 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final selectedIds = ref.watch(bookSelectionProvider);
     final selectionController = ref.read(bookSelectionProvider.notifier);
     final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final l10n = context.l10n;
 
     final isAllSelected = visibleBookIds.isNotEmpty &&
         visibleBookIds.every((id) => selectedIds.contains(id));
 
     return AppBar(
-      scrolledUnderElevation: 0,
-      backgroundColor: colorScheme.surfaceContainerHighest,
-      leading: BoxedIconButton(
+      leading: HeaderIconButton(
         icon: Icons.close,
         tooltip: familyText(context, 'Terminer', 'Done'),
         onPressed: () => selectionController.clear(),
       ),
       title: Text(
         l10n.bulkSelectionCount(selectedIds.length),
-        style: theme.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.bold,
-        ),
+        style: theme.textTheme.titleMedium,
       ),
-      toolbarHeight: 64,
+      toolbarHeight: kToolbarHeight,
       actions: [
         // Select All / Deselect All
-        BoxedIconButton(
+        HeaderIconButton(
           icon: isAllSelected ? Icons.deselect : Icons.select_all,
           tooltip: isAllSelected
               ? familyText(context, 'Tout décocher', 'Select none')
@@ -57,7 +52,7 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
         const SizedBox(width: 8),
 
         // Lend, move, mark as read, or edit the records
-        BoxedIconButton(
+        HeaderIconButton(
           icon: Icons.checklist,
           tooltip: familyText(context, 'Que faire avec la sélection', 'What to do with the selection'),
           onPressed: () => showBulkActions(context, selectedIds),
@@ -67,8 +62,7 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
         // Mark as read: the quick way to update the library
         FilledButton.tonal(
           style: FilledButton.styleFrom(
-              minimumSize: const Size(40, 40),
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              minimumSize: const Size(40, 40), padding: const EdgeInsets.symmetric(horizontal: 14),
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10))),
           onPressed: selectedIds.isEmpty ? null : () => showBulkActions(context, selectedIds, read: true),
           child: Text(familyText(context, 'Lu', 'Read')),
@@ -76,12 +70,12 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
         const SizedBox(width: 8),
 
         // Bulk Delete Action
-        BoxedIconButton(
+        HeaderIconButton(
           icon: Icons.delete_outline,
           tooltip: l10n.delete,
           onPressed: () => _confirmBulkDelete(context, ref, selectedIds.toList()),
         ),
-        const SizedBox(width: 16),
+        const SizedBox(width: 4),
       ],
     );
   }
@@ -132,5 +126,5 @@ class SelectionAppBar extends ConsumerWidget implements PreferredSizeWidget {
   }
 
   @override
-  Size get preferredSize => const Size.fromHeight(64);
+  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 }

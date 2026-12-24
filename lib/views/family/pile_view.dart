@@ -98,7 +98,7 @@ class PileTab extends ConsumerWidget {
               coverUrl: item.book.coverUrl,
               width: 40,
               height: 56,
-              borderRadius: BorderRadius.circular(4)),
+              borderRadius: BorderRadius.circular(8)),
           title: Text('${index + 1}. ${item.book.title}'),
           subtitle: Text([
             if (adviser != null) t('Conseillé par $adviser', 'Advised by $adviser'),

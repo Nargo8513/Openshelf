@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/l10n_extension.dart';
 import '../models/display_preferences.dart';
 import '../controllers/display_preferences_controller.dart';
+import 'sheet_handle.dart';
 
 /// Reusable bottom sheet for managing cascading sorting criteria.
 /// Reactive to changes in [displayPreferencesProvider].
@@ -59,9 +60,6 @@ class SortBottomSheet extends ConsumerStatefulWidget {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => SortBottomSheet(
         title: title,
         orderSelector: orderSelector,
@@ -124,25 +122,13 @@ class _SortBottomSheetState extends ConsumerState<SortBottomSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              margin: const EdgeInsets.only(bottom: 16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
+          const SheetHandle(below: 16),
           Row(
             children: [
               Expanded(
                 child: Text(
                   widget.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: Theme.of(context).textTheme.headlineSmall,
                 ),
               ),
               if (widget.showEmptyToggle && widget.onToggleEmpty != null)
@@ -193,7 +179,7 @@ class _SortBottomSheetState extends ConsumerState<SortBottomSheet> {
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
-                      color: colorScheme.primary,
+                      color: colorScheme.onPrimaryContainer,
                     ),
                   ),
                   icon: Icon(
@@ -229,7 +215,6 @@ class _SortBottomSheetState extends ConsumerState<SortBottomSheet> {
                       isDense: true,
                       filled: true,
                       fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
                     ),
                     onSubmitted: (val) {
                       final intVal = int.tryParse(val);
@@ -272,7 +257,7 @@ class _SortOptionButton extends StatelessWidget {
           style: TextStyle(
             fontSize: 12,
             fontWeight: FontWeight.bold,
-            color: colorScheme.primary,
+            color: colorScheme.onPrimaryContainer,
           ),
         ),
       ),

@@ -55,7 +55,7 @@ class MoreView extends ConsumerWidget {
         trailing: const Icon(Icons.chevron_right),
         onTap: onTap);
     return Scaffold(
-      appBar: AppBar(title: Text(t('Plus', 'More')), actions: const [SyncAlert(), SizedBox(width: 8)]),
+      appBar: AppBar(title: Text(t('Plus', 'More')), actions: const [SyncAlert(), SizedBox(width: 4)]),
       body: PullToSync(
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),

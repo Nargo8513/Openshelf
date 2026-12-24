@@ -47,7 +47,6 @@ class AppearanceSection extends ConsumerWidget {
                   isExpanded: true,
                   initialValue: localeCode,
                   decoration: const InputDecoration(
-                    border: OutlineInputBorder(),
                     isDense: true,
                   ),
                   items: [
@@ -247,8 +246,8 @@ class AppearanceSection extends ConsumerWidget {
                     Text(
                       gridColumns.toString(),
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: colorScheme.primary,
+                        fontWeight: FontWeight.w500,
+                        color: colorScheme.onPrimaryContainer,
                       ),
                     ),
                   ],

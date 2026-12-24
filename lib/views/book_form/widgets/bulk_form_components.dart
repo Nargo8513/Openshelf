@@ -14,8 +14,8 @@ class BulkSectionHeader extends StatelessWidget {
       child: Text(
         label,
         style: theme.textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.bold,
-          color: theme.colorScheme.primary,
+          fontWeight: FontWeight.w500,
+          color: theme.colorScheme.onPrimaryContainer,
         ),
       ),
     );
@@ -60,7 +60,7 @@ class UnalterablePropertyCard extends StatelessWidget {
                 Text(
                   title,
                   style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w500,
                     color: colorScheme.outline,
                   ),
                 ),

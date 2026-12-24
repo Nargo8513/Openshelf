@@ -5,12 +5,10 @@ import 'package:flutter/services.dart';
 class SelectionItem<T> {
   final T value;
   final String label;
-  final Color? color;
 
   const SelectionItem({
     required this.value,
     required this.label,
-    this.color,
   });
 }
 
@@ -42,7 +40,7 @@ class ScrollableSelectionBar<T> extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             child: Container(
               padding: const EdgeInsets.only(left: 16, right: 8, top: 8, bottom: 8),
-              child: Icon(Icons.sort, size: 22, color: colorScheme.outline),
+              child: Icon(Icons.sort, color: colorScheme.onSurfaceVariant),
             ),
           ),
         ],
@@ -60,37 +58,15 @@ class ScrollableSelectionBar<T> extends StatelessWidget {
               itemBuilder: (context, index) {
                 final item = items[index];
                 final isSelected = selectedValue == item.value;
-                final statusColor = item.color ?? colorScheme.outline;
-
                 return Padding(
                   padding: const EdgeInsets.only(right: 6),
                   child: ChoiceChip(
-                    label: Text(
-                      item.label,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                        color: isSelected ? statusColor : null,
-                      ),
-                    ),
+                    label: Text(item.label),
                     selected: isSelected,
                     onSelected: (_) {
                       HapticFeedback.lightImpact();
                       onSelected(item.value);
                     },
-                    showCheckmark: false,
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    backgroundColor: Colors.transparent,
-                    selectedColor: statusColor.withValues(alpha: 0.15),
-                    side: BorderSide(
-                      color: isSelected 
-                          ? statusColor.withValues(alpha: 0.4) 
-                          : colorScheme.outlineVariant.withValues(alpha: 0.2),
-                      width: 1,
-                    ),
                   ),
                 );
               },

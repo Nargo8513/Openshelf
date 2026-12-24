@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:drift/native.dart';
+import 'package:openshelf/theme/app_theme.dart';
 import 'package:openshelf/controllers/database_provider.dart';
 import 'package:openshelf/controllers/shared_prefs_provider.dart';
 import 'package:openshelf/services/database.dart';
@@ -32,6 +33,7 @@ void main() {
         sharedPrefsProvider.overrideWithValue(prefs),
       ],
       child: MaterialApp(
+        theme: AppTheme.light(const Color(0xFFF57C00)),
         localizationsDelegates: const [
           AppLocalizations.delegate,
           GlobalMaterialLocalizations.delegate,

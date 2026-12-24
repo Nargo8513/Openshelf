@@ -54,7 +54,7 @@ class GameRecordsView extends ConsumerWidget {
                             coverUrl: r.game.book.coverUrl,
                             width: 48,
                             height: 48,
-                            borderRadius: BorderRadius.circular(6)),
+                            borderRadius: BorderRadius.circular(8)),
                         title: Text(r.game.book.title, maxLines: 2, overflow: TextOverflow.ellipsis),
                         subtitle: r.best == null
                             ? null

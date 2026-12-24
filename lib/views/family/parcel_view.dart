@@ -248,7 +248,7 @@ class _ParcelViewState extends ConsumerState<ParcelView> with TickerProviderStat
                               _ => _t('Presque…', 'Nearly…'),
                             },
                             textAlign: TextAlign.center,
-                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+                            style: theme.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w500)),
                         const SizedBox(height: 12),
                         // A clue per tear, kept on screen.
                         for (final clue in clues.take(_torn))
@@ -299,7 +299,7 @@ class _ParcelViewState extends ConsumerState<ParcelView> with TickerProviderStat
       const SizedBox(height: 24),
       Text(parcel.title,
           textAlign: TextAlign.center,
-          style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold)),
+          style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w500)),
       if (author.isNotEmpty) Text(author, textAlign: TextAlign.center),
       const SizedBox(height: 16),
       Text(

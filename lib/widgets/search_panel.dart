@@ -6,6 +6,7 @@ import '../models/search_filters.dart';
 import '../services/database.dart';
 import '../l10n/l10n_extension.dart';
 import 'entity_selector_grid.dart';
+import 'search_box.dart';
 import 'search_filters_components.dart';
 import '../models/extensions/media_type_ext.dart';
 
@@ -129,11 +130,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
         }
       },
       child: Container(
-        decoration: BoxDecoration(
-          color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
-        ),
+        decoration: SearchBox.decorationOf(context),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -167,40 +164,21 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
 
             if (widget.filters.mode == SearchMode.basic) ...[
               // Search Bar (Stage 1)
-              SizedBox(
-                height: 48,
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    const SizedBox(width: 12),
-                    Icon(Icons.search, size: 18, color: colorScheme.primary),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: TextField(
-                        controller: _queryCtrl,
-                        autofocus: widget.filters.query.isEmpty,
-                        onChanged: _updateQuery,
-                        textAlignVertical: TextAlignVertical.center,
-                        style: textTheme.bodyMedium?.copyWith(fontSize: 13),
-                        decoration: InputDecoration(
-                          hintText: context.l10n.bookSearchHint,
-                          hintStyle: textTheme.bodySmall?.copyWith(color: colorScheme.onSurface.withValues(alpha: 0.38)),
-                          border: InputBorder.none,
-                          isDense: true,
-                          contentPadding: EdgeInsets.zero,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      icon: const Icon(Icons.tune, size: 20),
-                      tooltip: context.l10n.searchModeAdvanced,
-                      onPressed: () => _handleModeTap(SearchMode.advanced),
-                    ),
-                    _close(context),
-                  ],
-                ),
+              SearchBox(
+                controller: _queryCtrl,
+                hint: context.l10n.bookSearchHint,
+                autofocus: widget.filters.query.isEmpty,
+                onChanged: _updateQuery,
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.tune, size: 20),
+                    tooltip: context.l10n.searchModeAdvanced,
+                    onPressed: () => _handleModeTap(SearchMode.advanced),
+                  ),
+                  _close(context),
+                ],
               ),
-              
+
               // Chips (Stage 2 mostly, but can show in 1 if filters active)
               if (widget.filters.tags.isNotEmpty || widget.filters.status != null || widget.filters.imprints.isNotEmpty || widget.filters.collections.isNotEmpty || widget.filters.author.isNotEmpty || widget.filters.publisher.isNotEmpty || widget.filters.isbn.isNotEmpty || widget.filters.language.isNotEmpty || widget.filters.format != null || widget.filters.mediaType != null || widget.filters.ownership != null)
                 Padding(
@@ -308,7 +286,7 @@ class _SearchPanelState extends ConsumerState<SearchPanel> with SingleTickerProv
                 labelStyle: textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold),
                 unselectedLabelStyle: textTheme.labelSmall,
                 labelColor: colorScheme.primary,
-                unselectedLabelColor: colorScheme.onSurface.withValues(alpha: 0.38),
+                unselectedLabelColor: colorScheme.onSurfaceVariant,
                 indicatorColor: colorScheme.primary,
                 dividerColor: Colors.transparent,
                 padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -564,9 +542,8 @@ class _ModeButton extends StatelessWidget {
           height: 32,
           alignment: Alignment.center,
           decoration: BoxDecoration(
-            color: isActive ? colorScheme.primary : Colors.transparent,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: isActive ? colorScheme.primary : colorScheme.outlineVariant.withValues(alpha: 0.5)),
+            color: isActive ? colorScheme.primary : colorScheme.surface,
+            borderRadius: BorderRadius.circular(16),
           ),
           child: Text(
             label,

@@ -255,7 +255,7 @@ class _ShelfFormSheetState extends ConsumerState<ShelfFormSheet> with SingleTick
                 Expanded(
                   child: Text(
                     widget.existing == null ? context.l10n.shelfFormNew : context.l10n.shelfOptionEdit, 
-                    style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold), 
+                    style: Theme.of(context).textTheme.headlineSmall, 
                     overflow: TextOverflow.visible, 
                     maxLines: 1
                   ),
@@ -275,7 +275,6 @@ class _ShelfFormSheetState extends ConsumerState<ShelfFormSheet> with SingleTick
               controller: _nameCtrl, 
               decoration: InputDecoration(
                 labelText: context.l10n.shelfFormNameLabel, 
-                border: const OutlineInputBorder(),
                 floatingLabelBehavior: FloatingLabelBehavior.always,
               ),
             ),

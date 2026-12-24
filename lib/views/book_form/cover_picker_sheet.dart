@@ -6,6 +6,7 @@ import '../../controllers/app_settings_controller.dart';
 import '../../services/book_search_service.dart';
 import '../../services/cover_service.dart';
 import '../../l10n/l10n_extension.dart';
+import '../../widgets/sheet_handle.dart';
 
 /// Modal sheet that allows users to pick an alternative cover image from online sources.
 class CoverPickerSheet extends ConsumerStatefulWidget {
@@ -191,17 +192,7 @@ class _CoverPickerSheetState extends ConsumerState<CoverPickerSheet> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Column(
               children: [
-                Center(
-                  child: Container(
-                    width: 40,
-                    height: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: colorScheme.outlineVariant,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
+                const SheetHandle(below: 16),
                 Row(
                   children: [
                     Expanded(

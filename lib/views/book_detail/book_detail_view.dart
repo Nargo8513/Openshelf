@@ -96,9 +96,6 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) => Container(
         padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: SegmentedPagePicker(
@@ -159,9 +156,6 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold> {
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) => Container(
         padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: SegmentedTimePicker(
@@ -303,7 +297,6 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold> {
                         labelText: ctx.l10n.mixedStartPage,
                         helperText: suggestion.isNotEmpty ? ctx.l10n.mixedSuggested : null,
                         prefixIcon: const Icon(Icons.menu_book_outlined),
-                        border: const OutlineInputBorder(),
                       ),
                       onChanged: (_) => setDialogState(() {}),
                       validator: (v) => parseStart(v ?? '') == null ? ctx.l10n.mixedInvalidPage : null,
@@ -352,9 +345,6 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) => Padding(
         padding: EdgeInsets.fromLTRB(24, 24, 24, MediaQuery.of(ctx).viewInsets.bottom + 24),
         child: Column(
@@ -364,7 +354,7 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold> {
             Text(
               context.l10n.bookDetailNotesTitle,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w500,
               ),
             ),
             const SizedBox(height: 16),
@@ -374,7 +364,6 @@ class _BookDetailScaffoldState extends ConsumerState<_BookDetailScaffold> {
               autofocus: true,
               decoration: InputDecoration(
                 hintText: context.l10n.bookDetailNotesHint,
-                border: const OutlineInputBorder(),
               ),
             ),
             const SizedBox(height: 16),

@@ -138,7 +138,7 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
             ),
             const SizedBox(height: 12),
             Wrap(
-              spacing: 8,
+              spacing: 8, runSpacing: 8,
               children: [
                 FilledButton.tonal(
                     onPressed: _title.text.trim().isEmpty ? null : _search,

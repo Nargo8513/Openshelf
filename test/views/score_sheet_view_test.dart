@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:openshelf/theme/app_theme.dart';
 import 'package:openshelf/controllers/shared_prefs_provider.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/views/family/score_scenery.dart';
@@ -37,6 +38,7 @@ void main() {
     await tester.pumpWidget(ProviderScope(
       overrides: [sharedPrefsProvider.overrideWithValue(prefs)],
       child: MaterialApp(
+        theme: AppTheme.light(const Color(0xFFF57C00)),
         locale: const Locale('fr'),
         localizationsDelegates: GlobalMaterialLocalizations.delegates,
         supportedLocales: const [Locale('fr')],

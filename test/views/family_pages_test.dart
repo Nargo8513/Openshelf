@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:openshelf/theme/app_theme.dart';
 import 'package:openshelf/controllers/database_provider.dart';
 import 'package:openshelf/controllers/family_library_controller.dart';
 import 'package:openshelf/controllers/shared_prefs_provider.dart';
@@ -82,6 +83,7 @@ void main() {
       key: UniqueKey(),
       overrides: [databaseProvider.overrideWithValue(db), sharedPrefsProvider.overrideWithValue(prefs)],
       child: MaterialApp(
+        theme: AppTheme.light(const Color(0xFFF57C00)),
         locale: const Locale('fr'),
         localizationsDelegates: const [
           AppLocalizations.delegate,
@@ -293,7 +295,7 @@ void main() {
     expect(find.text('Duel'), findsNothing);
     expect(find.text('Filtres (1)'), findsOneWidget);
     // The draw starts with the same filters.
-    await tester.tap(find.text('On joue à quoi ?'));
+    await tester.tap(find.byTooltip('On joue à quoi ?'));
     await settle(tester);
     await tester.tap(find.text('Tirer un jeu'));
     await settle(tester);
@@ -301,6 +303,8 @@ void main() {
     await tester.tap(find.byType(BackButton));
     await settle(tester);
     await tester.tap(find.byTooltip('Enlever'));
+    await settle(tester);
+    await tester.tap(find.byTooltip('Chercher'));
     await settle(tester);
     await tester.enterText(find.byType(TextField), 'des');
     await settle(tester);

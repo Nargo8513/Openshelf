@@ -40,7 +40,7 @@ class ListeningTile extends ConsumerWidget {
                     ],
                   ),
                   style: theme.textTheme.headlineMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w500,
                     fontSize: 28 * scale,
                   ),
                 ),

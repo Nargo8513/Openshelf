@@ -36,7 +36,7 @@ class PadlockFieldWrapper extends StatelessWidget {
             Text(
               label!,
               style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w500,
                 color: isLocked ? colorScheme.outline : colorScheme.onSurface,
               ),
             ),

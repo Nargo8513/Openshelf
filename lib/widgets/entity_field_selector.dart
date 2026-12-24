@@ -105,7 +105,6 @@ class _EntityFieldSelectorState extends ConsumerState<EntityFieldSelector> {
                     decoration: InputDecoration(
                       labelText: widget.label,
                       prefixIcon: Icon(widget.icon),
-                      border: const OutlineInputBorder(),
                       suffixIcon: (!widget.useSquareButton) ? IconButton(tooltip: familyText(context, 'Ajouter', 'Add'),
                         icon: const Icon(Icons.add),
                         onPressed: () async {

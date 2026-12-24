@@ -164,7 +164,7 @@ class _GoalTileState extends ConsumerState<GoalTile> {
                   child: Text(
                     '${(progress * 100).toInt()}%', 
                     style: TextStyle(
-                      color: theme.colorScheme.primary, 
+                      color: theme.colorScheme.onPrimaryContainer, 
                       fontWeight: FontWeight.bold, 
                       fontSize: 26 * scale,
                     ),
@@ -206,7 +206,7 @@ class _GoalTileState extends ConsumerState<GoalTile> {
                   ),
                 ),
                 SizedBox(width: 4 * scale),
-                Text('${(progress * 100).toInt()}%', style: TextStyle(color: theme.colorScheme.primary, fontWeight: FontWeight.bold, fontSize: 11 * scale)),
+                Text('${(progress * 100).toInt()}%', style: TextStyle(color: theme.colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold, fontSize: 11 * scale)),
               ],
             ),
           ),

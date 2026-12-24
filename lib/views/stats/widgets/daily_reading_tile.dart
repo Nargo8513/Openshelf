@@ -121,7 +121,7 @@ class DailyReadingTile extends ConsumerWidget {
                       show: showLabels,
                       drawHorizontalLine: true,
                       drawVerticalLine: false,
-                      getDrawingHorizontalLine: (val) => const FlLine(color: Colors.white10, strokeWidth: 1),
+                      getDrawingHorizontalLine: (val) => FlLine(color: Theme.of(context).colorScheme.outlineVariant, strokeWidth: 1),
                     ),
                     borderData: FlBorderData(show: false),
                   ),

@@ -64,7 +64,7 @@ class CollectionListTile extends ConsumerWidget {
                             child: Text(
                               collection.name,
                               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w500,
                                 fontSize: 15,
                               ),
                             ),

@@ -373,7 +373,7 @@ class _AdvancedPaginationViewState extends State<AdvancedPaginationView> {
       children: [
         Icon(icon, size: 16, color: Theme.of(context).colorScheme.primary),
         const SizedBox(width: 8),
-        Text(title, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+        Text(title, style: Theme.of(context).textTheme.labelSmall?.copyWith(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.onPrimaryContainer)),
       ],
     );
   }
@@ -523,7 +523,6 @@ class _AnchorFieldState extends State<_AnchorField> {
         floatingLabelBehavior: FloatingLabelBehavior.always,
         suffixText: durationUnit,
         prefixIcon: const Icon(Icons.headphones_outlined, size: 18),
-        border: const OutlineInputBorder(),
       ),
       onChanged: (text) {
         if (text.trim().isEmpty) {

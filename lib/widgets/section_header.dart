@@ -17,12 +17,8 @@ class SectionHeader extends StatelessWidget {
     return Padding(
       padding: padding,
       child: Text(
-        label.toUpperCase(),
-        style: Theme.of(context).textTheme.labelSmall?.copyWith(
-              color: colorScheme.primary,
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.2,
-            ),
+        label,
+        style: Theme.of(context).textTheme.titleSmall?.copyWith(color: colorScheme.onPrimaryContainer),
       ),
     );
   }

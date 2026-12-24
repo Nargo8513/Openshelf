@@ -73,9 +73,6 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (ctx) => ShelfFormSheet(
         initialFilters: buffered,
         onSave: (shelf, tagIds) async {
@@ -192,7 +189,6 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final isFabVisible = ref.watch(fabVisibilityProvider);
     final p = ref.watch(displayPreferencesProvider);
 
@@ -201,13 +197,6 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
       _ShelvesTab.categories: context.l10n.managementCategories,
       _ShelvesTab.imprints: familyText(context, 'Éditeurs', 'Publishers'),
       _ShelvesTab.collections: context.l10n.managementCollections,
-    };
-
-    final sectionColors = {
-      _ShelvesTab.shelves: colorScheme.primary,
-      _ShelvesTab.categories: Colors.blue,
-      _ShelvesTab.imprints: Colors.deepPurple,
-      _ShelvesTab.collections: Colors.teal,
     };
 
     final orderedTabs = p.shelvesSectionOrder
@@ -242,25 +231,15 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: const BackToMore(color: Colors.white),
-        title: Text(
-          context.l10n.shelvesTitle,
-          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            fontFamily: 'Serif',
-            color: Colors.white,
-          ),
-        ),
-        toolbarHeight: 64,
-        backgroundColor: Colors.black,
-        scrolledUnderElevation: 0,
+        leading: const BackToMore(),
+        title: Text(context.l10n.shelvesTitle),
         actions: [
-          BoxedIconButton(
+          HeaderIconButton(
             icon: Icons.settings_outlined,
             tooltip: familyText(context, 'Affichage', 'Display'),
             onPressed: () => ShelvesSettingsMenu.show(context),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 4),
         ],
       ),
       body: Column(
@@ -268,8 +247,7 @@ class _ShelvesScreenState extends ConsumerState<ShelvesScreen> {
           ScrollableSelectionBar<_ShelvesTab>(
             items: orderedTabs.map((tab) => SelectionItem(
               value: tab, 
-              label: sectionLabels[tab] ?? '', 
-              color: sectionColors[tab] ?? colorScheme.primary,
+              label: sectionLabels[tab] ?? '',
             )).toList(),
             selectedValue: _activeTab,
             onSelected: (tab) {

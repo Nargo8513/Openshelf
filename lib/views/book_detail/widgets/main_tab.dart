@@ -420,7 +420,7 @@ class _MarkersAndSegmentsTileState extends State<_MarkersAndSegmentsTile> {
                           text:
                               '${(segmentTotal > 0 ? (currentInSegment / segmentTotal * 100) : 0).toStringAsFixed(0)}%',
                           style: TextStyle(
-                            color: colorScheme.primary,
+                            color: colorScheme.onPrimaryContainer,
                             fontWeight: FontWeight.bold,
                             fontSize: 12,
                           ),
@@ -480,7 +480,7 @@ class _MarkersAndSegmentsTileState extends State<_MarkersAndSegmentsTile> {
                       style: const TextStyle(fontSize: 11)),
                   trailing: Text(
                     '${(length > 0 ? covered / length * 100 : 0).toStringAsFixed(0)}%',
-                    style: TextStyle(color: colorScheme.primary, fontWeight: FontWeight.bold, fontSize: 12),
+                    style: TextStyle(color: colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold, fontSize: 12),
                   ),
                 ),
               ),

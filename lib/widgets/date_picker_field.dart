@@ -35,7 +35,6 @@ class DatePickerField extends StatelessWidget {
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: Icon(icon),
-          border: const OutlineInputBorder(),
           errorText: errorText,
           helperText: helperText,
           helperMaxLines: 3,

@@ -17,9 +17,6 @@ class OwnershipEventSheet extends StatefulWidget {
     return showModalBottomSheet<OwnershipLogData>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => OwnershipEventSheet(entry: entry),
     );
   }
@@ -78,7 +75,7 @@ class _OwnershipEventSheetState extends State<OwnershipEventSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.ownershipHistoryTitle, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
+          Text(l10n.ownershipHistoryTitle, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500)),
           const SizedBox(height: 16),
           OwnershipStatusSelector(
             selected: _type,
@@ -92,7 +89,6 @@ class _OwnershipEventSheetState extends State<OwnershipEventSheet> {
             decoration: InputDecoration(
               labelText: l10n.ownershipEventPerson,
               prefixIcon: const Icon(Icons.person_outline),
-              border: const OutlineInputBorder(),
             ),
           ),
           const SizedBox(height: 12),

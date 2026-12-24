@@ -39,7 +39,7 @@ class PileShelf extends ConsumerWidget {
       author: item.book.author,
       width: height * 2 / 3,
       height: height,
-      borderRadius: BorderRadius.circular(6));
+      borderRadius: BorderRadius.circular(8));
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -116,7 +116,7 @@ class PileShelf extends ConsumerWidget {
                     Expanded(
                       child: Text(t('Ma pile', 'My pile'),
                           style: theme.textTheme.titleMedium
-                              ?.copyWith(color: colors.primary, fontWeight: FontWeight.bold)),
+                              ?.copyWith(color: colors.onPrimaryContainer, fontWeight: FontWeight.bold)),
                     ),
                     Text(t('Tout voir (${pile.length})', 'See all (${pile.length})'), style: theme.textTheme.bodySmall),
                     const Icon(Icons.chevron_right, size: 20),

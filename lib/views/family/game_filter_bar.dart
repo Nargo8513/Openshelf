@@ -45,7 +45,10 @@ class GameFilterBar extends StatelessWidget {
 
   /// Shown on the left of the button.
   final Widget? count;
-  const GameFilterBar({super.key, required this.filter, required this.onChanged, this.count});
+
+  /// Draws a game to play, among those that fit.
+  final VoidCallback? onDraw;
+  const GameFilterBar({super.key, required this.filter, required this.onChanged, this.count, this.onDraw});
 
   @override
   Widget build(BuildContext context) {
@@ -76,6 +79,11 @@ class GameFilterBar extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 0, 8, 0),
           child: Row(children: [
             Expanded(child: count ?? const SizedBox.shrink()),
+            if (onDraw != null)
+              IconButton(
+                  icon: const Icon(Icons.casino_outlined),
+                  tooltip: t('On joue à quoi ?', 'What do we play?'),
+                  onPressed: onDraw),
             TextButton.icon(
               onPressed: () => showModalBottomSheet<void>(
                   context: context,

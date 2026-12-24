@@ -84,19 +84,27 @@ class LibraryGroupingBar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final active = [for (final f in _filters(context, ref)) if (f.chosen != null) f];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SegmentedButton<LibraryGrouping>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: LibraryGrouping.books, label: Text(familyText(context, 'Tout', 'All'))),
-              ButtonSegment(value: LibraryGrouping.collections, label: Text(familyText(context, 'Séries', 'Series'))),
-              ButtonSegment(value: LibraryGrouping.authors, label: Text(familyText(context, 'Auteurs', 'Authors'))),
-            ],
-            selected: {ref.watch(libraryGroupingProvider)},
-            onSelectionChanged: (v) => ref.read(libraryGroupingProvider.notifier).set(v.first),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(children: [
+              for (final (value, label) in [
+                (LibraryGrouping.books, familyText(context, 'Tout', 'All')),
+                (LibraryGrouping.collections, familyText(context, 'Séries', 'Series')),
+                (LibraryGrouping.authors, familyText(context, 'Auteurs', 'Authors')),
+              ])
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(label),
+                    selected: ref.watch(libraryGroupingProvider) == value,
+                    onSelected: (_) => ref.read(libraryGroupingProvider.notifier).set(value),
+                  ),
+                ),
+            ]),
           ),
           Row(
             children: [

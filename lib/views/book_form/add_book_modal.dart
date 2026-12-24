@@ -9,6 +9,7 @@ import '../family/family_add_flow.dart';
 import '../family/here_switch.dart';
 import '../family/loan_flow.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import '../../widgets/sheet_handle.dart';
 
 class AddBookModal extends ConsumerWidget {
   const AddBookModal({super.key});
@@ -17,9 +18,6 @@ class AddBookModal extends ConsumerWidget {
     return showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => const AddBookModal(),
     );
   }
@@ -47,23 +45,11 @@ class AddBookModal extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Handle
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  margin: const EdgeInsets.only(bottom: 20),
-                  decoration: BoxDecoration(
-                    color: Theme.of(context).colorScheme.outlineVariant,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
+              const SheetHandle(below: 20),
 
               Text(
                 context.l10n.addBook,
-                style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 12),
               Row(
@@ -110,7 +96,7 @@ class AddBookModal extends ConsumerWidget {
               Theme(
                 data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
                 child: ExpansionTile(
-                  tilePadding: const EdgeInsets.symmetric(horizontal: 8),
+                  tilePadding: EdgeInsets.zero,
                   title: Text(t('Autres façons d\'ajouter', 'Other ways to add')),
                   children: [
                     for (final (icon, title, subtitle, run) in [
@@ -172,24 +158,12 @@ class _AddOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(vertical: 4, horizontal: 8),
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: colorScheme.primaryContainer,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(icon, color: colorScheme.onPrimaryContainer),
-      ),
-      title: Text(
-        title,
-        style: const TextStyle(fontWeight: FontWeight.w600),
-      ),
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(title),
       subtitle: Text(subtitle),
-      trailing: Icon(Icons.chevron_right, color: colorScheme.outline),
+      trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
     );
   }

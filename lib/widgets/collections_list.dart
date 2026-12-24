@@ -78,7 +78,6 @@ class CollectionsList extends ConsumerWidget {
   void _showTagOptions(BuildContext context, WidgetRef ref, Tag tag) {
     showModalBottomSheet(
       context: context,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,

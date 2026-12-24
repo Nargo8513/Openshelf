@@ -343,7 +343,6 @@ class _BookFormViewState extends ConsumerState<BookFormView>
           keyboardType: TextInputType.url,
           decoration: InputDecoration(
             hintText: l10n.coverUrlHint,
-            border: const OutlineInputBorder(),
           ),
           onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
         ),
@@ -394,9 +393,6 @@ class _BookFormViewState extends ConsumerState<BookFormView>
     await showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => CoverPickerSheet(
         isbn: _isbnCtrl.text.trim().isEmpty ? null : _isbnCtrl.text.trim(),
         title: _titleCtrl.text.trim().isEmpty ? null : _titleCtrl.text.trim(),

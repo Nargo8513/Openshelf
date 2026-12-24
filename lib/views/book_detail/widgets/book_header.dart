@@ -59,8 +59,7 @@ class BookHeader extends StatelessWidget {
                   Text(
                     book.title,
                     style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      fontFamily: 'Serif',
+                      fontWeight: FontWeight.w500,
                     ),
                     maxLines: 4,
                     overflow: TextOverflow.ellipsis,

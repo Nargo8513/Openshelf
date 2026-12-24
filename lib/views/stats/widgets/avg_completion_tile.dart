@@ -54,7 +54,7 @@ class AvgCompletionTimeTile extends ConsumerWidget {
                       avg.toString(),
                       style: Theme.of(context).textTheme.displaySmall?.copyWith(
                         fontWeight: FontWeight.bold,
-                        color: Theme.of(context).colorScheme.primary,
+                        color: Theme.of(context).colorScheme.onPrimaryContainer,
                       ),
                     ),
                     Text(

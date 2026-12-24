@@ -5,6 +5,7 @@ import '../../../l10n/l10n_extension.dart';
 import '../../../controllers/reading_session_controller.dart';
 import '../../../controllers/audiobook_info_provider.dart';
 import '../../../utils/time_map.dart';
+import '../../../widgets/sheet_handle.dart';
 
 class NewReadingBottomSheet extends ConsumerStatefulWidget {
   final Book book;
@@ -66,16 +67,7 @@ class _NewReadingBottomSheetState extends ConsumerState<NewReadingBottomSheet> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
+          const SheetHandle(below: 0),
           const SizedBox(height: 24),
           Row(
             children: [
@@ -99,9 +91,7 @@ class _NewReadingBottomSheetState extends ConsumerState<NewReadingBottomSheet> {
                   children: [
                     Text(
                       context.l10n.bookDetailStartNewReadingTitle,
-                      style: textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                      style: textTheme.headlineSmall,
                     ),
                     Text(
                       widget.book.title,

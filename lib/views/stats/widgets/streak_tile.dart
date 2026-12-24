@@ -27,7 +27,7 @@ class StreakTile extends ConsumerWidget {
               Text(
                 streakAsync.maybeWhen(data: (v) => v.toString(), orElse: () => '...'), 
                 style: theme.textTheme.headlineMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+                  fontWeight: FontWeight.w500,
                   fontSize: 28 * scale,
                 )
               ),

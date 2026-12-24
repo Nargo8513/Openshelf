@@ -296,7 +296,6 @@ class BulkDetailsTab extends ConsumerWidget {
                               ),
                               contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
                               isDense: true,
-                              border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
                             ),
                             keyboardType: TextInputType.number,
                             controller: TextEditingController(text: number?.toString() ?? '')

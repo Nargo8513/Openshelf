@@ -211,7 +211,7 @@ class _ReadListContentState extends State<_ReadListContent> {
                       color: Colors.white.withValues(alpha: 0.05),
                       borderRadius: BorderRadius.circular(4),
                     ),
-                    child: const Icon(Icons.book, size: 14, color: Colors.white24),
+                    child: Icon(Icons.book, size: 14, color: Theme.of(context).colorScheme.outline),
                   ),
                 const SizedBox(width: 10),
                 Expanded(

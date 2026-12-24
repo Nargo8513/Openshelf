@@ -135,7 +135,7 @@ class RecordDetails extends ConsumerWidget {
                                 Text(
                                   h.sections!.join(' • '),
                                   style: TextStyle(
-                                    color: colorScheme.primary.withValues(alpha: 0.8),
+                                    color: colorScheme.onPrimaryContainer.withValues(alpha: 0.8),
                                     fontSize: 11,
                                     fontStyle: FontStyle.italic,
                                   ),
@@ -196,7 +196,7 @@ class RecordDetails extends ConsumerWidget {
                                   Text(
                                     item.personName!,
                                     style: TextStyle(
-                                      color: colorScheme.primary.withValues(alpha: 0.8),
+                                      color: colorScheme.onPrimaryContainer.withValues(alpha: 0.8),
                                       fontSize: 11,
                                     ),
                                   ),

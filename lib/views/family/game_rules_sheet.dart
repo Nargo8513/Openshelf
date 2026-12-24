@@ -41,7 +41,7 @@ Future<void> showGameRules(BuildContext context, ScoreSheet sheet, String title)
                 if (sheet == ScoreSheet.akropolis) const AkropolisGuide(),
                 for (final part in french ? rules.fr : rules.en) ...[
                   const SizedBox(height: 16),
-                  Text(part.title, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary)),
+                  Text(part.title, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.onPrimaryContainer)),
                   for (final line in part.text.split('\n'))
                     Padding(padding: const EdgeInsets.only(top: 4), child: Text(line)),
                 ],

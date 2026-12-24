@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../l10n/l10n_extension.dart';
-import '../views/book_form/add_book_modal.dart';
 import '../views/family/add_scan_view.dart' show scanAndAdd;
 
 /// A reusable FloatingActionButton that handles adding books or other entities.
@@ -34,36 +33,18 @@ class AddEntityFab extends StatelessWidget {
                 },
                 child: const Icon(Icons.add),
               )
-            // Scanning is by far the most used way to add something.
-            : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  FloatingActionButton.small(
-                    heroTag: null,
-                    tooltip: context.l10n.addBook,
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      _showAddBookModal(context);
-                    },
-                    child: const Icon(Icons.add),
-                  ),
-                  const SizedBox(width: 12),
-                  FloatingActionButton(
-                    heroTag: null,
-                    tooltip: context.l10n.scanBarcode,
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      scanAndAdd(Navigator.of(context, rootNavigator: true));
-                    },
-                    child: const Icon(Icons.qr_code_scanner),
-                  ),
-                ],
+            // Scanning is by far the most used way to add something; the others
+            // are behind the + of the header.
+            : FloatingActionButton(
+                heroTag: null,
+                tooltip: context.l10n.scanBarcode,
+                onPressed: () {
+                  HapticFeedback.lightImpact();
+                  scanAndAdd(Navigator.of(context, rootNavigator: true));
+                },
+                child: const Icon(Icons.qr_code_scanner),
               ),
       ),
     );
-  }
-
-  void _showAddBookModal(BuildContext context) {
-    AddBookModal.show(context);
   }
 }

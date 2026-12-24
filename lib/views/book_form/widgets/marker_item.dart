@@ -110,8 +110,7 @@ class _MarkerItemState extends State<MarkerItem> {
                       labelText: widget.timeMode
                           ? context.l10n.audioAnchorMarker
                           : (widget.useVisual ? context.l10n.paginationVisualPage : context.l10n.paginationStartPhysical),
-                      isDense: true, 
-                      border: const OutlineInputBorder(), 
+                      isDense: true,  
                       hintText: widget.timeMode ? 'hh:mm' : context.l10n.paginationVisualPageHint,
                       suffixText: widget.timeMode ? durationUnit : null,
                     ),

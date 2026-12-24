@@ -8,6 +8,7 @@ import '../../family/bgg_widgets.dart';
 import '../../family/complete_records.dart';
 import '../widgets/section_header.dart';
 import 'family_section.dart' show familyText;
+import '../../../widgets/sheet_handle.dart';
 
 class SearchSection extends ConsumerWidget {
   const SearchSection({super.key});
@@ -193,9 +194,6 @@ class _GoogleBooksApiKeyCardState extends State<_GoogleBooksApiKeyCard> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (context) => DraggableScrollableSheet(
         expand: false,
         initialChildSize: 0.55,
@@ -204,21 +202,11 @@ class _GoogleBooksApiKeyCardState extends State<_GoogleBooksApiKeyCard> {
           controller: scroll,
           padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 4,
-                margin: const EdgeInsets.only(bottom: 20),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.outlineVariant,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
+            const SheetHandle(below: 20),
             Text(
               context.l10n.settingsApiKeyInstructionsTitle,
               style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w500,
               ),
             ),
             const SizedBox(height: 16),
@@ -294,7 +282,6 @@ class _GoogleBooksApiKeyCardState extends State<_GoogleBooksApiKeyCard> {
               obscureText: _obscure,
               decoration: InputDecoration(
                 hintText: context.l10n.settingsApiKeyHint,
-                border: const OutlineInputBorder(),
                 prefixIcon: const Icon(Icons.vpn_key_outlined),
                 suffixIcon: Row(
                   mainAxisSize: MainAxisSize.min,

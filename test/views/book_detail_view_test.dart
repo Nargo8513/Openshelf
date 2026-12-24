@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:drift/native.dart';
+import 'package:openshelf/theme/app_theme.dart';
 import 'package:openshelf/services/database.dart';
 import 'package:openshelf/controllers/database_provider.dart';
 import 'package:openshelf/controllers/books_controller.dart';
@@ -29,6 +30,7 @@ void main() {
           bookByIdProvider(1).overrideWith((ref) => Stream.value(testBook)),
         ],
         child: MaterialApp(
+          theme: AppTheme.light(const Color(0xFFF57C00)),
           localizationsDelegates: const [
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,
@@ -58,6 +60,7 @@ void main() {
           bookByIdProvider(1).overrideWith((ref) => Stream.value(testBook)),
         ],
         child: MaterialApp(
+          theme: AppTheme.light(const Color(0xFFF57C00)),
           localizationsDelegates: const [
             AppLocalizations.delegate,
             GlobalMaterialLocalizations.delegate,

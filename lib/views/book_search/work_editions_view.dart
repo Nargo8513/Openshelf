@@ -193,7 +193,7 @@ class _WorkEditionsViewState extends ConsumerState<WorkEditionsView> {
                       Text(
                         widget.workResult.title,
                         style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
+                          fontWeight: FontWeight.w500,
                         ),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,

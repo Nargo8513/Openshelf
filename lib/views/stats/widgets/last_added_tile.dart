@@ -100,8 +100,8 @@ class _LastAddedTileState extends ConsumerState<LastAddedTile> {
           else
             Container(
               width: 40, height: 60, 
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(4)),
-              child: const Icon(Icons.book, size: 20, color: Colors.white24),
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(4)),
+              child: Icon(Icons.book, size: 20, color: Theme.of(context).colorScheme.outline),
             ),
           const SizedBox(width: 12),
           Expanded(
@@ -161,8 +161,8 @@ class _LastAddedTileState extends ConsumerState<LastAddedTile> {
           else
             Container(
               width: coverWidth, height: coverHeight, 
-              decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.05), borderRadius: BorderRadius.circular(4)),
-              child: const Icon(Icons.book, size: 24, color: Colors.white24),
+              decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(4)),
+              child: Icon(Icons.book, size: 24, color: Theme.of(context).colorScheme.outline),
             ),
           const SizedBox(height: 4),
           SizedBox(

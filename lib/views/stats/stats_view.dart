@@ -78,20 +78,11 @@ class _StatsViewState extends ConsumerState<StatsView> {
   Widget build(BuildContext context) {
     final widgetsAsync = ref.watch(statsWidgetsProvider);
     final isFabVisible = ref.watch(fabVisibilityProvider);
-    final theme = Theme.of(context);
 
     return Scaffold(
       appBar: AppBar(
         leading: const BackToMore(),
-        title: Text(
-          context.l10n.navStats,
-          style: theme.textTheme.headlineMedium?.copyWith(
-            fontWeight: FontWeight.bold,
-            fontFamily: 'Serif',
-          ),
-        ),
-        toolbarHeight: 64,
-        scrolledUnderElevation: 0,
+        title: Text(context.l10n.navStats),
         actions: [
           IconButton(
             icon: Icon(_isEditing ? Icons.check : Icons.edit_outlined),
@@ -211,9 +202,6 @@ class _StatsViewState extends ConsumerState<StatsView> {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-      ),
       builder: (_) => const _AddWidgetSheet(),
     );
   }
@@ -244,7 +232,7 @@ class _StatTile extends ConsumerWidget {
             color: Theme.of(context).colorScheme.surfaceContainerLow,
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-              color: isEditing ? Colors.grey[800]! : Colors.transparent,
+              color: isEditing ? Theme.of(context).colorScheme.outlineVariant : Colors.transparent,
               width: 2,
             ),
           ),
@@ -365,7 +353,7 @@ class _AddWidgetSheet extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(context.l10n.statsAddWidgetTitle, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold)),
+          child: Text(context.l10n.statsAddWidgetTitle, style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w500)),
         ),
         Flexible(
           child: ListView(
@@ -404,7 +392,7 @@ class _AddWidgetSheet extends ConsumerWidget {
       subtitle: Text(sub),
       trailing: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-        decoration: BoxDecoration(color: Colors.grey[900], borderRadius: BorderRadius.circular(4)),
+        decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(4)),
         child: Text(size == StatWidgetSize.s1x1 ? '½' : (size == StatWidgetSize.s2x2 ? '▢' : '—'), style: const TextStyle(fontSize: 10, color: Colors.grey)),
       ),
       onTap: () async {

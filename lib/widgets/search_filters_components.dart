@@ -8,6 +8,7 @@ import 'filter_grid_box.dart';
 import 'entity_selector_grid.dart';
 import '../models/extensions/media_type_ext.dart';
 import '../views/settings/sections/family_section.dart' show familyText;
+import 'section_header.dart';
 
 class FilterTextField extends StatelessWidget {
   final TextEditingController controller;
@@ -30,14 +31,10 @@ class FilterTextField extends StatelessWidget {
       style: const TextStyle(fontSize: 12),
       decoration: InputDecoration(
         hintText: hint,
-        hintStyle: TextStyle(fontSize: 12, color: colorScheme.onSurface.withValues(alpha: 0.38)),
+        hintStyle: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant),
+        // The panel around it already has the grey of the other fields.
+        fillColor: colorScheme.surface,
         isDense: true,
-        filled: true,
-        fillColor: colorScheme.primary.withValues(alpha: 0.05),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(8),
-          borderSide: BorderSide.none,
-        ),
         contentPadding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
       ),
     );
@@ -66,14 +63,14 @@ class FilterDateSelector extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+        Text(label, style: TextStyle(fontSize: 12, color: colorScheme.onSurfaceVariant)),
         const SizedBox(height: 4),
         Container(
           height: 32,
           padding: const EdgeInsets.only(left: 8),
           decoration: BoxDecoration(
-            color: colorScheme.primary.withValues(alpha: 0.05),
-            borderRadius: BorderRadius.circular(8),
+            color: colorScheme.surface,
+            borderRadius: BorderRadius.circular(12),
           ),
           child: Row(
             children: [
@@ -108,8 +105,8 @@ class FilterDateSelector extends StatelessWidget {
                   height: 32,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: colorScheme.primary.withValues(alpha: 0.1),
-                    borderRadius: const BorderRadius.horizontal(right: Radius.circular(8)),
+                    color: colorScheme.primaryContainer,
+                    borderRadius: const BorderRadius.horizontal(right: Radius.circular(12)),
                   ),
                   child: Text(
                     switch (operator) {
@@ -119,7 +116,7 @@ class FilterDateSelector extends StatelessWidget {
                       _ => "=",
                     },
                     style: TextStyle(
-                      color: colorScheme.primary,
+                      color: colorScheme.onPrimaryContainer,
                       fontWeight: FontWeight.bold,
                       fontSize: 14,
                     ),
@@ -261,28 +258,8 @@ class _SectionHeader extends StatelessWidget {
   const _SectionHeader({required this.label});
 
   @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8, top: 4),
-      child: Row(
-        children: [
-          Text(
-            label.toUpperCase(),
-            style: textTheme.labelSmall?.copyWith(
-              color: colorScheme.primary.withValues(alpha: 0.7),
-              fontWeight: FontWeight.bold,
-              letterSpacing: 1.1,
-              fontSize: 9,
-            ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(child: Divider(color: colorScheme.primary.withValues(alpha: 0.1), height: 1)),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) =>
+      SectionHeader(label: label, padding: const EdgeInsets.only(bottom: 8, top: 4));
 }
 
 class BooleanQueryPanel extends StatelessWidget {
@@ -542,7 +519,6 @@ class ValueEditor extends ConsumerWidget {
           hintText: '...',
           isDense: true,
           contentPadding: const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
-          border: OutlineInputBorder(borderRadius: BorderRadius.circular(6)),
         ),
         controller: TextEditingController(text: condition.value?.toString() ?? '')..selection = TextSelection.collapsed(offset: (condition.value?.toString() ?? '').length),
       ),

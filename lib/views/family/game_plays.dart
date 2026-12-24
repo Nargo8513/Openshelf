@@ -87,7 +87,7 @@ class GamePlays extends ConsumerWidget {
         Text(plays.isEmpty ? t('Parties', 'Plays') : t('Parties (${plays.length})', 'Plays (${plays.length})'),
             style: Theme.of(context).textTheme.titleMedium),
         for (final play in plays.take(3)) _PlayTile(play),
-        Wrap(spacing: 8, children: [
+        Wrap(spacing: 8, runSpacing: 8, children: [
           OutlinedButton.icon(
               onPressed: () => _add(context, ref),
               icon: const Icon(Icons.add),

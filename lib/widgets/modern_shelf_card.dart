@@ -104,7 +104,7 @@ class ModernShelfCard extends ConsumerWidget {
                                 color: Colors.transparent,
                                 child: Text(
                                   displayName,
-                                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+                                  style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500),
                                 ),
                               ),
                             ),
@@ -151,7 +151,7 @@ class _SummaryDisplay extends ConsumerWidget {
             spacing: 4,
             children: tags.map((t) => Text(
               '#$t',
-              style: TextStyle(fontSize: 10, color: colorScheme.primary, fontWeight: FontWeight.bold),
+              style: TextStyle(fontSize: 10, color: colorScheme.onPrimaryContainer, fontWeight: FontWeight.bold),
             )).toList(),
           );
         }

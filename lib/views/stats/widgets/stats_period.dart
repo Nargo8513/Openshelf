@@ -134,13 +134,13 @@ class PeriodNumberTile extends StatelessWidget {
                 alignment: Alignment.centerLeft,
                 child: Text(
                   value,
-                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.bold, fontSize: 28 * scale),
+                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w500, fontSize: 28 * scale),
                 ),
               ),
               Text(caption, style: small, maxLines: 1, overflow: TextOverflow.ellipsis),
               Text(
                 period.label(context),
-                style: small?.copyWith(color: theme.colorScheme.primary.withValues(alpha: 0.8)),
+                style: small?.copyWith(color: theme.colorScheme.onPrimaryContainer.withValues(alpha: 0.8)),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),

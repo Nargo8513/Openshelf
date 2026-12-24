@@ -184,7 +184,7 @@ class _CurrentBookTileState extends ConsumerState<CurrentBookTile> {
             Container(
               width: 45 * scale, 
               height: 68 * scale, 
-              color: Colors.grey[800], 
+              color: Theme.of(context).colorScheme.surfaceContainerHighest, 
               child: Icon(Icons.book, color: Colors.white24, size: 24 * scale)
             ),
           SizedBox(width: 12 * scale),

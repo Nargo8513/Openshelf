@@ -107,10 +107,10 @@ class RecordPage extends ConsumerWidget {
         ),
       if (read && !game && book.finishedAt != null)
         Text(t('Lu le ${formatDay(context, book.finishedAt!)}', 'Read on ${formatDay(context, book.finishedAt!)}'),
-            style: TextStyle(color: colors.primary)),
+            style: TextStyle(color: colors.onPrimaryContainer)),
       if (reading && book.startedAt != null)
         Text(t('En cours depuis le ${formatDay(context, book.startedAt!)}', 'Reading since ${formatDay(context, book.startedAt!)}'),
-            style: TextStyle(color: colors.primary)),
+            style: TextStyle(color: colors.onPrimaryContainer)),
       if (book.status == ReadingStatus.abandoned) Text(t('Abandonné', 'Given up'), style: quiet),
       if (item?.forSale ?? false) Text(t('À vendre', 'To sell'), style: quiet),
       if (item?.isPrivate ?? false)
@@ -402,7 +402,7 @@ class RecordPage extends ConsumerWidget {
                         style: Theme.of(context)
                             .textTheme
                             .titleSmall
-                            ?.copyWith(color: Theme.of(context).colorScheme.primary)),
+                            ?.copyWith(color: Theme.of(context).colorScheme.onPrimaryContainer)),
                   ),
                   for (final action in actions)
                     ListTile(
@@ -501,12 +501,8 @@ class RecordButton extends StatelessWidget {
             ? colors.primaryContainer
             : filled
                 ? colors.secondaryContainer
-                : Colors.transparent,
-        shape: RoundedRectangleBorder(
-            side: filled
-                ? BorderSide.none
-                : BorderSide(color: selected ? colors.primary : colors.outlineVariant),
-            borderRadius: BorderRadius.circular(12)),
+                : colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(16),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,

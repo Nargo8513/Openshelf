@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../theme/app_theme.dart';
 import 'book_cover.dart';
 
 /// A unified, reusable grid box for selection criteria (Categories, Imprints, Collections).
@@ -29,21 +30,16 @@ class FilterGridBox extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final baseColor = color ?? Colors.white70;
-    final hasColor = color != null;
-
-    // Determine colors based on category aesthetic (hasColor) vs generic aesthetic
-    final Color bgColor = isSelected 
-        ? (hasColor ? baseColor.withValues(alpha: 0.35) : Colors.white.withValues(alpha: 0.2))
-        : (hasColor ? baseColor.withValues(alpha: 0.15) : Colors.white.withValues(alpha: 0.05));
-        
-    final Color borderColor = isSelected 
-        ? (hasColor ? baseColor.withValues(alpha: 0.7) : Colors.white.withValues(alpha: 0.5))
-        : (hasColor ? baseColor.withValues(alpha: 0.3) : Colors.white10);
-        
-    final Color textColor = isSelected 
-        ? Colors.white 
-        : (hasColor ? baseColor : Colors.white60);
+    final colors = Theme.of(context).colorScheme;
+    final own = color;
+    final Color bgColor = isSelected
+        ? (own?.withValues(alpha: 0.35) ?? colors.primary)
+        : (own ?? colors.onSurface).withValues(alpha: own == null ? 0.06 : 0.15);
+    final Color textColor = isSelected && own == null
+        ? colors.onPrimary
+        : own == null
+            ? colors.onSurface
+            : AppTheme.readable(own, Color.alphaBlend(bgColor, colors.surface), 4.5);
 
     return IntrinsicWidth(
       child: InkWell(
@@ -56,7 +52,6 @@ class FilterGridBox extends StatelessWidget {
           decoration: BoxDecoration(
             color: bgColor,
             borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: borderColor, width: 1),
           ),
           child: Row(
             mainAxisSize: MainAxisSize.min,
@@ -72,9 +67,9 @@ class FilterGridBox extends StatelessWidget {
                         width: 24,
                         height: 24,
                         fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => _initialsPlaceholder(label),
+                        errorBuilder: (context, error, stackTrace) => _initialsPlaceholder(colors, label),
                       )
-                    : _initialsPlaceholder(label),
+                    : _initialsPlaceholder(colors, label),
                 ),
                 const SizedBox(width: 8),
               ],
@@ -98,7 +93,7 @@ class FilterGridBox extends StatelessWidget {
     );
   }
 
-  Widget _initialsPlaceholder(String name) {
+  Widget _initialsPlaceholder(ColorScheme colors, String name) {
     final initials = name
         .trim()
         .split(RegExp(r'\s+'))
@@ -112,12 +107,12 @@ class FilterGridBox extends StatelessWidget {
       height: 24,
       alignment: Alignment.center,
       decoration: BoxDecoration(
-        color: Colors.white10,
+        color: colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
         initials,
-        style: const TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: Colors.white38),
+        style: TextStyle(fontSize: 9, fontWeight: FontWeight.bold, color: colors.onSurfaceVariant),
       ),
     );
   }

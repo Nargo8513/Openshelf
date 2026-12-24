@@ -6,6 +6,7 @@ import '../models/display_preferences.dart';
 import '../l10n/l10n_extension.dart';
 import '../views/family/sync_status.dart' show SyncAlert;
 import '../views/settings/sections/family_section.dart' show familyText;
+import '../views/book_form/add_book_modal.dart';
 import '../views/family/here_switch.dart';
 import 'display_settings_menu.dart';
 
@@ -25,7 +26,6 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
     final controller = ref.read(displayPreferencesProvider.notifier);
 
     return AppBar(
-      scrolledUnderElevation: 0,
       title: FittedBox(
         fit: BoxFit.scaleDown,
         alignment: Alignment.centerLeft,
@@ -33,29 +33,22 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              context.l10n.libraryTitle,
-              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                fontFamily: 'Serif',
-              ),
-            ),
+            Text(context.l10n.libraryTitle),
             const SizedBox(height: 4),
             const HereSwitch(),
           ],
         ),
       ),
-      toolbarHeight: 88,
+      toolbarHeight: _height,
       actions: [
         const SyncAlert(),
-        BoxedIconButton(
+        HeaderIconButton(
           icon: Icons.search,
           tooltip: familyText(context, 'Chercher', 'Search'),
           isActive: searchVisible,
           onPressed: onSearchToggle,
         ),
-        const SizedBox(width: 8),
-        BoxedIconButton(
+        HeaderIconButton(
           icon: viewMode == LibraryViewMode.list
               ? Icons.grid_view
               : Icons.view_list,
@@ -63,24 +56,37 @@ class LibraryAppBar extends ConsumerWidget implements PreferredSizeWidget {
               ? familyText(context, 'Afficher en grille', 'Show as a grid')
               : familyText(context, 'Afficher en liste', 'Show as a list'),
           onPressed: controller.toggleViewMode,
-          isActive: false,
         ),
-        const SizedBox(width: 8),
-        BoxedIconButton(
+        HeaderIconButton(
           icon: Icons.tune,
           tooltip: familyText(context, 'Affichage', 'Display'),
           onPressed: () => DisplaySettingsMenu.show(context),
         ),
-        const SizedBox(width: 16),
+        const AddMenuButton(),
+        const SizedBox(width: 4),
       ],
     );
   }
 
+  static const _height = 76.0;
+
   @override
-  Size get preferredSize => const Size.fromHeight(88);
+  Size get preferredSize => const Size.fromHeight(_height);
 }
 
-class BoxedIconButton extends StatelessWidget {
+/// Opens every way to add something. Scanning, by far the most used, has the
+/// floating button.
+class AddMenuButton extends StatelessWidget {
+  const AddMenuButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => HeaderIconButton(
+      icon: Icons.add, tooltip: context.l10n.addBook, onPressed: () => AddBookModal.show(context));
+}
+
+/// The icons at the top of every screen: bare, with the accent when what they
+/// open is shown.
+class HeaderIconButton extends StatelessWidget {
   final IconData icon;
   final VoidCallback onPressed;
   final bool isActive;
@@ -88,7 +94,7 @@ class BoxedIconButton extends StatelessWidget {
   /// Read aloud, and shown after a long press.
   final String? tooltip;
 
-  const BoxedIconButton({
+  const HeaderIconButton({
     super.key,
     this.tooltip,
     required this.icon,
@@ -99,25 +105,17 @@ class BoxedIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Container(
-      width: 40,
-      height: 40,
-      decoration: BoxDecoration(
-        color: isActive
-            ? colorScheme.primary.withValues(alpha: 0.2)
-            : colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: IconButton(
-        icon: Icon(icon, size: 20),
-        tooltip: tooltip,
-        onPressed: () {
-          HapticFeedback.selectionClick();
-          onPressed();
-        },
-        color: isActive ? colorScheme.primary : colorScheme.onSurface,
-        padding: EdgeInsets.zero,
-      ),
+    return IconButton(
+      icon: Icon(icon),
+      tooltip: tooltip,
+      // Four of them and the title have to fit on a narrow phone.
+      constraints: const BoxConstraints.tightFor(width: 44, height: 48),
+      padding: EdgeInsets.zero,
+      onPressed: () {
+        HapticFeedback.selectionClick();
+        onPressed();
+      },
+      color: isActive ? colorScheme.primary : colorScheme.onSurface,
     );
   }
 }

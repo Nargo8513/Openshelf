@@ -85,7 +85,6 @@ class _TarotDealFormState extends State<TarotDealForm> {
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
                 decoration: InputDecoration(
-                    border: const OutlineInputBorder(),
                     labelText: _t('Points du preneur, sur 91', 'Points of the taker, out of 91'),
                     helperText: _t('Un demi-point va au camp qui gagne.', 'Half a point goes to the winning side.')),
                 onChanged: (text) => setState(() {

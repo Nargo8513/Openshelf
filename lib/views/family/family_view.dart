@@ -36,7 +36,7 @@ class FamilyView extends ConsumerWidget {
     final data = ref.watch(familyDataProvider);
     String t(String fr, String en) => familyText(context, fr, en);
     return Scaffold(
-      appBar: AppBar(title: Text(t('Suivi', 'Tracking')), actions: const [SyncAlert(), SizedBox(width: 8)]),
+      appBar: AppBar(title: Text(t('Suivi', 'Tracking')), actions: const [SyncAlert(), SizedBox(width: 4)]),
       body: data.when(
         skipLoadingOnReload: true,
         loading: () => const Center(child: CircularProgressIndicator()),
@@ -138,7 +138,7 @@ class _SectionPage extends ConsumerWidget {
     String t(String fr, String en) => familyText(context, fr, en);
     final family = ref.watch(familyDataProvider).value;
     return Scaffold(
-      appBar: AppBar(title: Text(title), actions: const [SyncAlert(), SizedBox(width: 8)]),
+      appBar: AppBar(title: Text(title), actions: const [SyncAlert(), SizedBox(width: 4)]),
       body: family == null
           ? const Center(child: CircularProgressIndicator())
           : PullToSync(
@@ -183,7 +183,7 @@ class _ItemTile extends StatelessWidget {
             coverUrl: item.book.coverUrl,
             width: 40,
             height: 56,
-            borderRadius: BorderRadius.circular(4)),
+            borderRadius: BorderRadius.circular(8)),
         title: Text(item.book.title),
         subtitle: subtitle,
         trailing: trailing,
@@ -227,7 +227,7 @@ class _SaleList extends ConsumerWidget {
             coverUrl: first.book.coverUrl,
             width: 40,
             height: 56,
-            borderRadius: BorderRadius.circular(4)),
+            borderRadius: BorderRadius.circular(8)),
         title: Text(several ? first.book.collectionName! : first.book.title),
         subtitle: Text([
           if (several)
@@ -313,7 +313,7 @@ class _ItemList extends ConsumerWidget {
       if (borrowing)
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Wrap(spacing: 8, children: [
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
             FilledButton.tonalIcon(
                 onPressed: () => scanAndBorrow(Navigator.of(context, rootNavigator: true)),
                 icon: const Icon(Icons.local_library_outlined),
@@ -391,7 +391,7 @@ class _ItemList extends ConsumerWidget {
                   coverUrl: series.first.book.coverUrl,
                   width: 40,
                   height: 56,
-                  borderRadius: BorderRadius.circular(4)),
+                  borderRadius: BorderRadius.circular(8)),
               title: Text(series.first.book.collectionName!),
               subtitle: Text([
                 familyText(context, 'Tomes ', 'Volumes ') +
@@ -565,7 +565,7 @@ class _WishListState extends ConsumerState<_WishList> {
                   coverUrl: group.first.book.coverUrl,
                   width: 40,
                   height: 56,
-                  borderRadius: BorderRadius.circular(4)),
+                  borderRadius: BorderRadius.circular(8)),
               title: Text(group.first.book.collectionName!),
               subtitle: Text([
                 t('Tomes ', 'Volumes ') +
