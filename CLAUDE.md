@@ -17,6 +17,7 @@ Ce dépôt est **public** : ni prénom, ni adresse, ni identifiant, ni clé dans
 ## Publication
 
 - `.github/workflows/famille.yml` : à chaque push sur `famille`, analyse, tests, APK signé, puis version GitHub `3.0.<numéro du run>` avec `openshelf-famille-<version>.apk`.
+- Si GitHub Actions est bloqué : `tool/construire-famille.sh` construit l'APK signé sur un ordinateur Ubuntu, à déposer à la main sur une nouvelle version. `famille` est ensuite avancée avec `[skip ci]` dans le dernier commit. Avant la publication suivante par Actions, vérifier que le prochain numéro de run dépasse la dernière version : sinon l'APK publié serait remplacé. Un essai sans publier fait avancer ce numéro.
 - Les téléphones se mettent à jour avec Obtainium, depuis les versions GitHub.
 - Ce qui ne doit jamais être dans le dépôt : la clé de signature, les mots de passe kDrive, la clé Google Books, le jeton BoardGameGeek. Ils sont dans les secrets GitHub ou saisis dans l'app.
 - Une erreur 429 ou réseau pendant Gradle n'est pas un bug : relancer avec `gh run rerun <id> --failed`.
