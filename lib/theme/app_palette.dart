@@ -38,7 +38,8 @@ class AppPalette {
   /// Returns the internal variant name for a given color.
   /// Matches the 'colorX' scheme used in AndroidManifest aliases.
   static String? getVariantName(Color color) {
-    if (color.toARGB32() == defaultColor.toARGB32()) return 'default';
+    // Not the app's first icon, which is no plain orange: whoever has it keeps it.
+    if (color.toARGB32() == defaultColor.toARGB32()) return 'color${colors.length}';
     
     for (int i = 0; i < colors.length; i++) {
       if (colors[i].toARGB32() == color.toARGB32()) {

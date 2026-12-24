@@ -70,7 +70,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Dynamic Icon Aliases (color0 to color23) -->
+        <!-- Dynamic Icon Aliases (color0 to color24, the family's orange) -->
         <activity-alias android:name=".color0" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_color0" android:label="Pages et Pions" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
         <activity-alias android:name=".color1" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_color1" android:label="Pages et Pions" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
         <activity-alias android:name=".color2" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_color2" android:label="Pages et Pions" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
@@ -95,6 +95,7 @@
         <activity-alias android:name=".color21" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_color21" android:label="Pages et Pions" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
         <activity-alias android:name=".color22" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_color22" android:label="Pages et Pions" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
         <activity-alias android:name=".color23" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_color23" android:label="Pages et Pions" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
+        <activity-alias android:name=".color24" android:enabled="false" android:exported="true" android:icon="@mipmap/ic_launcher_color24" android:label="Pages et Pions" android:targetActivity=".MainActivity"><intent-filter><action android:name="android.intent.action.MAIN" /><category android:name="android.intent.category.LAUNCHER" /></intent-filter></activity-alias>
 
         <activity
             android:name="com.yalantis.ucrop.UCropActivity"

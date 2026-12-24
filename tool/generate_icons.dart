@@ -12,6 +12,7 @@ void main() async {
     'color15': 0xFF7CB342, 'color16': 0xFFFDD835, 'color17': 0xFF546E7A,
     'color18': 0xFFB71C1C, 'color19': 0xFF1B5E20, 'color20': 0xFF0D47A1,
     'color21': 0xFF4A148C, 'color22': 0xFFE65100, 'color23': 0xFF263238,
+    'color24': 0xFFF57C00,
   };
 
   final resPath = 'android/app/src/main/res';

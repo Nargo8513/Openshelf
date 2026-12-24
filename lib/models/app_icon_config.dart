@@ -10,11 +10,11 @@ class AppIconConfig {
 
   /// Static list derived from the shared AppPalette.
   static List<AppIconConfig> get variants => [
-    const AppIconConfig(name: 'default', color: AppPalette.defaultColor),
     ...List.generate(AppPalette.colors.length, (i) => AppIconConfig(
       name: 'color$i', 
       color: AppPalette.colors[i],
     )),
+    AppIconConfig(name: 'color${AppPalette.colors.length}', color: AppPalette.defaultColor),
   ];
 
   static AppIconConfig? getByColor(Color color) {
