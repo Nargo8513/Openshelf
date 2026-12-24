@@ -6,9 +6,9 @@
 set -euo pipefail
 umask 077
 
-version=3.0.34
-numero=134
-branche=${BRANCHE:-claude/project-thread-xzjiuy}
+version=3.0.35
+numero=135
+branche=${BRANCHE:-claude/project-thread-bmuzy6}
 depot=https://github.com/Nargo8513/Openshelf
 cle=$(realpath -m "${1:-$HOME/openshelf-famille-cle}")
 travail=$HOME/pages-et-pions-construction
