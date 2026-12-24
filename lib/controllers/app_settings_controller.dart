@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/app_settings.dart';
 import '../services/cover_service.dart';
 import '../services/database.dart';
+import '../theme/app_palette.dart';
 import 'shared_prefs_provider.dart';
 import 'database_provider.dart';
 
@@ -46,7 +47,7 @@ class AppSettingsController extends Notifier<AppSettings> {
     }
 
     final colorInt = prefs.getInt(_keySeedColor);
-    final color = colorInt != null ? Color(colorInt) : const Color(0xFF6750A4);
+    final color = colorInt != null ? Color(colorInt) : AppPalette.defaultColor;
 
     final coversPath = prefs.getString(_keyCoversPath);
     final dbPath = prefs.getString(_keyDbPath);

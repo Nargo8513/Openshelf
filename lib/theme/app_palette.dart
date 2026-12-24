@@ -4,8 +4,8 @@ import 'package:flutter/material.dart';
 /// This palette is used for the app's seed color, tag/category selection,
 /// and dynamic app icon generation.
 class AppPalette {
-  /// The default primary/seed color of the application.
-  static const Color defaultColor = Color(0xFF6750A4);
+  /// The orange shared by the family's apps, used until someone picks a colour.
+  static const Color defaultColor = Color(0xFFF57C00);
 
   /// The 24 standard colors available for selection.
   static const List<Color> colors = [

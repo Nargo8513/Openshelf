@@ -10,7 +10,7 @@ class AppColorPicker extends StatelessWidget {
   final double spacing;
   final bool allowNoColor;
 
-  /// Also offers the original colour of the app, with its own icon.
+  /// Also offers the default colour of the app, with its own icon.
   final bool withDefault;
 
   const AppColorPicker({

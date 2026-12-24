@@ -17,8 +17,10 @@ class IconApplyButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final config = AppIconConfig.getByColor(currentColor);
-    final isAlreadyActive = config?.name == (activeIconName ?? 'default');
-    
+    // A colour saved by an earlier version may have no icon of its own.
+    if (config == null) return const SizedBox.shrink();
+    final isAlreadyActive = config.name == (activeIconName ?? 'default');
+
     if (isAlreadyActive) return const SizedBox.shrink();
 
     return SizedBox(

@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/services.dart';
 import 'l10n/app_localizations.dart';
 import 'l10n/l10n_extension.dart';
+import 'theme/app_palette.dart';
 import 'theme/app_theme.dart';
 import 'views/onboarding/onboarding_view.dart';
 import 'views/library/library_view.dart';
@@ -119,8 +120,8 @@ class _MissingDatabaseApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: AppTheme.light(const Color(0xFF6750A4)),
-      darkTheme: AppTheme.dark(const Color(0xFF6750A4)),
+      theme: AppTheme.light(AppPalette.defaultColor),
+      darkTheme: AppTheme.dark(AppPalette.defaultColor),
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: _supportedLocales,
       localeListResolutionCallback: _resolveLocale,

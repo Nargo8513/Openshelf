@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../theme/app_palette.dart';
 
 enum BookSearchServer {
   openLibrary,
@@ -29,7 +30,7 @@ class AppSettings {
   const AppSettings({
     this.themeMode = ThemeMode.system,
     this.locale,
-    this.seedColor = const Color(0xFF6750A4),
+    this.seedColor = AppPalette.defaultColor,
     this.coversPath,
     this.dbPath,
     this.searchServers = const [
