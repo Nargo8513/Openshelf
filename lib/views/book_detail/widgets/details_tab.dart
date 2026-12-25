@@ -34,7 +34,9 @@ class RecordDetails extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
-    final history = ref.watch(readHistoryProvider(book.id)).value ?? const <ReadHistoryData>[];
+    // "Played" is stored as a read; the plays of a game have their own section.
+    final history =
+        game ? const <ReadHistoryData>[] : ref.watch(readHistoryProvider(book.id)).value ?? const <ReadHistoryData>[];
     final log = ref.watch(ownershipLogProvider(book.id)).value ?? const <OwnershipLogData>[];
     final logs = ref.watch(bookLogsProvider(book.id)).value ?? const <ReadingLogData>[];
     final tags = [
@@ -92,7 +94,8 @@ class RecordDetails extends ConsumerWidget {
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: colorScheme.outlineVariant.withValues(alpha: 0.5)),
                 ),
-                child: Column(
+                // Without it, the box would hide the ripple of a long press.
+                child: Material(type: MaterialType.transparency, child: Column(
                   children: history.asMap().entries.map((entry) {
                     final h = entry.value;
                     final isLast = entry.key == history.length - 1;
@@ -153,7 +156,7 @@ class RecordDetails extends ConsumerWidget {
                       ],
                     );
                   }).toList(),
-                ),
+                )),
               ),
         ],
         if (log.isNotEmpty) ...[

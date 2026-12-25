@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.util.Log
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,6 +15,26 @@ import kotlin.system.exitProcess
 class MainActivity : FlutterActivity() {
     private val ICON_CHANNEL = "org.ftena.openshelf/icon"
     private val SYSTEM_CHANNEL = "org.ftena.openshelf/system"
+
+    private var shortcutChannel: MethodChannel? = null
+
+    /** Kept until the library is on screen and asks for it. */
+    private var scanRequested = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        // Coming back from the recent apps replays the old intent.
+        val replayed = savedInstanceState != null ||
+            intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        scanRequested = !replayed && intent.getBooleanExtra(ScanShortcutActivity.EXTRA_SCAN, false)
+        super.onCreate(savedInstanceState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (!intent.getBooleanExtra(ScanShortcutActivity.EXTRA_SCAN, false)) return
+        scanRequested = true
+        shortcutChannel?.invokeMethod("requested", null)
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -25,6 +46,17 @@ class MainActivity : FlutterActivity() {
                 result.success(null)
             } else {
                 result.notImplemented()
+            }
+        }
+
+        shortcutChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "org.ftena.openshelf/shortcut").apply {
+            setMethodCallHandler { call, result ->
+                if (call.method == "takeScan") {
+                    result.success(scanRequested)
+                    scanRequested = false
+                } else {
+                    result.notImplemented()
+                }
             }
         }
 

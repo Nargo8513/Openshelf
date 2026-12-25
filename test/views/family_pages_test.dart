@@ -237,6 +237,25 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('the history of reads is for books, not for games', (tester) async {
+    final book = await add('Livre');
+    final game = await add('Jeu');
+    await tag(game, FamilyLibrary.gameCategory);
+    for (final id in [book, game]) {
+      await db.readHistoryDao.insertRead(ReadHistoryCompanion.insert(bookId: id, readNumber: 1));
+    }
+    for (final (id, shown) in [(book, findsOneWidget), (game, findsNothing)]) {
+      await open(tester, BookDetailView(book: (await db.bookDao.getBook(id))!));
+      await tester.ensureVisible(find.text('Informations'));
+      await tester.tap(find.text('Informations'));
+      await settle(tester);
+      expect(find.text('Ajouté'), findsOneWidget);
+      expect(find.text('Lecture 1'), shown);
+      expect(find.textContaining('Appuie longtemps sur une ligne'), shown);
+    }
+    await close(tester);
+  });
+
   testWidgets('the record of a game has its plays', (tester) async {
     final id = await add('Akropolis');
     await tag(id, FamilyLibrary.gameCategory);

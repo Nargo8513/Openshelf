@@ -27,6 +27,15 @@ class BarcodeScannerView extends ConsumerStatefulWidget {
   final bool batchMode;
   const BarcodeScannerView({super.key, this.batchMode = false});
 
+  /// Opens the camera again if this page is the one on screen. The shortcut of
+  /// the icon closes the camera on its way in.
+  static bool reopenCamera() {
+    final page = _BarcodeScannerViewState._last;
+    if (page == null || !page.mounted || !(ModalRoute.of(page.context)?.isCurrent ?? false)) return false;
+    page._reopen();
+    return true;
+  }
+
   @override
   ConsumerState<BarcodeScannerView> createState() => _BarcodeScannerViewState();
 }
@@ -47,6 +56,11 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
 
   /// The camera covers this page, or is about to.
   bool _isScanning = false;
+
+  static _BarcodeScannerViewState? _last;
+
+  /// The camera is closing, and has to open again once it has.
+  bool _scanAgain = false;
   Timer? _ocrTimer;
 
   // OCR interaction state
@@ -61,6 +75,7 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
   @override
   void initState() {
     super.initState();
+    _last = this;
     WidgetsBinding.instance.addObserver(this);
     _preFetchCameras();
     _checkPermission();
@@ -145,6 +160,15 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
     }
   }
 
+  void _reopen() {
+    if (!_hasPermission) return;
+    if (_isScanning) {
+      _scanAgain = true;
+    } else {
+      _startBarcodeScan();
+    }
+  }
+
   Future<void> _startBarcodeScan() async {
     if (_isPopped || _isScanning || !mounted || _mode != ScannerMode.barcode) return;
     setState(() => _isScanning = true);
@@ -180,6 +204,10 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
       // Once a code is found, this page is already closing.
       if (mounted && !_isPopped) setState(() => _isScanning = false);
     }
+    if (_scanAgain) {
+      _scanAgain = false;
+      return _startBarcodeScan();
+    }
     // Leaves the time to read what was just added.
     if (again) Future.delayed(const Duration(milliseconds: 1200), _startBarcodeScan);
   }
@@ -212,6 +240,7 @@ class _BarcodeScannerViewState extends ConsumerState<BarcodeScannerView> with Wi
 
   @override
   void dispose() {
+    if (_last == this) _last = null;
     WidgetsBinding.instance.removeObserver(this);
     _isPopped = true;
     _ocrTimer?.cancel();

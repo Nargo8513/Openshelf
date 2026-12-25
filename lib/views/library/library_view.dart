@@ -24,6 +24,8 @@ import '../../controllers/shelf_creation_buffer_controller.dart';
 import '../../controllers/book_selection_controller.dart';
 import '../../widgets/selection_app_bar.dart';
 import '../stats/stats_view.dart';
+import '../barcode_scanner/barcode_scanner_view.dart';
+import '../family/add_scan_view.dart' show scanAndAdd;
 import '../family/book_draw_view.dart';
 import '../family/family_view.dart';
 import '../family/games_view.dart';
@@ -34,6 +36,7 @@ import '../family/parcel_view.dart';
 import '../family/pile_shelf.dart';
 import '../family/sync_status.dart';
 import '../../services/family_library.dart';
+import '../../services/scan_shortcut.dart';
 import '../../utils/book_classes.dart';
 import '../../utils/book_groups.dart';
 import '../../controllers/library_grouping_controller.dart';
@@ -51,6 +54,16 @@ class _LibraryViewState extends ConsumerState<LibraryView> {
   /// Tabs on screen, by the number of their page. Shelves (1) and statistics
   /// (2) keep their number, which other parts use, and open from "More" (5).
   static const _order = [0, 4, 3, 5];
+
+  @override
+  void initState() {
+    super.initState();
+    ScanShortcut.listen(() {
+      // A scan already under way, for a loan for example, goes on.
+      if (!mounted || BarcodeScannerView.reopenCamera()) return;
+      scanAndAdd(Navigator.of(context, rootNavigator: true));
+    });
+  }
 
   @override
   Widget build(BuildContext context) {

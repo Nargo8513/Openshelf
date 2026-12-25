@@ -5,4 +5,5 @@
     <string name="ucrop_scale">Scale</string>
     <string name="ucrop_crop">Crop</string>
     <string name="ucrop_menu_crop">Done</string>
+    <string name="shortcut_scan">Scan</string>
 </resources>
