@@ -98,6 +98,9 @@ class FamilyItem {
 
   /// Other members who have read or played it.
   final Set<String> readByOthers;
+
+  /// Other members reading it now, and their page when they noted one.
+  final Map<String, int?> readingByOthers;
   final GameDetails game;
 
   /// Read together with the others, whoever marked it.
@@ -123,6 +126,7 @@ class FamilyItem {
       this.since,
       this.due,
       this.readByOthers = const {},
+      this.readingByOthers = const {},
       this.game = const GameDetails(),
       this.together = false,
       this.given = false,
@@ -478,6 +482,10 @@ class FamilyLibrary {
         'modified INTEGER NOT NULL)');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_opinions '
         '(uid TEXT NOT NULL, name TEXT NOT NULL, status TEXT NOT NULL, rating REAL, PRIMARY KEY (uid, name))');
+    // Where the others are in what they read. Apart from their opinions, whose
+    // table already exists on the phones.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_pages '
+        '(uid TEXT NOT NULL, name TEXT NOT NULL, page INTEGER NOT NULL, PRIMARY KEY (uid, name))');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_books '
         '(book_id INTEGER PRIMARY KEY, uid TEXT NOT NULL UNIQUE, modified INTEGER NOT NULL, hash TEXT NOT NULL)');
     // Books read together. [origin] is empty when marked on this phone,
@@ -526,6 +534,7 @@ class FamilyLibrary {
   /// [log] holds every ownership entry of the book, in any order.
   static FamilyItem describe(Book book, Iterable<String> categories, Iterable<OwnershipLogData> log,
       {Set<String> readByOthers = const {},
+      Map<String, int?> readingByOthers = const {},
       GameDetails game = const GameDetails(),
       bool together = false,
       DateTime? piledAt,
@@ -569,6 +578,7 @@ class FamilyLibrary {
       since: onLoan ? latest?.date : null,
       due: place == ItemPlace.returned || gone || !onLoan ? null : parseDue(latest?.notes),
       readByOthers: readByOthers,
+      readingByOthers: readingByOthers,
       game: game,
       together: together && book.status == ReadingStatus.read,
       given: gone && (latest?.notes ?? '').startsWith(_givenNote),
@@ -603,16 +613,21 @@ class FamilyLibrary {
     for (final entry in await db.select(db.ownershipLog).get()) {
       log.putIfAbsent(entry.bookId, () => []).add(entry);
     }
-    // Which other member has read which book.
+    // Which other member has read which book, or is reading it.
     final readBy = <int, Set<String>>{};
+    final readingBy = <int, Map<String, int?>>{};
     final members = <String>{};
     for (final row in await db
-        .customSelect('SELECT b.book_id, o.name, o.status FROM family_opinions o JOIN family_books b ON b.uid = o.uid')
+        .customSelect('SELECT b.book_id, o.name, o.status, p.page FROM family_opinions o '
+            'JOIN family_books b ON b.uid = o.uid '
+            'LEFT JOIN family_pages p ON p.uid = o.uid AND p.name = o.name')
         .get()) {
       final name = row.data['name'] as String;
       members.add(name);
       if (row.data['status'] == ReadingStatus.read.name) {
         readBy.putIfAbsent(row.data['book_id'] as int, () => {}).add(name);
+      } else if (row.data['status'] == ReadingStatus.reading.name) {
+        readingBy.putIfAbsent(row.data['book_id'] as int, () => {})[name] = row.data['page'] as int?;
       }
     }
     final meta = {
@@ -690,6 +705,7 @@ class FamilyLibrary {
         ],
         log[book.id] ?? const [],
         readByOthers: readBy[book.id] ?? const {},
+        readingByOthers: readingBy[book.id] ?? const {},
         game: games[book.id] ?? const GameDetails(),
         together: together.contains(book.id),
         piledAt: pile[book.id]?.$1,

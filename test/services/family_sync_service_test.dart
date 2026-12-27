@@ -703,6 +703,45 @@ void main() {
     expect(await sonLibrary.offered('Cycle'), {2});
   });
 
+  test('the page of a book under way is shown to the others, and only that', () async {
+    final id = await add(dadDb, 'En cours', status: ReadingStatus.reading);
+    final secret = await add(dadDb, 'Secret', status: ReadingStatus.reading);
+    final audio = await add(dadDb, 'Livre audio', status: ReadingStatus.reading);
+    await dadDb.tagDao.setBookTags(secret, [await dadDb.tagDao.getOrCreateCategory(FamilyLibrary.privateCategory)]);
+    Future<void> write(int book, BooksCompanion values) =>
+        (dadDb.update(dadDb.books)..where((b) => b.id.equals(book))).write(values);
+    await write(id, const BooksCompanion(currentPage: Value(120), totalPages: Value(300)));
+    await write(secret, const BooksCompanion(currentPage: Value(7)));
+    await write(audio, const BooksCompanion(currentPage: Value(45), mediaType: Value(MediaType.audio)));
+    Future<Map<String, Map<String, int?>>> seen() async =>
+        {for (final i in (await FamilyLibrary(sonDb).load()).items) i.book.title: i.readingByOthers};
+
+    await dad();
+    await son();
+    expect(await seen(), {'En cours': {'Papa': 120}, 'Livre audio': {'Papa': null}});
+    final book = (await all(sonDb)).firstWhere((b) => b.title == 'En cours');
+    expect((book.status, book.currentPage), (ReadingStatus.wantToRead, null));
+
+    // Moving on is no change of the record itself.
+    await write(id, const BooksCompanion(currentPage: Value(150)));
+    await dad();
+    expect((await sync(sonDb, 'Fils')).received, 0);
+    expect((await seen())['En cours'], {'Papa': 150});
+
+    // A file cut short does not lose it.
+    final whole = dav.files['openshelf-papa.json']!;
+    dav.files['openshelf-papa.json'] = whole.sublist(0, whole.length ~/ 2);
+    await expectLater(son(), throwsA(isA<SyncException>()));
+    expect((await seen())['En cours'], {'Papa': 150});
+
+    // Once read, the page says nothing more.
+    await write(id, const BooksCompanion(currentPage: Value(300), status: Value(ReadingStatus.read)));
+    await dad();
+    await son();
+    expect((await seen())['En cours'], isEmpty);
+    expect(await sonDb.customSelect('SELECT * FROM family_pages').get(), isEmpty);
+  });
+
   test('file names', () {
     expect(FamilySyncService.fileNameFor(' Éloïse M. '), 'openshelf-eloise-m.json');
     expect(FamilySyncService.fileNameFor('***'), 'openshelf-membre.json');

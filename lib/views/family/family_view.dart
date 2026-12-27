@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -5,7 +7,7 @@ import '../../controllers/database_provider.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
 import '../../services/family_library.dart';
-import '../../services/database.dart' show ReadingStatus;
+import '../../services/database.dart' show Book, ReadingStatus;
 import '../../utils/book_groups.dart';
 import '../../utils/text_fold.dart';
 import '../../widgets/book_cover.dart';
@@ -46,11 +48,26 @@ class FamilyView extends ConsumerWidget {
     );
   }
 
+  /// "page 120 sur 300 · 40 %", or null when no page was noted.
+  static String? _pageText(BuildContext context, Book book, int? page) {
+    if (page == null || page <= 0) return null;
+    final total = book.totalPages ?? 0;
+    if (total <= 0) return 'page $page';
+    // Another edition may have more pages than the record says.
+    final percent = min(100, page * 100 ~/ total);
+    return familyText(context, 'page $page sur $total · $percent\u00a0%', 'page $page of $total · $percent%');
+  }
+
   Widget _overview(BuildContext context, FamilyData family) {
     String t(String fr, String en) => familyText(context, fr, en);
     final colors = Theme.of(context).colorScheme;
     final now = DateTime.now();
     final reading = [for (final i in family.items) if (!i.isGame && i.book.status == ReadingStatus.reading) i];
+    final others = [
+      for (final name in family.members)
+        for (final i in family.items)
+          if (!i.isGame && i.readingByOthers.containsKey(name)) (name, i),
+    ];
     final borrowed = _at(family, ItemPlace.borrowed);
     final lent = _at(family, ItemPlace.lent);
     final wishes = _at(family, ItemPlace.wish);
@@ -83,17 +100,17 @@ class FamilyView extends ConsumerWidget {
         for (final item in reading.take(3))
           _ItemTile(
             item,
-            subtitle: Text([
-              t('En cours', 'Reading'),
-              if ((item.book.currentPage ?? 0) > 0)
-                (item.book.totalPages ?? 0) > 0
-                    ? t('page ${item.book.currentPage} sur ${item.book.totalPages}',
-                        'page ${item.book.currentPage} of ${item.book.totalPages}')
-                    : 'page ${item.book.currentPage}',
-            ].join(' · ')),
+            subtitle: Text([t('En cours', 'Reading'), ?_pageText(context, item.book, item.book.currentPage)].join(' · ')),
             trailing: const Icon(Icons.chevron_right),
           ),
-        if (reading.isNotEmpty) const Divider(height: 1),
+        for (final (name, item) in others)
+          _ItemTile(
+            item,
+            subtitle: Text(
+                [name, _pageText(context, item.book, item.readingByOthers[name]) ?? t('En cours', 'Reading')].join(' · ')),
+            trailing: const Icon(Icons.chevron_right),
+          ),
+        if (reading.isNotEmpty || others.isNotEmpty) const Divider(height: 1),
         line(
             _Section.returning,
             Icons.assignment_return_outlined,

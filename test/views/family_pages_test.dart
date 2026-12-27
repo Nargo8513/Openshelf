@@ -140,6 +140,39 @@ void main() {
     await close(tester);
   });
 
+  testWidgets('tracking shows what the other member is reading, and how far', (tester) async {
+    Future<void> theirs(int id, {int? page, int? total}) async {
+      await db.customStatement(
+          'INSERT INTO family_books (book_id, uid, modified, hash) VALUES (?, ?, 1, ?)', [id, 'u$id', '']);
+      await db.customStatement(
+          "INSERT INTO family_opinions (uid, name, status) VALUES (?, 'Camille', 'reading')", ['u$id']);
+      if (page != null) {
+        await db.customStatement("INSERT INTO family_pages (uid, name, page) VALUES (?, 'Camille', ?)", ['u$id', page]);
+      }
+      await (db.update(db.books)..where((b) => b.id.equals(id))).write(BooksCompanion(totalPages: Value(total)));
+    }
+
+    await FamilyLibrary.createTables(db);
+    final mine = await add('Le mien');
+    await (db.update(db.books)..where((b) => b.id.equals(mine))).write(const BooksCompanion(
+        status: Value(ReadingStatus.reading), currentPage: Value(10), totalPages: Value(40)));
+    await theirs(await add('Un roman au titre vraiment très long pour un petit écran'), page: 120, total: 300);
+    await theirs(await add('Autre édition'), page: 310, total: 300);
+    await theirs(await add('Sans total'), page: 12);
+    await theirs(await add('Sans page'), total: 200);
+    await open(tester, const FamilyView());
+    for (final text in [
+      'En cours · page 10 sur 40 · 25\u00a0%',
+      'Camille · page 120 sur 300 · 40\u00a0%',
+      'Camille · page 310 sur 300 · 100\u00a0%',
+      'Camille · page 12',
+      'Camille · En cours',
+    ]) {
+      expect(find.text(text), findsOneWidget, reason: text);
+    }
+    await close(tester);
+  });
+
   testWidgets('loans: extend, return all, and what was returned before', (tester) async {
     await loan(await add('En cours'), 'Bibliothèque', DateTime(2099, 1, 1));
     await loan(await add('Ancien'), 'Marc', null, back: true);

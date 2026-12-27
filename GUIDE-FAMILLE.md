@@ -110,7 +110,8 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **Nombre de livres et de jeux :** en haut de la Bibliothèque (selon les filtres) et de la Ludothèque, et en détail dans Statistiques. Les prêts comptent, pas les emprunts.
 - **Corbeille** (Réglages) : une fiche supprimée, ici ou sur l'autre téléphone, se reprend pendant 30 jours avec ses lectures. Elle revient alors sur les deux téléphones.
 - **Sauvegardes** (Réglages) : une copie par semaine, sur le téléphone (complète, sans les images) et dans le dossier partagé (sans les notes, le journal de lecture ni les livres gardés pour soi). Ces fichiers s'appellent `sauvegarde-…zip`.
-- **Suivi :** ce que tu lis, puis À rendre, Ma pile, Mes séries, À acheter, Prêtés, À vendre. Une pastille signale un retour dans deux jours ou moins, ou en retard.
+- **Suivi :** ce que tu lis, ce que lit l'autre, puis À rendre, Ma pile, Mes séries, À acheter, Prêtés, À vendre. Une pastille signale un retour dans deux jours ou moins, ou en retard.
+- **Lecture de l'autre :** en haut de Suivi, avec son prénom, sa page et le pourcentage. Il faut qu'il note sa page dans l'app ; elle date de sa dernière synchronisation. Il voit aussi la tienne. Un livre « Garder pour moi » n'apparaît jamais. Il faut cette version sur les deux téléphones.
 - **Fiche :** une seule page. En haut, trois boutons au plus. Le menu ⋮ contient le reste, et « Informations » tous les détails et l'historique.
 - **Actualiser la fiche** (en bas de « Informations ») : compare avec les sources en ligne. Les champs vides sont cochés, le reste est à choisir.
 - **Compléter toutes les fiches** (Réglages > Recherche) : remplit seulement ce qui manque. Laisse l'écran ouvert jusqu'à la fin.
@@ -122,8 +123,8 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 ## 6. Ce qui est partagé
 
 - **Commun :** parties de jeux, séries suivies, fiche, couverture, catégories, collection, emprunts, prêts, liste d'achats, nombre de tomes, joueurs, durée, âge, difficulté et façon de jouer des jeux.
-- **Visible par l'autre :** statut de lecture, note et livres conseillés. La pile à lire est dans le fichier partagé, pour la retrouver sur un nouveau téléphone, mais l'app ne l'affiche pas chez l'autre.
-- **Privé :** commentaires, pages lues, statistiques, étagères.
+- **Visible par l'autre :** statut de lecture, page du livre en cours, note et livres conseillés. La pile à lire est dans le fichier partagé, pour la retrouver sur un nouveau téléphone, mais l'app ne l'affiche pas chez l'autre.
+- **Privé :** commentaires, journal de lecture, statistiques, étagères.
 - **Cadeaux surprises :** leur contenu est dans le dossier partagé, compressé et sans titre lisible, mais pas chiffré.
 - **Dernière synchronisation :** chaque téléphone écrit son prénom et l'heure dans un petit fichier `passage-….txt`.
 - La modification la plus récente l'emporte. Supprimer un livre le supprime aussi chez l'autre, avec ses commentaires et son historique. Au-delà de 5 livres et de 20 % de la bibliothèque, une confirmation est demandée.

@@ -50,6 +50,10 @@ class _Remote {
   final String status;
   final num? rating;
 
+  /// Page this member has reached in a book under way. Absent from older
+  /// versions.
+  final int? page;
+
   /// Set when this member marked it as read together: the reading date, if
   /// any, and when it was marked.
   final (int?, int)? together;
@@ -65,8 +69,8 @@ class _Remote {
 
   /// Row of `family_game_info`, absent from older versions.
   final Map<String, Object?>? info;
-  const _Remote(this.uid, this.modified, this.shared, this.status, this.rating, this.together, this.advice, this.pile,
-      this.plays, this.info);
+  const _Remote(this.uid, this.modified, this.shared, this.status, this.rating, this.page, this.together, this.advice,
+      this.pile, this.plays, this.info);
 }
 
 class _RemoteSeries {
@@ -102,9 +106,9 @@ class _RemoteFile {
 ///
 /// Every member only ever writes their own file (`openshelf-<name>.json`) and
 /// reads the others, so two phones can never overwrite each other. For each
-/// book the most recent change wins. Reading status and rating are published
-/// for information only: they never replace those of another member. Personal
-/// notes, page progress and statistics never leave the phone.
+/// book the most recent change wins. Reading status, rating and the page of a
+/// book under way are published for information only: they never replace those
+/// of another member. Personal notes and statistics never leave the phone.
 ///
 /// Bookkeeping lives in separate `family_*` tables, outside the drift schema,
 /// so the schema version stays the same as upstream.
@@ -356,7 +360,7 @@ class FamilySyncService {
           r['book_id'] as int: r['modified'] as int,
       };
 
-      final opinions = <(String, String), (String, num?)>{};
+      final opinions = <(String, String), (String, num?, int?)>{};
       final together = <int, (int?, int, String)>{};
       final advice = <int, (int, String)>{};
       final ownPile = <int, (int, String)>{};
@@ -427,7 +431,7 @@ class FamilySyncService {
             infos[local.bookId] = info['modified'] as int;
             played = true;
           }
-          if (!isOwn) opinions[(local.uid, remote.name)] = (book.status, book.rating);
+          if (!isOwn) opinions[(local.uid, remote.name)] = (book.status, book.rating, book.page);
           if (book.together case (final at, final marked)? when marked > (together[local.bookId]?.$2 ?? -1)) {
             together[local.bookId] = (at, marked, isOwn ? '' : remote.name);
           }
@@ -456,8 +460,9 @@ class FamilySyncService {
       }
 
       final before = {
-        for (final r in await _rows('SELECT uid, name, status, rating FROM family_opinions'))
-          (r['uid'] as String, r['name'] as String): (r['status'] as String, r['rating'] as num?),
+        for (final r in await _rows('SELECT o.uid, o.name, o.status, o.rating, p.page FROM family_opinions o '
+            'LEFT JOIN family_pages p ON p.uid = o.uid AND p.name = o.name'))
+          (r['uid'] as String, r['name'] as String): (r['status'] as String, r['rating'] as num?, r['page'] as int?),
       };
       // Unknown for now, which does not mean that they are gone.
       for (final MapEntry(:key, :value) in before.entries) {
@@ -467,9 +472,14 @@ class FamilySyncService {
           before.length != opinions.length || opinions.entries.any((e) => before[e.key] != e.value);
       if (opinionsChanged) {
         await db.customStatement('DELETE FROM family_opinions');
+        await db.customStatement('DELETE FROM family_pages');
         for (final MapEntry(:key, :value) in opinions.entries) {
           await db.customStatement('INSERT INTO family_opinions (uid, name, status, rating) VALUES (?, ?, ?, ?)',
               [key.$1, key.$2, value.$1, value.$2]);
+          if (value.$3 case final page?) {
+            await db.customStatement(
+                'INSERT INTO family_pages (uid, name, page) VALUES (?, ?, ?)', [key.$1, key.$2, page]);
+          }
         }
       }
       await _readTogether({...together}..removeWhere((id, _) => removedIds.contains(id)));
@@ -541,7 +551,7 @@ class FamilySyncService {
   Future<Set<String>> _publish(Set<String> files, String ownFile, String? publishedHash) async {
     final locals = await db.transaction(_scan);
     final me = {
-      for (final r in await _rows('SELECT id, status, rating, cover_path FROM books')) r['id'] as int: r,
+      for (final r in await _rows('SELECT id, status, rating, cover_path, current_page, media_type FROM books')) r['id'] as int: r,
     };
 
     final together = {
@@ -596,7 +606,13 @@ class FamilySyncService {
               'uid': local.uid,
               'modified': local.modified,
               'shared': local.shared,
-              'me': {'status': mine['status'], 'rating': mine['rating']},
+              'me': {
+                'status': mine['status'],
+                'rating': mine['rating'],
+                // Only while reading, and in pages: an audiobook counts time.
+                if (mine['status'] == ReadingStatus.reading.name && mine['media_type'] == MediaType.reading.name)
+                  if (mine['current_page'] case final int page when page > 0) 'page': page,
+              },
               'together': ?together[local.bookId],
               'advice': ?advice[local.bookId],
               'pile': ?pile[local.bookId],
@@ -1165,7 +1181,7 @@ class FamilySyncService {
     final advice = json['advice'] as Map<String, Object?>?;
     final pile = json['pile'] as Map<String, Object?>?;
     return _Remote(json['uid'] as String, json['modified'] as int, shared,
-        oneOf(me['status'] as String, ReadingStatus.values), me['rating'] as num?,
+        oneOf(me['status'] as String, ReadingStatus.values), me['rating'] as num?, me['page'] as int?,
         together == null ? null : (together['at'] as int?, together['marked'] as int),
         {for (final MapEntry(:key, :value) in (advice ?? const {}).entries) key: value as int},
         pile == null ? null : (pile['at'] as int, pile['by'] as String),
