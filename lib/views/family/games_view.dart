@@ -23,6 +23,7 @@ import '../../widgets/library_app_bar.dart' show AddMenuButton, HeaderIconButton
 import '../../widgets/search_box.dart';
 import '../book_detail/book_detail_view.dart';
 import '../settings/sections/family_section.dart' show familyText;
+import 'add_scan_view.dart' show addGameByName;
 import 'bgg_widgets.dart';
 import 'family_dialogs.dart';
 import 'game_draw_view.dart';
@@ -270,11 +271,23 @@ class _GamesViewState extends ConsumerState<GamesView> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.all(32),
-                    child: Text(
-                      all.isNotEmpty
-                          ? t('Aucun jeu ne correspond.', 'No matching game.')
-                          : t('Aucun jeu. Touche + puis scanne une boîte.', 'No games yet. Tap + and scan a box.'),
-                      textAlign: TextAlign.center,
+                    child: Column(
+                      children: [
+                        Text(
+                          all.isNotEmpty
+                              ? t('Aucun jeu ne correspond.', 'No matching game.')
+                              : t('Aucun jeu. Touche + puis scanne une boîte.', 'No games yet. Tap + and scan a box.'),
+                          textAlign: TextAlign.center,
+                        ),
+                        if (_query.text.trim() case final name when name.isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          OutlinedButton.icon(
+                            onPressed: () => addGameByName(Navigator.of(context, rootNavigator: true), title: name),
+                            icon: const Icon(Icons.search),
+                            label: Text(t('Chercher ce jeu pour l\'ajouter', 'Search this game to add it')),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),

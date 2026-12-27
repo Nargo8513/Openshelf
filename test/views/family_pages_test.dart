@@ -17,6 +17,7 @@ import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/views/book_detail/book_detail_view.dart';
 import 'package:openshelf/models/book_search_result.dart';
 import 'package:openshelf/views/family/add_scan_view.dart';
+import 'package:openshelf/views/family/bgg_widgets.dart' show bggServiceProvider;
 import 'package:openshelf/views/family/expansions_view.dart';
 import 'package:openshelf/views/family/family_add_flow.dart' show openAfterAdd;
 import 'package:openshelf/views/family/more_view.dart';
@@ -31,6 +32,9 @@ import 'package:openshelf/views/family/score_table.dart';
 import 'package:openshelf/views/family/series_check.dart';
 import 'package:openshelf/views/family/tracking_done.dart';
 import 'package:openshelf/views/family/trash_view.dart';
+import 'package:openshelf/views/stats/widgets/chart_tiles.dart';
+import 'package:openshelf/models/stats_widget.dart';
+import 'package:fl_chart/fl_chart.dart';
 import 'package:openshelf/views/library/library_view.dart';
 import 'package:openshelf/views/settings/settings_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -74,7 +78,7 @@ void main() {
     }
   }
 
-  Future<void> open(WidgetTester tester, Widget page) async {
+  Future<void> open(WidgetTester tester, Widget page, {BggService? bgg}) async {
     tester.view.physicalSize = const Size(360, 720);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -82,7 +86,11 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     await tester.pumpWidget(ProviderScope(
       key: UniqueKey(),
-      overrides: [databaseProvider.overrideWithValue(db), sharedPrefsProvider.overrideWithValue(prefs)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        sharedPrefsProvider.overrideWithValue(prefs),
+        if (bgg != null) bggServiceProvider.overrideWithValue(bgg),
+      ],
       child: MaterialApp(
         theme: AppTheme.light(const Color(0xFFF57C00)),
         locale: const Locale('fr'),
@@ -608,6 +616,146 @@ void main() {
     expect(find.text('Premier'), findsOneWidget);
     expect(find.text('Deuxième'), findsOneWidget);
     expect(find.text('Troisième'), findsNothing);
+    await close(tester);
+  });
+
+  testWidgets('the series of a book is among its details', (tester) async {
+    final id = await add('Le premier');
+    await tag(id, 'Les îles perdues', type: TagType.collection, number: 1);
+    await tag(id, 'Poche', type: TagType.collection);
+    await open(tester, BookDetailView(book: (await db.bookDao.getBook(id))!));
+    await tester.ensureVisible(find.text('Informations'));
+    await tester.tap(find.text('Informations'));
+    await settle(tester);
+    expect(find.text('Collection / Série'), findsOneWidget);
+    expect(find.textContaining('Les îles perdues, tome 1'), findsWidgets);
+    expect(find.textContaining('Poche'), findsWidgets);
+    await close(tester);
+  });
+
+  testWidgets('a series read to the end has the mark of a book that was read', (tester) async {
+    for (final (series, read) in [('Finie', 2), ('Entamée', 1)]) {
+      for (final n in [1, 2]) {
+        final id = await add('$series $n');
+        await tag(id, series, type: TagType.collection, number: n);
+        if (n <= read) {
+          await (db.update(db.books)..where((b) => b.id.equals(id)))
+              .write(const BooksCompanion(status: Value(ReadingStatus.read)));
+        }
+      }
+    }
+    await open(tester, const LibraryView());
+    expect(find.text('2 tomes, tous lus'), findsOneWidget);
+    expect(find.text('2 tomes, 1 lus'), findsOneWidget);
+    expect(find.descendant(of: find.byType(LibraryBrowser), matching: find.byIcon(Icons.check)), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('books read by year: undated ones do not crush the years', (tester) async {
+    Future<void> read(String title, DateTime? at) async {
+      final id = await add(title);
+      await (db.update(db.books)..where((b) => b.id.equals(id)))
+          .write(BooksCompanion(status: const Value(ReadingStatus.read), finishedAt: Value(at)));
+    }
+
+    for (var i = 0; i < 40; i++) {
+      await read('Ancien $i', null);
+    }
+    const tile = Scaffold(body: SizedBox(height: 300, child: ReadByYearTile(size: StatWidgetSize.s2x2)));
+    await open(tester, tile);
+    expect(find.byType(BarChart), findsNothing);
+    await read('Un', DateTime(2025, 3, 1));
+    for (var i = 0; i < 7; i++) {
+      await read('Récent $i', DateTime(2026, 3, 1));
+    }
+    await open(tester, tile);
+    final data = tester.widget<BarChart>(find.byType(BarChart)).data;
+    expect([for (final g in data.barGroups) g.barRods.single.toY], [1, 7]);
+    expect(data.maxY, 8);
+    expect(find.text('sans date'), findsNothing);
+    expect(find.text('2026'), findsOneWidget);
+    await close(tester);
+  });
+
+  BggService catalogue() => BggService('x', pause: Duration.zero, client: MockClient((request) async => http.Response(
+      request.url.path.endsWith('search')
+          ? '<items><item type="boardgame" id="13"><name type="alternate" value="Les Colons"/></item>'
+              '<item type="boardgame" id="14"><name type="primary" value="Les Colons de la Lune"/></item></items>'
+          : '<items><item type="boardgame" id="13"><name type="primary" value="Settlers"/>'
+              '<name type="alternate" value="Les Colons"/><yearpublished value="1995"/><minplayers value="3"/><maxplayers value="4"/>'
+              '<link type="boardgamedesigner" id="1" value="Klaus Exemple"/></item></items>',
+      200, headers: {'content-type': 'text/xml; charset=utf-8'})));
+
+  Future<void> answer(WidgetTester tester) async {
+    // One turn for each request that follows another.
+    for (var i = 0; i < 4; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 30)));
+      await settle(tester);
+    }
+  }
+
+  testWidgets('a game is searched by its name, then added', (tester) async {
+    await open(tester,
+        Builder(builder: (context) => TextButton(onPressed: () => AddBookModal.show(context), child: const Text('menu'))),
+        bgg: catalogue());
+    await tester.tap(find.text('menu'));
+    await settle(tester);
+    await tester.ensureVisible(find.text('Autres façons d\'ajouter'));
+    await tester.tap(find.text('Autres façons d\'ajouter'));
+    await settle(tester);
+    await tester.ensureVisible(find.text('Rechercher un jeu'));
+    await tester.tap(find.text('Rechercher un jeu'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'colons');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await answer(tester);
+    expect(find.text('Les Colons de la Lune'), findsOneWidget);
+    await tester.tap(find.text('Les Colons (1995)'));
+    await answer(tester);
+    expect(find.text('Nouveau jeu'), findsOneWidget);
+    expect(find.text('Les Colons'), findsOneWidget);
+    expect(find.text('Klaus Exemple'), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Enregistrer'));
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+    });
+    await settle(tester);
+    final item = (await tester.runAsync(library.load))!.items.single;
+    expect((item.isGame, item.book.title, item.game.bggId, item.game.maxPlayers), (true, 'Les Colons', 13, 4));
+    await close(tester);
+  });
+
+  testWidgets('a game we have, found by its name in the game library, says so', (tester) async {
+    // Kept under another of its names.
+    final id = await add('Settlers');
+    await tag(id, FamilyLibrary.gameCategory);
+    await open(tester, const GamesView(), bgg: catalogue());
+    await tester.tap(find.byTooltip('Chercher'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Les Colons');
+    await settle(tester);
+    await tester.tap(find.text('Chercher ce jeu pour l\'ajouter'));
+    await settle(tester);
+    await answer(tester);
+    await tester.tap(find.text('Les Colons (1995)'));
+    await answer(tester);
+    expect(find.text('Vous l\'avez déjà'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('without a token, the name typed is still added by hand', (tester) async {
+    await open(tester, Builder(
+        builder: (context) =>
+            TextButton(onPressed: () => addGameByName(Navigator.of(context)), child: const Text('go'))));
+    await tester.tap(find.text('go'));
+    await settle(tester);
+    expect(find.textContaining('token BoardGameGeek'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Jeu maison');
+    await settle(tester);
+    await tester.tap(find.text('Ajouter à la main'));
+    await answer(tester);
+    expect(find.text('Nouveau jeu'), findsOneWidget);
+    expect(find.widgetWithText(TextField, 'Jeu maison'), findsOneWidget);
     await close(tester);
   });
 

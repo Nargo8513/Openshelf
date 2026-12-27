@@ -46,6 +46,8 @@ class BulkDetailsTab extends ConsumerWidget {
   final ValueChanged<bool> onCollectionsLockChanged;
   final List<(Tag, int?)> selectedCollections;
   final ValueChanged<List<(Tag, int?)>> onCollectionsChanged;
+  final String typedCollection;
+  final ValueChanged<String> onCollectionTyped;
 
 
   final bool isNotesLocked;
@@ -97,6 +99,8 @@ class BulkDetailsTab extends ConsumerWidget {
     required this.onCollectionsLockChanged,
     required this.selectedCollections,
     required this.onCollectionsChanged,
+    required this.typedCollection,
+    required this.onCollectionTyped,
     required this.isNotesLocked,
     required this.onNotesLockChanged,
     required this.notesCtrl,
@@ -336,6 +340,8 @@ class BulkDetailsTab extends ConsumerWidget {
                 },
                 type: TagType.collection,
                 label: l10n.fieldCollection,
+                typed: typedCollection,
+                onTyped: onCollectionTyped,
                 icon: Icons.layers_outlined,
                 multiSelection: true,
                 useSquareButton: true,

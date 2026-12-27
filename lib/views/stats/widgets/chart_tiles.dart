@@ -7,7 +7,6 @@ import '../../../controllers/books_controller.dart';
 import '../../../models/stats_widget.dart';
 import '../../../services/database.dart';
 import '../../../l10n/l10n_extension.dart';
-import '../../settings/sections/family_section.dart' show familyText;
 import 'widget_header.dart';
 
 class AddedOverTimeTile extends ConsumerWidget {
@@ -270,18 +269,21 @@ class ReadByYearTile extends ConsumerWidget {
           Expanded(
             child: booksAsync.maybeWhen(
               data: (books) {
-                // Undated reads get their own bar, before the years.
-                final readBooks = books.where((b) => b.status == ReadingStatus.read).toList();
+                // Undated reads are counted in the tile of read books: as a bar
+                // here, they would crush the years.
+                final readBooks = books.where((b) => b.status == ReadingStatus.read && b.finishedAt != null).toList();
                 if (readBooks.isEmpty) return Center(child: Text(context.l10n.statsAddedNoData, style: const TextStyle(fontSize: 10)));
                 
                 final grouped = <int, int>{};
                 for (var b in readBooks) {
-                  final year = b.finishedAt?.year ?? 0;
+                  final year = b.finishedAt!.year;
                   grouped[year] = (grouped[year] ?? 0) + 1;
                 }
                 
                 final sortedYears = grouped.keys.toList()..sort();
-                final maxCount = grouped.values.isEmpty ? 1 : grouped.values.reduce(max);
+                final maxCount = grouped.values.reduce(max);
+                // Whole books only, on about five lines.
+                final step = [1, 2, 5, 10, 20, 50, 100, 200, 500].firstWhere((s) => maxCount <= s * 5, orElse: () => 1000);
 
                 final barGroups = sortedYears.asMap().entries.map((e) {
                   return BarChartGroupData(
@@ -300,12 +302,13 @@ class ReadByYearTile extends ConsumerWidget {
                 return BarChart(
                   BarChartData(
                     barGroups: barGroups,
-                    maxY: maxCount.toDouble() + (maxCount * 0.2),
+                    maxY: (maxCount ~/ step + 1) * step.toDouble(),
                     titlesData: FlTitlesData(
                       leftTitles: AxisTitles(
                         sideTitles: SideTitles(
                           showTitles: showLabels,
                           reservedSize: 28,
+                          interval: step.toDouble(),
                           getTitlesWidget: (val, meta) => Text(val.toInt().toString(), style: const TextStyle(fontSize: 8, color: Colors.grey)),
                         ),
                       ),
@@ -321,9 +324,7 @@ class ReadByYearTile extends ConsumerWidget {
                             return SideTitleWidget(
                               meta: meta,
                               child: Text(
-                                sortedYears[idx] == 0
-                                    ? familyText(context, 'sans date', 'undated')
-                                    : sortedYears[idx].toString(),
+                                sortedYears[idx].toString(),
                                 style: const TextStyle(fontSize: 9, color: Colors.grey, fontWeight: FontWeight.bold),
                               ),
                             );
@@ -335,6 +336,7 @@ class ReadByYearTile extends ConsumerWidget {
                       show: showLabels,
                       drawHorizontalLine: true,
                       drawVerticalLine: false,
+                      horizontalInterval: step.toDouble(),
                       getDrawingHorizontalLine: (val) => FlLine(color: Theme.of(context).colorScheme.outlineVariant, strokeWidth: 1),
                     ),
                     borderData: FlBorderData(show: false),

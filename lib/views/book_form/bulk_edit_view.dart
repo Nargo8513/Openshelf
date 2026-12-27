@@ -75,6 +75,8 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
   OwnershipStatus? _ownershipStatus;
   late final TextEditingController _personNameCtrl;
   List<(Tag, int?)> _selectedCollections = [];
+  /// Written in the field, not confirmed yet.
+  String _typedCollection = '';
   late final TextEditingController _notesCtrl;
   bool _appendNotes = false;
   DateTime? _startedAt;
@@ -306,7 +308,7 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
       // Collections
       final List<(int, int?)> collections = [];
       if (!_isCollectionsLocked) {
-        for (final col in _selectedCollections) {
+        for (final col in await db.tagDao.withTypedCollection(_selectedCollections, _typedCollection)) {
           int tagId = col.$1.id;
           if (tagId < 0) {
             tagId = await db.tagDao.getOrCreateCollection(col.$1.name);
@@ -573,11 +575,16 @@ class _BulkEditViewState extends ConsumerState<BulkEditView>
               onCollectionsLockChanged: (_) => _toggleLock(
                 currentLocked: _isCollectionsLocked,
                 setLocked: (v) => setState(() => _isCollectionsLocked = v),
-                isModified: _selectedCollections.isNotEmpty,
-                onClearContent: () => _selectedCollections = [],
+                isModified: _selectedCollections.isNotEmpty || _typedCollection.trim().isNotEmpty,
+                onClearContent: () {
+                  _selectedCollections = [];
+                  _typedCollection = '';
+                },
               ),
               selectedCollections: _selectedCollections,
               onCollectionsChanged: (list) => setState(() => _selectedCollections = list),
+              typedCollection: _typedCollection,
+              onCollectionTyped: (text) => _typedCollection = text,
               isNotesLocked: _isNotesLocked,
               onNotesLockChanged: (_) => _toggleLock(
                 currentLocked: _isNotesLocked,

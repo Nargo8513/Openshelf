@@ -77,6 +77,8 @@ class _BookFormViewState extends ConsumerState<BookFormView>
   bool _together = false;
   List<Tag> _selectedTags = [];        
   List<(Tag, int?)> _selectedCollections = [];
+  /// Written in the field, not confirmed yet.
+  String _typedCollection = '';
   /// No longer shown: kept as it was stored.
   Tag? _selectedImprint;
   PaginationConfig? _paginationConfig;
@@ -462,7 +464,8 @@ class _BookFormViewState extends ConsumerState<BookFormView>
       }
 
       final List<(int, int?)> collections = [];
-      for (final col in _selectedCollections) {
+      final selected = await db.tagDao.withTypedCollection(_selectedCollections, _typedCollection);
+      for (final col in selected) {
         int tagId = col.$1.id;
         if (tagId < 0) {
           tagId = await db.tagDao.getOrCreateCollection(col.$1.name);
@@ -491,7 +494,7 @@ class _BookFormViewState extends ConsumerState<BookFormView>
         coverUrl: widget.prefill?.coverUrl ?? widget.existingBook?.coverUrl,
         coverPath: _coverPath,
         collectionId: collections.firstOrNull?.$1,
-        collectionName: _selectedCollections.firstOrNull?.$1.name,
+        collectionName: selected.firstOrNull?.$1.name,
         collectionNumber: collections.firstOrNull?.$2,
         publishYear: int.tryParse(_publishYearCtrl.text),
         translator: _translatorCtrl.text.trim().isEmpty ? null : _translatorCtrl.text.trim(),
@@ -768,6 +771,8 @@ class _BookFormViewState extends ConsumerState<BookFormView>
                 onStartedAtChanged: (d) => setState(() => _startedAt = d),
                 onFinishedAtChanged: (d) => setState(() => _finishedAt = d),
                 onCollectionsChanged: (list) => setState(() => _selectedCollections = list),
+                typedCollection: _typedCollection,
+                onCollectionTyped: (text) => _typedCollection = text,
                 copiesCtrl: _copiesCtrl,
                 showCopies: _mediaType != MediaType.audio,
               ),

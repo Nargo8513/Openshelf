@@ -43,10 +43,20 @@ class RecordDetails extends ConsumerWidget {
       for (final t in ref.watch(bookTagsProvider(book.id)).value ?? const <Tag>[])
         if (!FamilyLibrary.isInternal(t.name) && !BookClass.isClass(t.name)) t,
     ];
+    final collections = ref.watch(bookCollectionsProvider(book.id)).value ?? const <(Tag, int?)>[];
     final day = DateFormat.yMd(Localizations.localeOf(context).toString());
     final l10n = context.l10n;
     final fields = <(String, String?)>[
       if (!game) (l10n.fieldPublisher, book.publisher),
+      (
+        game ? 'Collection' : l10n.fieldCollection,
+        [
+          for (final (tag, number) in collections)
+            number == null
+                ? tag.name
+                : familyText(context, '${tag.name}, tome $number', '${tag.name}, volume $number'),
+        ].join('\n')
+      ),
       (l10n.fieldYear, book.publishYear?.toString()),
       if (!game && (book.totalPages ?? 0) > 0) (l10n.bookDetailFieldPages, '${book.totalPages}'),
       (game ? familyText(context, 'Code-barres', 'Barcode') : l10n.fieldIsbn, book.isbn),

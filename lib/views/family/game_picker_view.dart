@@ -26,6 +26,9 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
   List<GameMatch>? _matches;
   String? _problem;
 
+  /// Only the last search may answer.
+  int _asked = 0;
+
   @override
   void initState() {
     super.initState();
@@ -43,6 +46,7 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
   }
 
   Future<void> _search() async {
+    final asked = ++_asked;
     setState(() {
       _matches = null;
       _problem = null;
@@ -80,7 +84,7 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
         }
       }
     }
-    if (!mounted) return;
+    if (!mounted || asked != _asked) return;
     setState(() {
       _matches = found;
       _problem = problem;
@@ -89,29 +93,37 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
 
   @override
   Widget build(BuildContext context) {
+    String t(String fr, String en) => familyText(context, fr, en);
     final matches = _matches;
-    final problem = _problem;
     final code = widget.code;
+    final name = _title.text.trim();
+    final byName = ref.watch(bggServiceProvider) != null;
     return Scaffold(
-      appBar: AppBar(title: Text(familyText(context, 'Jeu de société', 'Board game'))),
+      appBar: AppBar(title: Text(t('Rechercher un jeu', 'Search a game'))),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          TextField(
+            controller: _title,
+            autofocus: code == null && widget.title.isEmpty,
+            textCapitalization: TextCapitalization.sentences,
+            textInputAction: TextInputAction.search,
+            onSubmitted: (text) => text.trim().isEmpty ? null : _search(),
+            onChanged: (_) => setState(() {}),
+            decoration: InputDecoration(
+              labelText: t('Nom du jeu', 'Game name'),
+              suffixIcon: IconButton(
+                  tooltip: t('Chercher', 'Search'),
+                  icon: const Icon(Icons.search),
+                  onPressed: name.isEmpty ? null : _search),
+            ),
+          ),
+          const SizedBox(height: 16),
           if (matches == null)
             const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
           else ...[
-            if (problem != null || matches.isEmpty)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text(problem ??
-                    (code == null && _title.text.trim().isEmpty
-                        ? familyText(context, 'Tape le nom du jeu.', 'Type the name of the game.')
-                        : widget.byHand
-                        ? familyText(context, 'Jeu inconnu. Tape son nom pour le chercher ou l\'ajouter.',
-                            'Unknown game. Type its name to search or add it.')
-                        : familyText(context, 'Aucun jeu trouvé. Essaie un autre nom, par exemple le nom anglais.',
-                            'No game found. Try another name.'))),
-              ),
+            if (_problem ?? _hint(matches, byName: byName) case final text?)
+              Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(text)),
             for (final match in matches)
               ListTile(
                 contentPadding: EdgeInsets.zero,
@@ -128,35 +140,37 @@ class _GamePickerViewState extends ConsumerState<GamePickerView> {
                 subtitle: switch (gameSummary(context, match.details)) { '' => null, final text => Text(text) },
                 onTap: () => Navigator.pop(context, match),
               ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: _title,
-              textInputAction: TextInputAction.search,
-              onSubmitted: (_) => _search(),
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(labelText: familyText(context, 'Nom du jeu', 'Game name')),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8, runSpacing: 8,
-              children: [
-                FilledButton.tonal(
-                    onPressed: _title.text.trim().isEmpty ? null : _search,
-                    child: Text(familyText(context, 'Chercher ce nom', 'Search this name'))),
-                if (widget.byHand)
-                  OutlinedButton(
-                      onPressed: _title.text.trim().isEmpty
-                          ? null
-                          : () => Navigator.pop(context, GameMatch(_title.text.trim(), null, 0)),
-                      child: Text(familyText(context, 'Ajouter à la main', 'Add by hand'))),
-              ],
-            ),
-            const SizedBox(height: 24),
-            if (code != null) Text('GameUPC', style: Theme.of(context).textTheme.bodySmall),
-            const BggCredit(),
           ],
+          if (widget.byHand && name.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton(
+                  onPressed: () => Navigator.pop(context, GameMatch(name, null, 0)),
+                  child: Text(t('Ajouter à la main', 'Add by hand'))),
+            ),
+          ],
+          const SizedBox(height: 24),
+          if (code != null) Text('GameUPC', style: Theme.of(context).textTheme.bodySmall),
+          const BggCredit(),
         ],
       ),
     );
+  }
+
+  /// What to do when there is nothing to choose from.
+  String? _hint(List<GameMatch> matches, {required bool byName}) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    if (matches.isNotEmpty) return null;
+    if (!byName) {
+      return [
+        t('La recherche par nom demande un token BoardGameGeek sur ce téléphone : Réglages > Recherche.',
+            'Searching by name needs a BoardGameGeek token on this phone: Settings > Search.'),
+        if (widget.byHand) t('Sans lui, tape le nom et ajoute le jeu à la main.', 'Without it, type the name and add the game by hand.'),
+      ].join(' ');
+    }
+    // Nothing was asked yet.
+    if (_asked == 0) return null;
+    return t('Aucun jeu trouvé. Essaie un autre nom, par exemple le nom anglais.', 'No game found. Try another name.');
   }
 }

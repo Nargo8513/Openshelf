@@ -100,5 +100,28 @@ void main() {
       // Check for error text in Main Tab (default)
       expect(find.textContaining('title'), findsWidgets);
     });
+
+    testWidgets('a collection typed without being confirmed is saved', (tester) async {
+      final known = await db.tagDao.getOrCreateCollection('Levain');
+      await tester.pumpWidget(createTestWidget(
+          prefill: const BookSearchResult(title: 'Le pain', authors: ['Anna'], source: 'Test')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.label_outline));
+      await tester.pumpAndSettle();
+      final field = find.descendant(
+          of: find.byKey(const ValueKey('collection_selector')), matching: find.byType(TextField));
+      await tester.ensureVisible(field);
+      await tester.enterText(field, 'levain ');
+      await tester.pump();
+      await tester.runAsync(() async {
+        await tester.tap(find.byKey(const ValueKey('save_text')));
+        await Future<void>.delayed(const Duration(milliseconds: 500));
+      });
+      await tester.pump(const Duration(seconds: 1));
+      final book = await tester.runAsync(() => db.select(db.books).getSingle());
+      expect((book!.collectionId, book.collectionName), (known, 'Levain'));
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
   });
 }

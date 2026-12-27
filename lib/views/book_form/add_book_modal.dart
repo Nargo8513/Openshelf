@@ -107,16 +107,16 @@ class AddBookModal extends ConsumerWidget {
                         (NavigatorState n) => addVolumes(n)
                       ),
                       (
-                        Icons.casino_outlined,
-                        t('Ajouter un jeu', 'Add a game'),
-                        t('Par son nom, sans code-barres', 'By its name, without a barcode'),
-                        addGameByHand
-                      ),
-                      (
                         Icons.search,
                         context.l10n.searchBook,
                         context.l10n.searchBookSubtitle,
                         (NavigatorState n) => _open(n, const BookSearchView())
+                      ),
+                      (
+                        Icons.casino_outlined,
+                        t('Rechercher un jeu', 'Search a game'),
+                        t('Par son nom, sans code-barres', 'By its name, without a barcode'),
+                        (NavigatorState n) => addGameByName(n)
                       ),
                       (
                         Icons.edit_outlined,

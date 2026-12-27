@@ -330,6 +330,9 @@ class _GroupCard extends ConsumerWidget {
         if (numbered && front.collectionNumber != null)
           Positioned(left: 4, top: 4, child: _Badge(text: '${front.collectionNumber}')),
         if (!_single) Positioned(right: 4, bottom: 4, child: _Badge(text: '${group.books.length}')),
+        // The same mark as on a single book, for a series read to the end.
+        if (!_single && !byAuthor && group.books.every((b) => b.status == ReadingStatus.read))
+          const Positioned(left: 4, bottom: 4, child: _Badge(icon: Icons.check)),
         if (_single)
           Positioned(
             left: 4,

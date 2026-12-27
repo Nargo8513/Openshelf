@@ -29,6 +29,8 @@ class DetailsTab extends ConsumerWidget {
   final ValueChanged<DateTime?> onStartedAtChanged;
   final ValueChanged<DateTime?> onFinishedAtChanged;
   final ValueChanged<List<(Tag, int?)>> onCollectionsChanged;
+  final String typedCollection;
+  final ValueChanged<String> onCollectionTyped;
   final TextEditingController copiesCtrl;
 
   const DetailsTab({
@@ -52,6 +54,8 @@ class DetailsTab extends ConsumerWidget {
     required this.onStartedAtChanged,
     required this.onFinishedAtChanged,
     required this.onCollectionsChanged,
+    required this.typedCollection,
+    required this.onCollectionTyped,
     required this.copiesCtrl,
     this.showCopies = true,
   });
@@ -254,6 +258,8 @@ class DetailsTab extends ConsumerWidget {
           },
           type: TagType.collection,
           label: context.l10n.fieldCollection,
+          typed: typedCollection,
+          onTyped: onCollectionTyped,
           icon: Icons.layers_outlined,
           multiSelection: true,
           useSquareButton: true,

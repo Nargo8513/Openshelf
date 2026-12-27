@@ -19,6 +19,11 @@ class EntityFieldSelector extends ConsumerStatefulWidget {
   final Widget? trailing;
   final VoidCallback? onSquareButtonPressed;
 
+  /// Text left in the field, so that a form can save it unconfirmed. [typed]
+  /// puts it back when the field is built again.
+  final ValueChanged<String>? onTyped;
+  final String typed;
+
   const EntityFieldSelector({
     super.key,
     required this.selected,
@@ -30,6 +35,8 @@ class EntityFieldSelector extends ConsumerStatefulWidget {
     this.useSquareButton = false,
     this.trailing,
     this.onSquareButtonPressed,
+    this.onTyped,
+    this.typed = '',
   });
 
   @override
@@ -82,6 +89,7 @@ class _EntityFieldSelectorState extends ConsumerState<EntityFieldSelector> {
           children: [
             Expanded(
               child: Autocomplete<Tag>(
+                initialValue: TextEditingValue(text: widget.typed),
                 displayStringForOption: (t) => t.name,
                 optionsBuilder: (textEditingValue) async {
                   final input = textEditingValue.text.trim();
@@ -102,6 +110,7 @@ class _EntityFieldSelectorState extends ConsumerState<EntityFieldSelector> {
                   return TextField(
                     controller: controller,
                     focusNode: focusNode,
+                    onChanged: widget.onTyped,
                     decoration: InputDecoration(
                       labelText: widget.label,
                       prefixIcon: Icon(widget.icon),
@@ -166,6 +175,7 @@ class _EntityFieldSelectorState extends ConsumerState<EntityFieldSelector> {
   }
 
   void _selectTag(Tag tag, TextEditingController controller) {
+    widget.onTyped?.call('');
     if (widget.multiSelection) {
       if (!widget.selected.any((s) => s.id == tag.id)) {
         widget.onChanged([...widget.selected, tag]);

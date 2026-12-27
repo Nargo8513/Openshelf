@@ -22,6 +22,16 @@ class TagDao extends DatabaseAccessor<AppDatabase> with _$TagDaoMixin {
     ));
   }
 
+  /// [selected] with the collection called [typed], left in the field without
+  /// being confirmed. An unknown one gets no number yet: it is created on save.
+  Future<List<(Tag, int?)>> withTypedCollection(List<(Tag, int?)> selected, String typed) async {
+    final name = typed.trim();
+    final key = name.toLowerCase();
+    if (name.isEmpty || selected.any((c) => c.$1.name.trim().toLowerCase() == key)) return selected;
+    final known = (await getTagsByType(TagType.collection)).where((t) => t.name.trim().toLowerCase() == key).firstOrNull;
+    return [...selected, (known ?? Tag(id: -1, name: name, type: TagType.collection), null)];
+  }
+
   Future<int> getOrCreateTag(String name, TagType type) async {
     final existing = await (select(tags)
       ..where((t) => t.name.equals(name) & t.type.equals(type.name))

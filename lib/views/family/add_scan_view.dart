@@ -119,10 +119,13 @@ Future<void> scanAndBorrow(NavigatorState navigator) {
           due: defaultDue()));
 }
 
-/// Adds a game that has no barcode.
-Future<void> addGameByHand(NavigatorState navigator) async {
+/// Searches a game by its name, then adds it. [title] is searched at once.
+Future<void> addGameByName(NavigatorState navigator, {String title = ''}) async {
   final container = ProviderScope.containerOf(navigator.context, listen: false);
-  final outcome = await navigator.push<AddOutcome>(MaterialPageRoute(builder: (_) => const AddItemView()));
+  final match = await navigator
+      .push<GameMatch>(MaterialPageRoute(builder: (_) => GamePickerView(title: title, byHand: true)));
+  if (match == null || !navigator.mounted) return;
+  final outcome = await navigator.push<AddOutcome>(MaterialPageRoute(builder: (_) => AddItemView(match: match)));
   if (outcome == null || !navigator.mounted) return;
   if (outcome.next) return scanAndAdd(navigator, start: outcome.keep);
   await _finish(navigator, container, outcome);
@@ -207,13 +210,16 @@ class _CheckDialog extends StatelessWidget {
 /// Everything about what was just scanned, on one page: nothing closes it but
 /// the two buttons at the bottom.
 class AddItemView extends ConsumerStatefulWidget {
-  /// Null for a game without a barcode.
+  /// Null for a game searched by its name.
   final String? code;
+
+  /// The game chosen by its name.
+  final GameMatch? match;
   final AddDefaults defaults;
 
   /// Asks the catalogues. Replaceable in tests.
   final Future<AddLookup> Function(String code)? lookup;
-  const AddItemView({super.key, this.code, this.defaults = const AddDefaults(), this.lookup});
+  const AddItemView({super.key, this.code, this.match, this.defaults = const AddDefaults(), this.lookup});
 
   @override
   ConsumerState<AddItemView> createState() => _AddItemViewState();
@@ -263,11 +269,13 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
   @override
   void initState() {
     super.initState();
-    if (widget.code == null) {
+    if (widget.code case final code?) {
+      _look(code);
+    } else if (widget.match case final match?) {
+      _lookByName(match);
+    } else {
       _searching = false;
       _editing = true;
-    } else {
-      _look(widget.code!);
     }
   }
 
@@ -343,6 +351,28 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
         _isHere(same) ? _known = same : _use(same);
       }
       _editing = _title.text.trim().isEmpty;
+    });
+  }
+
+  /// A name has no barcode to tell that we already have the game.
+  Future<void> _lookByName(GameMatch match) async {
+    final names = {foldText(match.name), for (final n in match.names) foldText(n)};
+    final same = [
+      for (final i in (await ref.read(familyLibraryProvider).load()).items)
+        if (i.isGame &&
+            (match.id != null && i.game.bggId != null
+                ? i.game.bggId == match.id
+                : names.contains(foldText(i.book.title))))
+          i,
+    ];
+    final known = same.where(_isHere).firstOrNull ?? same.firstOrNull;
+    if (!mounted) return;
+    setState(() {
+      _searching = false;
+      _take(match);
+      // Typed by hand, the rest is still to be written.
+      _editing = match.id == null;
+      if (known != null) _isHere(known) ? _known = known : _use(known);
     });
   }
 
