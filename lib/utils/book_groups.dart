@@ -35,7 +35,8 @@ String authorKey(String name) {
   return [...words.sublist(i), ...words.sublist(0, i)].join(' ');
 }
 
-List<String> _authors(Book book) => [
+/// The people who wrote a book, without its translator.
+List<String> authorsOf(Book book) => [
       for (final a in authorsOnly(book.author.split(RegExp(r'\s*[,;]\s*')), book.translator))
         if (a.trim().isNotEmpty && foldText(a) != 'unknown author') a.trim(),
     ];
@@ -108,7 +109,7 @@ List<BookGroup> authorEntries(List<Book> books) {
   int accents(String s) => s.runes.where((r) => r > 127).length;
   List<String> keys(Book book) {
     final result = <String>[];
-    for (final author in _authors(book)) {
+    for (final author in authorsOf(book)) {
       final key = foldText(author);
       final known = spelling[key];
       if (known == null || accents(author) > accents(known)) spelling[key] = author;
@@ -154,6 +155,12 @@ List<BookGroup> authorEntries(List<Book> books) {
       else
         BookGroup(authorKey(spelling[names.first]!), names.map((n) => spelling[n]!).join(', '), list),
   ]..sort((a, b) => a.key.compareTo(b.key));
+}
+
+/// The books somebody wrote, alone or not.
+List<Book> booksBy(String author, List<Book> books) {
+  final key = foldText(author);
+  return [for (final b in books) if (authorsOf(b).any((a) => foldText(a) == key)) b];
 }
 
 /// Volume numbers in short: "1 à 3, 5".

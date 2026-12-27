@@ -11,6 +11,8 @@ import 'package:openshelf/services/family_library.dart';
 import 'package:openshelf/services/family_parcels.dart';
 import 'package:openshelf/services/family_sync_service.dart';
 import 'package:openshelf/services/family_trash.dart';
+import 'package:openshelf/services/series_check_service.dart';
+import 'package:openshelf/services/series_watch_service.dart';
 import 'package:openshelf/services/webdav_client.dart';
 import 'package:path/path.dart' as p;
 
@@ -671,6 +673,34 @@ void main() {
     await son();
     await dad();
     expect(await library.plays(), isEmpty);
+  });
+
+  test('a missing volume offered on both phones is one record, and stays away once removed', () async {
+    final dadLibrary = FamilyLibrary(dadDb, now: () => clock), sonLibrary = FamilyLibrary(sonDb, now: () => clock);
+    SeriesWatchService watch(FamilyLibrary library) => SeriesWatchService(
+        library, SeriesCheckService(volumes: (_, _) async => throw Exception('offline')), pause: Duration.zero);
+    for (final n in [1, 3]) {
+      await dadLibrary.addVolumes('Cycle', author: 'A', from: n, to: n, read: false);
+    }
+    await dad();
+    await son();
+    expect(await watch(dadLibrary).run(), 1);
+    expect(await watch(sonLibrary).run(), 1);
+    await dad();
+    await son();
+    await dad();
+    expect((await all(dadDb)).length, 3);
+    expect((await all(sonDb)).length, 3);
+
+    clock = clock.add(const Duration(minutes: 1));
+    final gap = (await dadLibrary.load()).series.single.volume(2)!.book.id;
+    await dadDb.bookDao.deleteBook(gap, pruneEnabled: false);
+    await dad();
+    await son();
+    await FamilyTrash.empty(sonDb);
+    expect(await watch(sonLibrary).run(), 0);
+    expect((await all(sonDb)).length, 2);
+    expect(await sonLibrary.offered('Cycle'), {2});
   });
 
   test('file names', () {

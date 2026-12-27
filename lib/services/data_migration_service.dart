@@ -137,6 +137,7 @@ class DataMigrationService {
           if (!hidden.contains(row['book_id'])) row,
       ],
       'follow': await rows('SELECT * FROM family_follow'),
+      'offered': await rows('SELECT name, number FROM family_offered'),
       'infos': [
         for (final row in await rows('SELECT i.* FROM family_game_info i JOIN books b ON b.id = i.book_id'))
           if (!hidden.contains(row['book_id'])) row,
@@ -183,6 +184,10 @@ class DataMigrationService {
             'INSERT OR IGNORE INTO family_follow (name, seen, checked, published, source, stopped, modified) '
             'VALUES (?, ?, ?, ?, ?, ?, ?)',
             [row['name'], row['seen'], row['checked'], row['published'], row['source'], row['stopped'], row['modified']]);
+      }
+      for (final row in (root['offered'] as List? ?? const []).cast<Map<String, Object?>>()) {
+        await _db.customStatement(
+            'INSERT OR IGNORE INTO family_offered (name, number) VALUES (?, ?)', [row['name'], row['number']]);
       }
     } catch (e) {
       debugPrint('DataMigrationService: skipped family.json: $e');

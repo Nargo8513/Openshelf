@@ -344,12 +344,14 @@ void main() {
     }), pause: Duration.zero);
     Future<SeriesInfo> cycle() async => (await library.load()).series.single;
 
-    // Volume 3 was already missing: only what came out after the last one.
-    expect(await watch.run(), 2);
+    // Volume 3 was already missing, 5 and 6 came out since.
+    expect(await watch.run(), 3);
     var series = await cycle();
     expect(series.total, 6);
     expect(series.follow.source, 'BnF');
-    expect([for (final n in [5, 6]) series.volume(n)!.isNewVolume], [true, true]);
+    expect([for (final n in [3, 5, 6]) series.volume(n)!.isNewVolume], [true, true, true]);
+    final family = await library.load();
+    expect([for (final n in [3, 5, 6]) family.isJustOut(series.volume(n)!)], [false, true, true]);
     expect(series.missing, [3, 5, 6]);
 
     // Not before a week.
@@ -375,6 +377,68 @@ void main() {
     series = await cycle();
     expect((series.volume(7), series.volume(8)), (null, null));
     expect(series.owned, {1, 2, 4, 6});
+  });
+
+  test('older missing volumes are offered without the catalogues, once and for good', () async {
+    var day = DateTime(2026, 12, 1);
+    final library = FamilyLibrary(db, now: () => day);
+    final watch = SeriesWatchService(
+        library, SeriesCheckService(volumes: (_, _) async => throw Exception('offline')), pause: Duration.zero);
+    Future<SeriesInfo> named(String name) async => (await library.load()).series.singleWhere((s) => s.name == name);
+    Set<int> wished(SeriesInfo s) =>
+        {for (final MapEntry(:key, :value) in s.volumes.entries) if (value.single.place == ItemPlace.wish) key};
+
+    // Checked this week, and nothing after the last volume.
+    for (final n in [1, 2, 6]) {
+      await volume(library, 'Cycle', n);
+    }
+    await library.addWish(await volume(library, 'Cycle', 3));
+    await library.setSeries('Cycle', total: 6, finished: true);
+    await library.setFollow('Cycle', seen: 6, checked: day, published: 6, source: 'BnF');
+    // Only borrowed, no longer followed, private, or a magazine.
+    await library.addVolumes('Prêtée', author: 'A', from: 2, to: 3, read: true, borrowedFrom: 'Bibliothèque');
+    await library.setSeries('Prêtée', total: 5, finished: false);
+    await volume(library, 'Arrêtée', 2);
+    await library.setSeries('Arrêtée', total: 3, finished: false);
+    await library.setFollow('Arrêtée', stopped: true);
+    await library.setPrivate(await volume(library, 'Secrète', 2), true);
+    await library.setSeries('Secrète', total: 3, finished: false);
+    await volume(library, 'Journal', 500);
+
+    expect(await watch.run(), 2);
+    expect(wished(await named('Cycle')), {3, 4, 5});
+    expect((await named('Prêtée')).volumes.keys, {2, 3});
+    expect((await named('Prêtée')).onlyBorrowed, isTrue);
+    expect((await named('Cycle')).onlyBorrowed, isFalse);
+    for (final name in ['Arrêtée', 'Secrète', 'Journal']) {
+      expect((await named(name)).volumes, hasLength(1), reason: name);
+    }
+
+    // Not wanted, even once the trash is empty.
+    await db.bookDao.deleteBook((await named('Cycle')).volume(4)!.book.id, pruneEnabled: false);
+    await FamilyTrash.empty(db);
+    expect(await watch.run(), 0);
+
+    // Thrown away before the app noted what it offers.
+    await db.bookDao.deleteBook((await named('Cycle')).volume(5)!.book.id, pruneEnabled: false);
+    await db.customStatement('DELETE FROM family_offered');
+    await library.setOffered('Cycle', {4});
+    expect(await watch.run(), 0);
+    await FamilyTrash.empty(db);
+    expect(await watch.run(), 0);
+    expect(wished(await named('Cycle')), {3});
+  });
+
+  test('a volume the catalogue forgot is offered with its neighbours', () async {
+    final library = FamilyLibrary(db);
+    for (var n = 1; n <= 3; n++) {
+      await volume(library, 'Cycle', n);
+    }
+    final watch = SeriesWatchService(
+        library, SeriesCheckService(volumes: (_, _) async => {1, 2, 3, 4, 6}), pause: Duration.zero);
+    expect(await watch.run(), 3);
+    final family = await library.load();
+    expect([for (final n in [4, 5, 6]) family.isJustOut(family.series.single.volume(n)!)], [true, true, true]);
   });
 
   test('what was typed about a series is never lowered, and a finished one is left alone', () async {

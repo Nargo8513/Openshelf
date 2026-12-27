@@ -89,8 +89,12 @@ class _RemoteFile {
 
   /// Rows of `family_follow`.
   final List<Map<String, Object?>> follow;
+
+  /// Volumes not to offer again, by series.
+  final Map<String, List<int>> offered;
   final List<_Announced> parcels;
-  const _RemoteFile(this.name, this.device, this.books, this.deleted, this.series, this.follow, this.parcels);
+  const _RemoteFile(
+      this.name, this.device, this.books, this.deleted, this.series, this.follow, this.offered, this.parcels);
 }
 
 /// Shares one list of books between family members through a common folder
@@ -337,6 +341,9 @@ class FamilySyncService {
             [for (final c in _followColumns) row[c]]);
         follow[name] = modified;
       }
+      for (final MapEntry(key: name, value: numbers) in remotes.expand((r) => r.offered.entries)) {
+        await library.setOffered(name, numbers);
+      }
       final plays = {
         for (final r in await _rows('SELECT p.id, p.modified, b.id AS book FROM family_plays p '
             'LEFT JOIN books b ON b.id = p.book_id'))
@@ -573,6 +580,10 @@ class FamilySyncService {
     }
 
     final parcels = await _sendParcels(files, ownFile);
+    final offered = <String, List<int>>{};
+    for (final r in await _rows('SELECT name, number FROM family_offered ORDER BY name, number')) {
+      offered.putIfAbsent(r['name'] as String, () => []).add(r['number'] as int);
+    }
     final sorted = locals.values.toList()..sort((a, b) => a.uid.compareTo(b.uid));
     final bytes = utf8.encode(jsonEncode({
       'format': format,
@@ -601,6 +612,7 @@ class FamilySyncService {
         for (final r in await _rows('SELECT * FROM family_follow ORDER BY name'))
           {for (final c in _followColumns) c: r[c]},
       ],
+      'offered': offered,
       'deleted': {
         for (final r in await _rows('SELECT uid, modified FROM family_deleted ORDER BY uid'))
           r['uid'] as String: r['modified'],
@@ -1093,6 +1105,7 @@ class FamilySyncService {
               'modified': f['modified'] as int,
             },
         ],
+        (root['offered'] as Map<String, Object?>? ?? const {}).map((k, v) => MapEntry(k, (v as List).cast<int>().toList())),
         [
           for (final a in (root['parcels'] as List? ?? const []).cast<Map<String, Object?>>())
             (uid: a['uid'] as String, opens: a['opens'] as int, teaser: a['teaser'] as bool, sum: a['sum'] as String),

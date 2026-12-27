@@ -58,7 +58,7 @@ class FamilyView extends ConsumerWidget {
     final late = borrowed.where((i) => i.isLate(now)).length;
     final dates = [for (final i in borrowed) if (!i.isLate(now)) ?i.due]..sort();
     final next = dates.firstOrNull;
-    final fresh = wishes.where((i) => i.isNewVolume).length;
+    final fresh = wishes.where(family.isJustOut).length;
     final incomplete = family.series.where((s) => s.missing.isNotEmpty).length;
     final sale = family.items.where((i) => i.forSale).length;
 
@@ -471,6 +471,11 @@ class _WishList extends ConsumerStatefulWidget {
 class _WishListState extends ConsumerState<_WishList> {
   _WishFilter _filter = _WishFilter.all;
 
+  /// Why the app put them on the list.
+  String _origin(List<FamilyItem> items) => items.any(widget.family.isJustOut)
+      ? familyText(context, 'Nouveau, d\'après la BnF', 'New, says the BnF')
+      : familyText(context, 'Manque à la série', 'Missing from the series');
+
   Widget _wish(FamilyItem item) {
     String t(String fr, String en) => familyText(context, fr, en);
     final library = ref.read(familyLibraryProvider);
@@ -478,7 +483,7 @@ class _WishListState extends ConsumerState<_WishList> {
     return _ItemTile(
       item,
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        if (item.isNewVolume) Text(t('Nouveau, d\'après la BnF', 'New, says the BnF')),
+        if (item.isNewVolume) Text(_origin([item])),
         Wrap(
           spacing: 6,
           children: [
@@ -570,7 +575,7 @@ class _WishListState extends ConsumerState<_WishList> {
               subtitle: Text([
                 t('Tomes ', 'Volumes ') +
                     numberRanges([for (final i in group) i.book.collectionNumber!], to: t(' à ', ' to ')),
-                if (group.any((i) => i.isNewVolume)) t('Nouveau, d\'après la BnF', 'New, says the BnF'),
+                if (group.any((i) => i.isNewVolume)) _origin(group),
               ].join('\n')),
               children: [
                 for (final item in group) _wish(item),
@@ -669,8 +674,7 @@ class _NextVolume extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     String t(String fr, String en) => familyText(context, fr, en);
     final item = series.volume(number);
-    final missing = item == null || item.place == ItemPlace.returned || item.place == ItemPlace.gone;
-    final where = missing
+    final where = item == null || isToFind(item)
         ? t('à trouver', 'to find')
         : item.place == ItemPlace.owned
             ? item.home?.replaceFirst('C', 'c') ?? t('en numérique', 'as an e-book')
@@ -683,18 +687,10 @@ class _NextVolume extends ConsumerWidget {
         children: [
           Text(t('Prochain : tome $number, $where', 'Next: volume $number, $where'),
               style: const TextStyle(fontWeight: FontWeight.bold)),
-          if (missing)
+          // For a series we only borrow, it is in the menu.
+          if (isToFind(item) && !series.onlyBorrowed)
             TextButton(
-              onPressed: () {
-                final library = ref.read(familyLibraryProvider);
-                final me = ref.read(familySyncProvider).config?.name;
-                if (item != null) {
-                  library.addWish(item.book.id, member: me);
-                } else {
-                  library.addVolumes(series.name,
-                      author: series.author, from: number, to: number, read: false, wish: true, member: me);
-                }
-              },
+              onPressed: () => wishVolume(ref, series, number),
               child: Text(t('Mettre dans À acheter', 'Add to wish list')),
             ),
         ],

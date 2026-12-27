@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:drift/drift.dart';
 
+import '../utils/text_fold.dart';
 import 'cover_service.dart';
 import 'database.dart';
 import 'family_library.dart';
@@ -79,6 +80,19 @@ class FamilyTrash {
         TrashedBook(row['book_id'] as int, row['title'] as String, row['author'] as String,
             DateTime.fromMillisecondsSinceEpoch(row['at'] as int), row['origin'] as String?),
     ];
+  }
+
+  /// Volumes thrown away, by folded name of the series.
+  static Future<Map<String, Set<int>>> volumes(AppDatabase db) async {
+    await _create(db);
+    final result = <String, Set<int>>{};
+    for (final row in await _rows(db, 'SELECT data FROM family_trash')) {
+      final book = (jsonDecode(row['data'] as String) as Map<String, Object?>)['book'] as Map<String, Object?>;
+      if ((book['collection_name'], book['collection_number']) case (final String name, final int number)) {
+        result.putIfAbsent(foldText(name), () => {}).add(number);
+      }
+    }
+    return result;
   }
 
   /// Whether a cover belongs to a deleted book that can still come back.

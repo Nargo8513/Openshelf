@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import '../../../services/database.dart';
+import '../../../utils/book_groups.dart' show authorsOf;
 import '../../../widgets/book_cover.dart';
 
 class BookHeader extends StatelessWidget {
@@ -8,11 +9,19 @@ class BookHeader extends StatelessWidget {
 
   /// What else to know at first sight, under the author.
   final List<Widget> lines;
-  const BookHeader({super.key, required this.book, this.lines = const []});
+
+  /// Opens the books of an author. Null when the names lead nowhere.
+  final ValueChanged<String>? onAuthor;
+  const BookHeader({super.key, required this.book, this.lines = const [], this.onAuthor});
+
+  /// More names than this would push the rest of the page down.
+  static const _shownAuthors = 4;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final quiet = theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurface.withValues(alpha: 0.7));
+    final authors = onAuthor == null ? const <String>[] : authorsOf(book);
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 16),
@@ -76,16 +85,31 @@ class BookHeader extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                   ],
-                  const SizedBox(height: 4),
-                  Text(
-                    book.author,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
+                  if (authors.isEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(book.author, style: quiet, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    const SizedBox(height: 8),
+                  ] else
+                    Wrap(
+                      spacing: 12,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        for (final author in authors.take(_shownAuthors))
+                          InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: () => onAuthor!(author),
+                            child: Padding(
+                              // High enough for a finger.
+                              padding: const EdgeInsets.symmetric(vertical: 10),
+                              child: Text(author,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                      color: theme.textButtonTheme.style?.foregroundColor?.resolve(const {}),
+                                      fontWeight: FontWeight.w500)),
+                            ),
+                          ),
+                        if (authors.length > _shownAuthors) Text('…', style: quiet),
+                      ],
                     ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  const SizedBox(height: 8),
                   ...lines,
                 ],
               ),

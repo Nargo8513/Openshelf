@@ -121,24 +121,34 @@ class SeriesBooksView extends ConsumerWidget {
 
 /// The books of one author, series grouped.
 class AuthorBooksView extends ConsumerWidget {
-  final String authorKey;
+  /// Null for one person, whoever they worked with.
+  final String? authorKey;
   final String name;
-  const AuthorBooksView({super.key, required this.authorKey, required this.name});
+  const AuthorBooksView({super.key, required String this.authorKey, required this.name});
+  const AuthorBooksView.person(this.name, {super.key}) : authorKey = null;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final all = ref.watch(libraryBooksProvider).value;
-    final group = all == null
-        ? null
-        : authorEntries(all).where((g) => g.key == authorKey && g.name == name).firstOrNull;
-    final books = group?.books ?? const <Book>[];
+    final books = all == null
+        ? const <Book>[]
+        : authorKey == null
+            ? booksBy(name, all)
+            : authorEntries(all).where((g) => g.key == authorKey && g.name == name).firstOrNull?.books ?? const <Book>[];
     final entries = mixedEntries(books)..sort((a, b) => a.key.compareTo(b.key));
     return _SelectionPage(
       title: name.isEmpty ? familyText(context, 'Sans auteur', 'No author') : name,
       ids: [for (final b in books) b.id],
       body: all == null
           ? const Center(child: CircularProgressIndicator())
-          : LibraryBrowser(groups: entries, letters: entries.length >= 12),
+          : books.isEmpty
+              ? Center(
+                  child: Padding(
+                      padding: const EdgeInsets.all(32),
+                      child: Text(
+                          familyText(context, 'Aucun livre de $name dans la bibliothèque.', 'No book by $name in the library.'),
+                          textAlign: TextAlign.center)))
+              : LibraryBrowser(groups: entries, letters: entries.length >= 12),
     );
   }
 }

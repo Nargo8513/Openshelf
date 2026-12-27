@@ -126,7 +126,14 @@ class RecordPage extends ConsumerWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
       children: [
-        BookHeader(book: book, lines: lines),
+        BookHeader(
+          book: book,
+          lines: lines,
+          onAuthor: item == null || game
+              ? null
+              : (name) =>
+                  Navigator.push(context, MaterialPageRoute<void>(builder: (_) => AuthorBooksView.person(name))),
+        ),
         if (item != null) ...[
           if (!game && !reading && !read && const {ItemPlace.owned, ItemPlace.borrowed}.contains(item.place))
             Padding(

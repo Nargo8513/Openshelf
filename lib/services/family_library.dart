@@ -334,6 +334,15 @@ class SeriesInfo {
     return [for (var n = 1; n <= last; n++) if (!ours.contains(n)) n];
   }
 
+  /// Seen, but never ours: what was given back counts too.
+  bool get onlyBorrowed =>
+      owned.isEmpty &&
+      volumes.values.any((v) => v.any((i) => i.place == ItemPlace.borrowed || i.place == ItemPlace.returned));
+
+  /// Whether the family may hear of it: its name stays on this phone when all
+  /// our volumes are private.
+  bool get isShared => volumes.values.any((v) => v.any((i) => i.isOwned && !i.isPrivate));
+
   /// Without a number of volumes, only holes can be seen.
   SeriesState? get state {
     if (owned.isEmpty) return null;
@@ -360,6 +369,17 @@ class FamilyData {
   /// Names of the other members, as seen in the last sync.
   final List<String> members;
   FamilyData(this.items, this.series, this.members);
+
+  late final Map<String, SeriesInfo> _seriesByName = {for (final s in series) foldText(s.name): s};
+
+  /// Offered by the app because it just came out. The others were already
+  /// missing when we got a later volume.
+  bool isJustOut(FamilyItem item) {
+    final number = item.book.collectionNumber;
+    final info = _seriesByName[foldText(item.book.collectionName ?? '')];
+    if (!item.isNewVolume || number == null || info == null) return false;
+    return number > info.owned.fold(0, max) && number <= (info.follow.published ?? 0);
+  }
 
   static OwnedCount count(Iterable<FamilyItem> items) {
     var paper = 0, digital = 0;
@@ -480,6 +500,10 @@ class FamilyLibrary {
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_follow '
         '(name TEXT PRIMARY KEY, seen INTEGER NOT NULL, checked INTEGER, published INTEGER, source TEXT NOT NULL, '
         'stopped INTEGER NOT NULL, modified INTEGER NOT NULL)');
+    // Volumes the app put on the wish list, or that we threw away: it never
+    // offers them again. Rows are only added, so that both phones agree.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_offered '
+        '(name TEXT NOT NULL, number INTEGER NOT NULL, PRIMARY KEY (name, number))');
     // My presents: private records shared from a given moment. [uid] is the
     // one they will have, [sum] what was sent of them.
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_surprises '
@@ -1405,6 +1429,23 @@ class FamilyLibrary {
           max(now().millisecondsSinceEpoch, ((old?['modified'] as int?) ?? -1) + 1),
         ]);
     _refresh();
+  }
+
+  /// Volumes of a series that the app must not offer again.
+  Future<Set<int>> offered(String name) async {
+    await createTables(db);
+    return {
+      for (final row in await db.customSelect('SELECT number FROM family_offered WHERE name = ?',
+          variables: [Variable<String>(name)]).get())
+        row.data['number'] as int,
+    };
+  }
+
+  Future<void> setOffered(String name, Iterable<int> numbers) async {
+    await createTables(db);
+    for (final number in numbers) {
+      await db.customStatement('INSERT OR IGNORE INTO family_offered (name, number) VALUES (?, ?)', [name, number]);
+    }
   }
 
   /// No more volumes are offered, and those offered go to the trash.

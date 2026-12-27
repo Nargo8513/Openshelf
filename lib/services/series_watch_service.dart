@@ -2,11 +2,14 @@ import 'dart:math';
 
 import 'package:flutter/foundation.dart' show debugPrint;
 
+import '../utils/text_fold.dart';
 import 'family_library.dart';
+import 'family_trash.dart';
 import 'series_check_service.dart';
 
-/// Looks once a week for new volumes of our series, and puts them on the wish
-/// list. The date of the check is shared, so only one phone does it.
+/// Puts on the wish list what our series lack: the new volumes, looked for
+/// once a week, and the older ones we never had. The date of the check is
+/// shared, so only one phone does it.
 class SeriesWatchService {
   static const every = Duration(days: 7);
 
@@ -21,26 +24,65 @@ class SeriesWatchService {
   static bool isDue(SeriesInfo s, DateTime now) =>
       !s.finished &&
       !s.follow.stopped &&
-      s.owned.isNotEmpty &&
-      // Its name stays on this phone.
-      s.volumes.values.any((v) => v.any((i) => i.isOwned && !i.isPrivate)) &&
+      s.isShared &&
       (s.follow.checked == null || now.difference(s.follow.checked!) >= every);
 
   /// Returns the number of new volumes. Stops at the first failure: without a
   /// network, the others would fail too.
   Future<int> run({int limit = 60, bool Function()? active}) async {
-    var added = 0;
+    var added = await fillGaps();
     final due = [for (final s in (await library.load()).series) if (isDue(s, library.now())) s].take(limit).toList();
+    var checked = false;
     for (final (i, series) in due.indexed) {
       if (i > 0) await Future<void>.delayed(pause);
       if (!(active?.call() ?? true)) break;
       try {
         added += await check(series);
+        checked = true;
       } catch (e) {
         debugPrint('Checking a series failed: $e');
         break;
       }
     }
+    // A catalogue may know volume 114 and not 113.
+    if (checked) added += await fillGaps();
+    return added;
+  }
+
+  /// Offers the volumes that "Missing" shows, without asking anybody. Each one
+  /// only once: what was thrown away does not come back.
+  Future<int> fillGaps() async {
+    final trashed = await FamilyTrash.volumes(library.db);
+    var added = 0;
+    for (final series in (await library.load()).series) {
+      if (!series.isShared) continue;
+      // Noted for good, because the trash is emptied.
+      await library.setOffered(series.name, trashed[foldText(series.name)] ?? const {});
+      if (series.follow.stopped) continue;
+      final known = await library.offered(series.name);
+      final first = series.owned.reduce(min);
+      final gaps = [
+        for (final n in series.missing)
+          // Of a magazine that starts here at number 500, nobody said that we
+          // want the others.
+          if ((series.total != null || n > first) && !series.volumes.containsKey(n) && !known.contains(n)) n,
+      ];
+      if (gaps.isEmpty) continue;
+      added += await _offer(series, {for (final n in gaps) if (n - gaps.first < 200) n});
+    }
+    return added;
+  }
+
+  Future<int> _offer(SeriesInfo series, Set<int> numbers) async {
+    final added = await library.addVolumes(series.name,
+        author: series.author,
+        from: numbers.reduce(min),
+        to: numbers.reduce(max),
+        read: false,
+        wish: true,
+        only: numbers,
+        category: FamilyLibrary.newVolumeCategory);
+    await library.setOffered(series.name, numbers);
     return added;
   }
 
@@ -55,17 +97,7 @@ class SeriesWatchService {
         for (final n in found.numbers)
           if (n > from && n <= published && n - last < 200 && !series.volumes.containsKey(n)) n,
     };
-    var added = 0;
-    if (fresh.isNotEmpty) {
-      added = await library.addVolumes(series.name,
-          author: series.author,
-          from: fresh.reduce(min),
-          to: fresh.reduce(max),
-          read: false,
-          wish: true,
-          only: fresh,
-          category: FamilyLibrary.newVolumeCategory);
-    }
+    final added = fresh.isEmpty ? 0 : await _offer(series, fresh);
     final total = published != null && published > (series.total ?? 0) ? max(published, last) : series.total;
     if (total != series.total || found.finished) {
       await library.setSeries(series.name, total: total, finished: series.finished || found.finished);

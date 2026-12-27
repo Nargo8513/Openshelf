@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../controllers/family_library_controller.dart';
+import '../../controllers/family_sync_controller.dart';
 import '../../services/family_library.dart';
 import '../../services/permission_service.dart';
 import '../../services/series_check_service.dart';
@@ -13,11 +14,12 @@ import 'family_add_flow.dart' show addVolumes, completeSeries, runWaiting;
 import 'family_dialogs.dart';
 import 'group_books_view.dart';
 
-/// "Complete", "up to date" or what is missing. Null when nobody knows.
+/// "Complete", "up to date", what is missing, or "borrowed". Null when nobody knows.
 Widget? seriesStateText(BuildContext context, SeriesInfo series) {
   String t(String fr, String en) => familyText(context, fr, en);
   final colors = Theme.of(context).colorScheme;
   final (text, color) = switch (series.state) {
+    null when series.onlyBorrowed => (t('Emprunté', 'Borrowed'), colors.onSurfaceVariant),
     null => (null, null),
     SeriesState.complete => (t('Série complète', 'Complete'), colors.primary),
     SeriesState.upToDate => (t('À jour : vous avez tout ce qui est paru', 'Up to date: you have every volume out'), colors.primary),
@@ -92,6 +94,22 @@ Future<void> stopFollowing(BuildContext context, WidgetRef ref, String series) a
   if (sure == true) await ref.read(familyLibraryProvider).stopFollowing(series);
 }
 
+/// Whether a volume is still to be found: not here, not borrowed and not on
+/// the wish list.
+bool isToFind(FamilyItem? item) =>
+    item == null || item.place == ItemPlace.returned || item.place == ItemPlace.gone;
+
+Future<void> wishVolume(WidgetRef ref, SeriesInfo series, int number) async {
+  final library = ref.read(familyLibraryProvider);
+  final me = ref.read(familySyncProvider).config?.name;
+  if (series.volume(number) case final item?) {
+    await library.addWish(item.book.id, member: me);
+  } else {
+    await library.addVolumes(series.name,
+        author: series.author, from: number, to: number, read: false, wish: true, member: me);
+  }
+}
+
 /// Everything that can be done with a series, by name rather than by icon.
 class SeriesMenu extends ConsumerWidget {
   final SeriesInfo series;
@@ -107,6 +125,13 @@ class SeriesMenu extends ConsumerWidget {
       itemBuilder: (_) => [
         for (final (icon, label, run) in <(IconData, String, VoidCallback)>[
           (Icons.playlist_add, t('Ajouter des tomes', 'Add volumes'), () => addVolumes(root, series: series)),
+          // For a series of ours, the button is on its card.
+          if (series.mine.next case final next? when series.onlyBorrowed && isToFind(series.volume(next)))
+            (
+              Icons.shopping_bag_outlined,
+              t('Mettre dans À acheter', 'Add to wish list'),
+              () => wishVolume(ref, series, next)
+            ),
           (Icons.sync, t('Compléter les fiches', 'Complete records'), () => completeSeries(root, series.name)),
           (Icons.fact_check_outlined, t('Vérifier maintenant', 'Check now'), () => checkSeries(context, ref, series)),
           if (series.isComic)

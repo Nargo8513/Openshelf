@@ -48,7 +48,7 @@ class AddBookModal extends ConsumerWidget {
               const SheetHandle(below: 20),
 
               Text(
-                context.l10n.addBook,
+                t('Ajouter un livre ou un jeu', 'Add a book or a game'),
                 style: Theme.of(context).textTheme.headlineSmall,
               ),
               const SizedBox(height: 12),
