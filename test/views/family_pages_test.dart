@@ -19,7 +19,7 @@ import 'package:openshelf/models/book_search_result.dart';
 import 'package:openshelf/views/family/add_scan_view.dart';
 import 'package:openshelf/views/family/bgg_widgets.dart' show bggServiceProvider;
 import 'package:openshelf/views/family/expansions_view.dart';
-import 'package:openshelf/views/family/family_add_flow.dart' show openAfterAdd;
+import 'package:openshelf/views/family/family_add_flow.dart' show addVolumes, openAfterAdd, volumeSourceKey;
 import 'package:openshelf/views/family/more_view.dart';
 import 'package:openshelf/views/book_form/add_book_modal.dart';
 import 'package:openshelf/views/family/family_view.dart';
@@ -840,6 +840,169 @@ void main() {
     expect(find.text('Goodreads'), findsOneWidget);
     expect(find.text('Accès à tous les fichiers'), findsNothing);
     expect(find.byIcon(Icons.bug_report_outlined), findsNothing);
+    await close(tester);
+  });
+
+  group('several volumes from one scan', () {
+    AddOutcome? outcome;
+    Future<void> scan(WidgetTester tester, {String? series, int? number, String code = '9782723425674', bool found = true}) async {
+      outcome = null;
+      await open(
+          tester,
+          Builder(
+              builder: (context) => TextButton(
+                  onPressed: () async => outcome = await Navigator.push<AddOutcome>(
+                      context,
+                      MaterialPageRoute(
+                          builder: (_) => AddItemView(
+                              code: code,
+                              volumes: (_, {publisher, author}) async => {
+                                    for (var n = 1; n <= 7; n++)
+                                      n: [BookSearchResult(title: 'T$n', authors: const [], source: 'BnF', seriesNumber: n)]
+                                  },
+                              lookup: (code) async => (
+                                    book: !found
+                                        ? null
+                                        : BookSearchResult(
+                                            title: 'Le mensonge',
+                                            authors: const ['Anna Morel'],
+                                            isbn: code,
+                                            source: 'BnF',
+                                            series: series,
+                                            seriesNumber: number),
+                                    game: null,
+                                    failed: false
+                                  )))),
+                  child: const Text('scan'))));
+      await tester.tap(find.text('scan'));
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await settle(tester);
+    }
+
+    Finder field(String label) => find.widgetWithText(TextField, label);
+    Future<void> type(WidgetTester tester, String label, String text) async {
+      await tester.ensureVisible(field(label));
+      await tester.enterText(field(label), text);
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    Future<void> press(WidgetTester tester, String text) async {
+      await tester.ensureVisible(find.text(text));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.runAsync(() async {
+        await tester.tap(find.text(text));
+        await Future<void>.delayed(const Duration(milliseconds: 600));
+      });
+      await settle(tester);
+    }
+
+    Future<SeriesInfo> stored(WidgetTester tester) async =>
+        (await tester.runAsync(() => library.load()))!.series.single;
+
+    testWidgets('the series is asked at once when the catalogues do not know it', (tester) async {
+      await tester.runAsync(() => library.addVolumes('Le Triangle', author: 'B', from: 2, to: 2, read: false, wish: true));
+      await scan(tester);
+      expect(field('Série (facultatif)'), findsOneWidget);
+      expect(field('Du tome'), findsOneWidget);
+      await type(tester, 'Série (facultatif)', 'triangle');
+      await press(tester, 'Le Triangle');
+      await type(tester, 'Du tome', '1');
+      expect(find.text('Enregistrer'), findsOneWidget);
+      await type(tester, 'au tome', '4');
+      await press(tester, 'Enregistrer 4 livre(s)');
+      expect(find.text('Indique quel tome tu as scanné.'), findsOneWidget);
+      await type(tester, 'Tome que tu as scanné', '2');
+      await press(tester, 'Enregistrer 4 livre(s)');
+      expect((outcome!.several!.series, outcome!.several!.count), ('Le Triangle', 4));
+      final series = await stored(tester);
+      expect(series.owned, {1, 2, 3, 4});
+      // The one on the wish list was used again.
+      expect(series.volumes[2]!.single.book.isbn, '9782723425674');
+      await close(tester);
+    });
+
+    testWidgets('alone, a typed number finds the volume of the wish list', (tester) async {
+      await tester.runAsync(() => library.addVolumes('Cycle', author: 'B', from: 2, to: 2, read: false, wish: true));
+      // What the catalogues say is written later, by live queries.
+      await scan(tester, found: false);
+      await type(tester, 'Titre', 'Le mensonge');
+      await type(tester, 'Série (facultatif)', 'Cycle');
+      await type(tester, 'Du tome', '2');
+      await press(tester, 'Enregistrer');
+      final series = await stored(tester);
+      expect(outcome!.several, isNull);
+      expect(series.owned, {2});
+      expect(series.volumes[2]!.single.book.title, 'Le mensonge');
+      await close(tester);
+    });
+
+    testWidgets('the whole series, or volumes ticked one by one', (tester) async {
+      await scan(tester, series: 'Cycle', number: 2);
+      await press(tester, 'Toute la série');
+      expect(find.text('Enregistrer 7 livre(s)'), findsOneWidget);
+      expect(find.text('Cadeau surprise'), findsNothing);
+      await press(tester, 'Choisir un par un');
+      await press(tester, 'Tout décocher');
+      for (final n in [1, 2, 5]) {
+        await press(tester, 'Tome $n');
+      }
+      await press(tester, 'Choisir 3 tome(s)');
+      expect(find.text('Tomes 1, 2, 5'), findsOneWidget);
+      await press(tester, 'Enregistrer 3 livre(s)');
+      expect((await stored(tester)).owned, {1, 2, 5});
+      await close(tester);
+    });
+
+    testWidgets('a volume we have still offers the others', (tester) async {
+      await tester.runAsync(() => library.addVolumes('Cycle', author: 'B', from: 2, to: 2, read: false));
+      await scan(tester, series: 'Cycle', number: 2);
+      expect(find.text('Vous l\'avez déjà'), findsOneWidget);
+      await press(tester, 'Ajouter d\'autres tomes');
+      await type(tester, 'Du tome', '1');
+      await type(tester, 'au tome', '3');
+      await press(tester, 'Enregistrer 2 livre(s)');
+      final series = await stored(tester);
+      expect(series.owned, {1, 2, 3});
+      expect(series.volumes[2], hasLength(1));
+      await close(tester);
+    });
+
+    testWidgets('a box set: its volumes, other books, and its barcode known again', (tester) async {
+      await scan(tester, series: 'Cycle', number: 9);
+      await press(tester, 'Coffret');
+      await press(tester, 'Enregistrer 0 livre(s)');
+      expect(find.text('Indique les livres du coffret.'), findsOneWidget);
+      await type(tester, 'Du tome', '1');
+      await type(tester, 'au tome', '2');
+      await press(tester, 'Taper un titre');
+      await tester.enterText(field('Titre'), 'Le carnet');
+      await tester.pump(const Duration(milliseconds: 100));
+      await press(tester, 'Ajouter');
+      await press(tester, 'Enregistrer 3 livre(s)');
+      final items = (await tester.runAsync(() => library.load()))!.items;
+      expect({for (final i in items) i.book.title}, {'Cycle, tome 1', 'Cycle, tome 2', 'Le carnet'});
+      expect(items.every((i) => i.book.isbn == null && i.isOwned), isTrue);
+      await scan(tester);
+      expect(find.text('Vous avez déjà ce coffret'), findsOneWidget);
+      expect(find.textContaining('Le carnet'), findsOneWidget);
+      await close(tester);
+    });
+  });
+
+  testWidgets('adding volumes by hand starts from the last choice', (tester) async {
+    await open(
+        tester, Builder(builder: (context) => TextButton(onPressed: () => addVolumes(Navigator.of(context)), child: const Text('go'))));
+    bool selected(String label) => tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, label)).selected;
+    await tester.tap(find.text('go'));
+    await settle(tester);
+    expect(selected('Empruntés, rendus'), isTrue);
+    await tester.tap(find.text('Annuler'));
+    await settle(tester);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(volumeSourceKey, 'home');
+    await tester.tap(find.text('go'));
+    await settle(tester);
+    expect(selected('À la maison'), isTrue);
     await close(tester);
   });
 }

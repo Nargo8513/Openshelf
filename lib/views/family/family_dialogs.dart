@@ -300,24 +300,18 @@ Future<VolumesRequest?> askVolumes(BuildContext context,
         {String series = '',
         String author = '',
         int from = 1,
-        int? to,
         VolumeSource source = VolumeSource.borrowed,
-        bool read = true,
-        bool? together,
-        String? note}) =>
+        bool? together}) =>
     showDialog<VolumesRequest>(
-        context: context, builder: (_) => _VolumesDialog(series, author, from, to, source, read, together, note));
+        context: context, builder: (_) => _VolumesDialog(series, author, from, source, together));
 
 class _VolumesDialog extends StatefulWidget {
   final String series;
   final String author;
   final int from;
-  final int? to;
   final VolumeSource source;
-  final bool read;
   final bool? together;
-  final String? note;
-  const _VolumesDialog(this.series, this.author, this.from, this.to, this.source, this.read, this.together, this.note);
+  const _VolumesDialog(this.series, this.author, this.from, this.source, this.together);
 
   @override
   State<_VolumesDialog> createState() => _VolumesDialogState();
@@ -327,10 +321,10 @@ class _VolumesDialogState extends State<_VolumesDialog> {
   late final _series = TextEditingController(text: widget.series);
   late final _author = TextEditingController(text: widget.author);
   late final _from = TextEditingController(text: '${widget.from}');
-  late final _to = TextEditingController(text: widget.to?.toString() ?? '');
+  final _to = TextEditingController();
   final _person = TextEditingController(text: 'Bibliothèque');
   late VolumeSource _source = widget.source;
-  late bool _read = widget.read;
+  bool _read = true;
   late bool _together = widget.together ?? false;
   String? _error;
 
@@ -370,7 +364,6 @@ class _VolumesDialogState extends State<_VolumesDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            if (widget.note case final note?) Text(note),
             TextField(
                 controller: _series,
                 textCapitalization: TextCapitalization.sentences,

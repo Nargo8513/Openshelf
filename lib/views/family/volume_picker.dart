@@ -5,6 +5,9 @@ import '../../services/family_library.dart';
 import '../settings/sections/family_section.dart' show familyText;
 import 'family_dialogs.dart';
 
+/// How many can be added at once.
+const maxVolumes = 200;
+
 /// Copies of a series that can be lent, by volume: the one of [home] when
 /// there are several.
 List<(int, FamilyItem)> volumesOf(SeriesInfo series, String home) {
@@ -112,6 +115,116 @@ class _VolumePickerState extends State<_VolumePicker> {
                 ? null
                 : (v) => setState(() => v == true ? _ticked.add(item.book.id) : _ticked.remove(item.book.id)),
             title: Text(t('Tome $number', 'Volume $number')),
+            subtitle: note == null ? null : Text(note),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Ticks the volumes to add, from the first to the [last] one known. Those
+/// already here cannot be added again. Null when cancelled.
+Future<Set<int>?> pickNumbers(BuildContext context,
+        {required String name, required SeriesInfo? series, required int last, required Set<int> ticked}) =>
+    Navigator.push<Set<int>>(
+        context, MaterialPageRoute(builder: (_) => _NumberPicker(name, series, last, ticked)));
+
+class _NumberPicker extends StatefulWidget {
+  final String name;
+  final SeriesInfo? series;
+  final int last;
+  final Set<int> ticked;
+  const _NumberPicker(this.name, this.series, this.last, this.ticked);
+
+  @override
+  State<_NumberPicker> createState() => _NumberPickerState();
+}
+
+class _NumberPickerState extends State<_NumberPicker> {
+  late final _ticked = {for (final n in widget.ticked) if (!_here(n)) n};
+  late int _last = widget.last;
+  final _from = TextEditingController();
+  final _to = TextEditingController();
+
+  bool _here(int number) => widget.series?.volume(number)?.isHere ?? false;
+
+  @override
+  void dispose() {
+    _from.dispose();
+    _to.dispose();
+    super.dispose();
+  }
+
+  void _tick(int from, int to) => setState(() {
+        for (var n = from; n <= to; n++) {
+          if (!_here(n)) _ticked.add(n);
+        }
+      });
+
+  void _tickRange() {
+    final from = int.tryParse(_from.text), to = int.tryParse(_to.text);
+    if (from == null || to == null || from < 1 || to < from || to - from >= maxVolumes) return;
+    FocusScope.of(context).unfocus();
+    if (to > _last) _last = to;
+    _tick(from, to);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    Widget field(TextEditingController controller, String label) => Expanded(
+          child: TextField(
+            controller: controller,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
+            decoration: InputDecoration(labelText: label),
+            onSubmitted: (_) => _tickRange(),
+          ),
+        );
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.name)),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: FilledButton(
+            onPressed: _ticked.isEmpty ? null : () => Navigator.pop(context, _ticked),
+            child: Text(t('Choisir ${_ticked.length} tome(s)', 'Choose ${_ticked.length} volume(s)')),
+          ),
+        ),
+      ),
+      body: ListView.builder(
+        itemCount: _last + 1,
+        itemBuilder: (context, index) {
+          if (index == 0) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  field(_from, t('Du tome', 'From')),
+                  const SizedBox(width: 16),
+                  field(_to, t('au tome', 'to')),
+                  const SizedBox(width: 16),
+                  FilledButton.tonal(onPressed: _tickRange, child: Text(t('Cocher', 'Tick'))),
+                ]),
+                Wrap(spacing: 8, children: [
+                  if (_last <= maxVolumes)
+                    TextButton(onPressed: () => _tick(1, _last), child: Text(t('Tout cocher', 'Tick all'))),
+                  TextButton(
+                      onPressed: _ticked.isEmpty ? null : () => setState(_ticked.clear),
+                      child: Text(t('Tout décocher', 'Untick all'))),
+                ]),
+              ]),
+            );
+          }
+          final item = widget.series?.volume(index);
+          final here = item?.isHere ?? false;
+          final note = item == null ? null : placeLabel(context, item) ?? t('Vous l\'avez déjà', 'You already have it');
+          return CheckboxListTile(
+            controlAffinity: ListTileControlAffinity.leading,
+            value: here || _ticked.contains(index),
+            onChanged: here ? null : (v) => setState(() => v == true ? _ticked.add(index) : _ticked.remove(index)),
+            title: Text(t('Tome $index', 'Volume $index')),
             subtitle: note == null ? null : Text(note),
           );
         },

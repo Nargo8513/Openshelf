@@ -12,6 +12,7 @@ import '../../controllers/library_grouping_controller.dart';
 import '../../controllers/maintenance_controller.dart';
 import '../../controllers/shared_prefs_provider.dart';
 import '../../models/book_search_result.dart';
+import '../../services/bnf_service.dart';
 import '../../services/cover_service.dart';
 import '../../services/database.dart';
 import '../../services/family_library.dart';
@@ -34,6 +35,7 @@ import 'game_picker_view.dart';
 import 'group_books_view.dart' show SeriesBooksView;
 import 'loan_flow.dart' show defaultDue, lenderKey;
 import 'surprise_dialog.dart';
+import 'volume_picker.dart' show maxVolumes, pickNumbers;
 
 /// What stays the same from one scan to the next.
 class AddDefaults {
@@ -52,11 +54,16 @@ class AddDefaults {
 /// What the catalogues know about a code.
 typedef AddLookup = ({BookSearchResult? book, GameMatch? game, bool failed});
 
-/// How the page was left. [series] when several volumes are to be added.
+/// The volumes of a series, as the catalogue lists them. Null when it fails.
+typedef VolumeSearch = Future<Map<int, List<BookSearchResult>>?> Function(String series,
+    {String? publisher, String? author});
+
+/// How the page was left. [several] when more than one book was added, with the
+/// name of their series, or null for a box of different books.
 typedef AddOutcome = ({
   bool next,
   int? id,
-  ({BookSearchResult found, BookClass classes, ReadChoice reading})? series,
+  ({String? series, int count, Map<int, BookSearchResult>? records, BookSearchResult? scanned})? several,
   AddDefaults keep,
 });
 
@@ -88,18 +95,15 @@ Future<void> scanAndAdd(NavigatorState navigator, {AddDefaults? start}) async {
 }
 
 Future<void> _finish(NavigatorState navigator, ProviderContainer container, AddOutcome outcome) async {
-  if (outcome.series case final series?) {
-    await addSeries(navigator, container, series.found,
-        classes: series.classes,
-        reading: series.reading,
-        source: switch (outcome.keep.target) {
-          AddTarget.wish => VolumeSource.wish,
-          _ => VolumeSource.home,
-        });
+  if (outcome.several case (:final series, :final count, :final records, :final scanned)) {
+    ScaffoldMessenger.of(navigator.context).showSnackBar(SnackBar(
+        content: Text(count == 0
+            ? familyText(navigator.context, 'Vous les aviez déjà tous.', 'You already had them all.')
+            : familyText(navigator.context, '$count livre(s) ajouté(s)', '$count book(s) added'))));
+    if (series == null) return;
+    await completeSeries(navigator, series, records: records, scanned: scanned);
     if (!navigator.mounted) return;
-    final name = await container.read(familyLibraryProvider).seriesName(series.found.series!);
-    if (!navigator.mounted) return;
-    await navigator.push(MaterialPageRoute<void>(builder: (_) => SeriesBooksView(name: name)));
+    await navigator.push(MaterialPageRoute<void>(builder: (_) => SeriesBooksView(name: series)));
     return;
   }
   final id = outcome.id;
@@ -141,6 +145,12 @@ Future<void> scanAndCheck(NavigatorState navigator) async {
     var item = await library.findByCode(code);
     final data = await library.load();
     if (!navigator.mounted) return;
+    final box = FamilyLibrary.inBox(data.items, code);
+    if (box.any((i) => i.isOwned)) {
+      final again = await showDialog<bool>(context: navigator.context, builder: (_) => _BoxDialog(box));
+      if (again != true || !navigator.mounted) return;
+      continue;
+    }
     BookSearchResult? found;
     final isBook = RecordRefreshService.isBookCode(code);
     if (item == null && isBook) {
@@ -165,6 +175,32 @@ Future<void> scanAndCheck(NavigatorState navigator) async {
 }
 
 enum _After { next, record }
+
+/// A box set that was added before. True to scan another code.
+class _BoxDialog extends StatelessWidget {
+  final List<FamilyItem> books;
+  const _BoxDialog(this.books);
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        icon: Icon(Icons.check_circle, size: 56, color: Theme.of(context).colorScheme.primary),
+        title: Text(familyText(context, 'Oui, vous avez ce coffret', 'Yes, you have this box set'), textAlign: TextAlign.center),
+        content: SingleChildScrollView(child: Text(boxContents(context, books))),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(familyText(context, 'Fermer', 'Close'))),
+          FilledButton(
+              onPressed: () => Navigator.pop(context, true), child: Text(familyText(context, 'Scanner un autre', 'Scan another'))),
+        ],
+      );
+}
+
+/// One line per book, saying where it is when it is not simply here.
+String boxContents(BuildContext context, List<FamilyItem> books) => [
+      for (final i in books) [i.book.title, ?placeLabel(context, i)].join(' · '),
+    ].join('\n');
+
+/// One of the different books of a box set. [item] when it was known before.
+typedef _BoxBook = ({String title, String author, String? isbn, BookSearchResult? found, FamilyItem? item});
 
 class _CheckDialog extends StatelessWidget {
   final FamilyItem? item;
@@ -219,7 +255,11 @@ class AddItemView extends ConsumerStatefulWidget {
 
   /// Asks the catalogues. Replaceable in tests.
   final Future<AddLookup> Function(String code)? lookup;
-  const AddItemView({super.key, this.code, this.match, this.defaults = const AddDefaults(), this.lookup});
+
+  /// Asks which volumes exist. Replaceable in tests.
+  final VolumeSearch? volumes;
+  const AddItemView(
+      {super.key, this.code, this.match, this.defaults = const AddDefaults(), this.lookup, this.volumes});
 
   @override
   ConsumerState<AddItemView> createState() => _AddItemViewState();
@@ -231,7 +271,11 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
   final _title = TextEditingController();
   final _author = TextEditingController();
   final _series = TextEditingController();
+
+  /// Which volume was scanned, when several are added.
   final _number = TextEditingController();
+  final _from = TextEditingController();
+  final _to = TextEditingController();
   late final _person = TextEditingController(text: widget.defaults.person);
   late AddTarget _target = widget.defaults.target;
   late DateTime? _due = widget.defaults.due;
@@ -259,7 +303,26 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
   BookClass _classes = const BookClass();
   _Start _start = _Start.none;
   bool _pile = false;
-  bool _whole = false;
+
+  /// Ticked one by one, instead of from one to another.
+  Set<int>? _picked;
+
+  /// What the catalogue said of the series [_searchedSeries].
+  Map<int, BookSearchResult>? _records;
+  String? _searchedSeries;
+
+  /// The scanned volume is already here: only others are added.
+  FamilyItem? _present;
+
+  /// Another copy of something we have was asked for.
+  bool _copy = false;
+
+  /// One barcode for several books.
+  bool _box = false;
+  final _boxed = <_BoxBook>[];
+
+  /// The books of this box, when it was added before.
+  List<FamilyItem>? _knownBox;
 
   /// Hidden from the others until then.
   Surprise? _surprise;
@@ -281,7 +344,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
 
   @override
   void dispose() {
-    for (final c in [_title, _author, _series, _number, _person]) {
+    for (final c in [_title, _author, _series, _number, _from, _to, _person]) {
       c.dispose();
     }
     super.dispose();
@@ -314,7 +377,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     }
   }
 
-  static bool _isHere(FamilyItem i) => i.isOwned || i.place == ItemPlace.borrowed;
+  static bool _isHere(FamilyItem i) => i.isHere;
 
   Future<void> _look(String code) async {
     final library = ref.read(familyLibraryProvider);
@@ -325,6 +388,15 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
       setState(() {
         _searching = false;
         _isHere(known) ? _known = known : _use(known);
+      });
+      return;
+    }
+    final box = FamilyLibrary.inBox((await library.load()).items, code);
+    if (!mounted) return;
+    if (box.any(_isHere)) {
+      setState(() {
+        _searching = false;
+        _knownBox = box;
       });
       return;
     }
@@ -343,7 +415,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
         _title.text = found.title;
         _author.text = found.authors.where((a) => a != 'Unknown Author').join(', ');
         _series.text = found.series ?? '';
-        _number.text = found.seriesNumber?.toString() ?? '';
+        _setNumber(found.seriesNumber);
       }
       if (match != null) _take(match);
       if (same != null) {
@@ -376,6 +448,141 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     });
   }
 
+  void _setNumber(int? number) => _number.text = _from.text = number?.toString() ?? '';
+
+  /// The volumes to add with the scanned one, or null when there is only that.
+  Set<int>? get _several {
+    if (_game || _series.text.trim().isEmpty) return null;
+    if (_picked case final picked?) return picked;
+    final from = int.tryParse(_from.text), to = int.tryParse(_to.text);
+    if (from == null || (to == null && !_box && _present == null)) return null;
+    final last = to ?? from;
+    if (from < 1 || last < from || last - from >= maxVolumes) return const {};
+    if (last == from && !_box && _present == null) return null;
+    return {for (var n = from; n <= last; n++) n};
+  }
+
+  /// Number of the scanned book. Alone, it is the one typed in the form.
+  int? get _volume => int.tryParse(_several == null ? _from.text : _number.text);
+
+  int get _count {
+    final several = _several ?? const <int>{};
+    if (_box) return several.length + _boxed.length;
+    if (_present != null) return several.where((n) => n != _volume).length;
+    return {...several, ?_volume}.length;
+  }
+
+  ReadChoice get _reading => switch (_start) {
+        _Start.me => ReadChoice.me,
+        _Start.together => ReadChoice.together,
+        _ => ReadChoice.none,
+      };
+
+  /// What makes no sense for more than one book.
+  void _onlyForOne() {
+    _surprise = null;
+    _pile = false;
+    if (_start == _Start.now) _start = _Start.none;
+  }
+
+  /// The last volume known, or null when nothing answers.
+  Future<int?> _searchVolumes() async {
+    final series = _series.text.trim();
+    if (_records == null || _searchedSeries != series) {
+      final author = _author.text.trim();
+      final found = await (widget.volumes?.call(series, publisher: _found?.publisher, author: author) ??
+          findVolumes(Navigator.of(context), series, publisher: _found?.publisher, author: author));
+      if (!mounted) return null;
+      _searchedSeries = series;
+      _records = found == null || found.isEmpty
+          ? null
+          : BnfService.pickEditions(found, like: _box ? null : _found?.copyWith(seriesNumber: int.tryParse(_number.text)));
+    }
+    return _records?.keys.fold<int>(0, (a, b) => b > a ? b : a);
+  }
+
+  Future<void> _wholeSeries() async {
+    final last = await _searchVolumes();
+    if (!mounted) return;
+    setState(() {
+      _picked = null;
+      if (last == null) {
+        _error = _t('Dernier tome introuvable. Indique-le toi-même.', 'Last volume not found. Type it yourself.');
+        return;
+      }
+      _error = null;
+      _onlyForOne();
+      _from.text = '1';
+      _to.text = '$last';
+    });
+  }
+
+  Future<void> _pick() async {
+    final name = _series.text.trim();
+    // Typed for this book alone, so it is the number of this book.
+    if (_several == null && !_box && _from.text.isNotEmpty) _number.text = _from.text;
+    final last = await _searchVolumes() ?? 0;
+    final info = (await ref.read(familyLibraryProvider).load())
+        .series
+        .where((s) => foldText(s.name) == foldText(name))
+        .firstOrNull;
+    if (!mounted) return;
+    final ticked = {...?_several, if (!_box) ?_volume};
+    final chosen = await pickNumbers(context,
+        name: name,
+        series: info,
+        last: [last, info?.total ?? 0, ...?info?.volumes.keys, ...ticked, if (last == 0) 10].reduce((a, b) => a > b ? a : b),
+        ticked: ticked);
+    if (chosen == null || !mounted) return;
+    setState(() {
+      _error = null;
+      _picked = chosen;
+      _onlyForOne();
+    });
+  }
+
+  Future<void> _scanBoxed() async {
+    final navigator = Navigator.of(context);
+    final code = await _scan(navigator);
+    if (code == null || !mounted) return;
+    if (code == widget.code || _boxed.any((b) => b.isbn == code)) {
+      setState(() => _error = _t('Ce code est déjà noté.', 'This code is already there.'));
+      return;
+    }
+    final library = ref.read(familyLibraryProvider);
+    var item = await library.findByCode(code, home: _home);
+    if (!mounted) return;
+    BookSearchResult? found;
+    if (item == null) {
+      found = (await runWaiting(navigator,
+              (context) => familyText(context, 'Recherche du livre…', 'Looking for the book…'), () => (widget.lookup ?? _ask)(code)))
+          ?.book;
+      if (found != null) item = sameVolume(await library.load(), found);
+      if (!mounted) return;
+    }
+    if (item == null && found == null) return _typeBoxed(code: code);
+    setState(() {
+      _error = null;
+      _boxed.add((
+        title: item?.book.title ?? found!.title,
+        author: item?.book.author ?? found!.authors.where((a) => a != 'Unknown Author').join(', '),
+        isbn: code,
+        found: found,
+        item: item
+      ));
+    });
+  }
+
+  Future<void> _typeBoxed({String? code}) async {
+    final typed = await showDialog<(String, String)>(
+        context: context, builder: (_) => _BoxBookDialog(author: _author.text.trim(), unknown: code != null));
+    if (typed == null || !mounted) return;
+    setState(() {
+      _error = null;
+      _boxed.add((title: typed.$1, author: typed.$2, isbn: code, found: null, item: null));
+    });
+  }
+
   /// Works on a record that is already there.
   void _use(FamilyItem item) {
     _item = item;
@@ -383,7 +590,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     _title.text = item.book.title;
     _author.text = item.book.author;
     _series.text = item.book.collectionName ?? '';
-    _number.text = item.book.collectionNumber?.toString() ?? '';
+    _setNumber(item.book.collectionNumber);
     _classes = item.classes.completedBy(_classes);
     if (item.readByMe) _start = _Start.me;
   }
@@ -413,7 +620,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
   Future<void> _save({required bool next}) async {
     if (_saving) return;
     final title = _title.text.trim();
-    if (title.isEmpty) {
+    if (title.isEmpty && !_box) {
       setState(() {
         _editing = true;
         _error = _t('Écris d\'abord le titre.', 'Type the title first.');
@@ -425,26 +632,45 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
       return;
     }
     final navigator = Navigator.of(context);
-    if (_whole) {
-      final found = _found ?? BookSearchResult(title: title, authors: const [], isbn: widget.code, source: '');
-      navigator.pop<AddOutcome>((
-        next: false,
-        id: null,
-        series: (
-          found: found.copyWith(
-              authors: [if (_author.text.trim().isNotEmpty) _author.text.trim()],
-              series: _series.text.trim(),
-              seriesNumber: int.tryParse(_number.text)),
-          classes: _classes,
-          reading: switch (_start) {
-            _Start.me => ReadChoice.me,
-            _Start.together => ReadChoice.together,
-            _ => ReadChoice.none,
-          }
-        ),
-        keep: _keep,
-      ));
+    if (!_game && _series.text.trim().isNotEmpty && _picked == null && _to.text.isNotEmpty && (_several?.isEmpty ?? _from.text.isEmpty)) {
+      setState(() => _error = _t('Indique le premier puis le dernier tome ($maxVolumes au maximum).',
+          'Type the first, then the last volume ($maxVolumes at most).'));
       return;
+    }
+    if (_several != null && !_box && _volume == null) {
+      setState(() => _error = _t('Indique quel tome tu as scanné.', 'Say which volume you scanned.'));
+      return;
+    }
+    if ((_box || _present != null) && _count == 0) {
+      setState(() => _error = _box
+          ? _t('Indique les livres du coffret.', 'Say which books are in the box set.')
+          : _t('Indique les tomes à ajouter.', 'Say which volumes to add.'));
+      return;
+    }
+    if (_count > maxVolumes) {
+      setState(() => _error = _t('$maxVolumes tomes au maximum.', '$maxVolumes volumes at most.'));
+      return;
+    }
+    // The series was perhaps typed: that volume may be on the wish list, or here.
+    if (!_game && !_box && !_copy && _item == null && _present == null && _volume != null && _series.text.trim().isNotEmpty) {
+      final same = sameVolume(await ref.read(familyLibraryProvider).load(),
+          BookSearchResult(title: title, authors: const [], source: '', series: _series.text.trim(), seriesNumber: _volume));
+      if (!mounted || _saving) return;
+      if (same != null) {
+        _otherCode = true;
+        if (!_isHere(same)) {
+          _item = same;
+        } else if (_several != null) {
+          _present = same;
+        } else {
+          setState(() => _known = same);
+          return;
+        }
+        if (_count == 0) {
+          setState(() => _error = _t('Indique les tomes à ajouter.', 'Say which volumes to add.'));
+          return;
+        }
+      }
     }
     setState(() {
       _saving = true;
@@ -452,15 +678,24 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     });
     final container = ProviderScope.containerOf(context, listen: false);
     try {
-      final id = await container.read(databaseProvider).transaction(() => _store(container, title));
-      if (_target == AddTarget.borrowed) {
-        await container.read(sharedPrefsProvider).setString(lenderKey, _person.text.trim());
-        if (_due != null && container.read(remindersProvider)) unawaited(ReminderService.askPermission());
+      final many = _several != null || _box;
+      final db = container.read(databaseProvider);
+      if (many) {
+        _onlyForOne();
+        final outcome = await db.transaction(() => _storeSeveral(container, title));
+        HapticFeedback.mediumImpact();
+        if (_target == AddTarget.borrowed) await _rememberLoan(container);
+        // Nobody waits for them.
+        if (_covers.isNotEmpty) unawaited(_fetchCovers(recordService(container), [..._covers]));
+        if (mounted) navigator.pop<AddOutcome>(outcome);
+        return;
       }
+      final id = await db.transaction(() => _store(container, title));
+      if (_target == AddTarget.borrowed) await _rememberLoan(container);
       // The cover comes later: nobody waits for it.
       unawaited(_complete(container, id));
       HapticFeedback.mediumImpact();
-      if (mounted) navigator.pop<AddOutcome>((next: next, id: id, series: null, keep: _keep));
+      if (mounted) navigator.pop<AddOutcome>((next: next, id: id, several: null, keep: _keep));
     } catch (e) {
       debugPrint('Adding failed: $e');
       if (mounted) {
@@ -472,13 +707,108 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     }
   }
 
+  Future<void> _rememberLoan(ProviderContainer container) async {
+    await container.read(sharedPrefsProvider).setString(lenderKey, _person.text.trim());
+    if (_due != null && container.read(remindersProvider)) unawaited(ReminderService.askPermission());
+  }
+
+  /// The scanned book like any other, then the volumes or books around it.
+  Future<AddOutcome> _storeSeveral(ProviderContainer container, String title) async {
+    final db = container.read(databaseProvider);
+    final library = container.read(familyLibraryProvider);
+    final arrival = Arrival(
+        switch (_target) {
+          AddTarget.library => ItemPlace.owned,
+          AddTarget.borrowed => ItemPlace.borrowed,
+          AddTarget.wish => ItemPlace.wish,
+        },
+        person: _person.text.trim(),
+        due: _due,
+        home: _home,
+        member: container.read(familySyncProvider).config?.name,
+        read: _reading == ReadChoice.me,
+        together: _reading == ReadChoice.together);
+    final volumes = _several ?? const <int>{};
+    final number = _box ? null : _volume;
+    final typed = _series.text.trim();
+    final name = volumes.isEmpty ? null : await library.seriesName(typed);
+    var count = 0;
+    if (!_box) {
+      if (_present case final present?) {
+        // Its series was perhaps not known.
+        if (foldText(present.book.collectionName ?? '') != foldText(typed) || present.book.collectionNumber != number) {
+          await library.setSeriesOf(typed, {present.book.id: number});
+        }
+      } else {
+        await _store(container, title);
+        count++;
+      }
+    }
+    final ids = <int>[];
+    if (name != null) {
+      final added = await library.receiveVolumes(name, volumes.difference({?number}),
+          author: _author.text.trim(), arrival: arrival);
+      ids.addAll(added.all);
+      count += added.changed;
+      await library.spreadClasses(series: name, classes: _classes);
+    }
+    for (final book in _box ? _boxed : const <_BoxBook>[]) {
+      final int id;
+      if (book.item case final item?) {
+        id = item.book.id;
+      } else {
+        final base = book.found?.toCompanion() ??
+            BooksCompanion.insert(title: book.title, author: book.author, status: ReadingStatus.wantToRead);
+        id = await db.bookDao.insertBook(
+            base.copyWith(title: Value(book.title), author: Value(book.author), isbn: Value(book.found?.isbn ?? book.isbn)));
+        if (book.found case final found? when (found.series ?? '').isNotEmpty) {
+          await library.setSeriesOf(found.series, {id: found.seriesNumber});
+        }
+        await library.setClasses(id, book.found == null ? _classes : _classes.completedBy(BookClass.guess(book.found!)));
+      }
+      if (await library.receive(id, book.item, arrival)) count++;
+      ids.add(id);
+      if (book.found case final found? when book.item == null) _covers.add((id, found));
+    }
+    if (_box && widget.code != null) {
+      for (final id in ids) {
+        await library.setBox(id, widget.code!);
+      }
+    }
+    return (
+      next: false,
+      id: null,
+      several: (
+        series: name,
+        count: count,
+        records: _searchedSeries == typed ? _records : null,
+        scanned: number == null ? null : _found?.copyWith(series: name, seriesNumber: number)
+      ),
+      keep: _keep
+    );
+  }
+
+  /// Covers still to be fetched, of the books of a box set.
+  final _covers = <(int, BookSearchResult)>[];
+
+  static Future<void> _fetchCovers(RecordRefreshService service, List<(int, BookSearchResult)> books) async {
+    for (final (id, found) in books) {
+      if (found.coverUrl == null) continue;
+      try {
+        await service.apply(id, found, {RecordField.cover});
+      } catch (e) {
+        debugPrint('Fetching a cover failed: $e');
+      }
+    }
+  }
+
   Future<int> _store(ProviderContainer container, String title) async {
     final db = container.read(databaseProvider);
     final library = container.read(familyLibraryProvider);
     final item = _item;
     final author = _author.text.trim();
     final series = _series.text.trim();
-    final number = int.tryParse(_number.text);
+    final number = _volume;
     final code = widget.code;
     final int id;
     if (item != null) {
@@ -568,10 +898,14 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     return Scaffold(
       appBar: AppBar(
         leading: CloseButton(onPressed: () => Navigator.pop(context)),
-        title: Text(_known != null
+        title: Text(_known != null || _knownBox != null
             ? _t('Déjà enregistré', 'Already there')
             : _game
                 ? _t('Nouveau jeu', 'New game')
+                : _box
+                ? _t('Nouveau coffret', 'New box set')
+                : _present != null
+                ? _t('D\'autres tomes', 'Other volumes')
                 : _t('Nouveau livre', 'New book')),
         actions: [
           if (added > 0)
@@ -588,10 +922,12 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                 Text(_t('Recherche…', 'Looking…')),
               ]),
             )
-          : _known != null
+          : _knownBox != null
+              ? _boxThere(_knownBox!)
+              : _known != null
               ? _alreadyThere(_known!)
               : _form(),
-      bottomNavigationBar: _searching || _known != null
+      bottomNavigationBar: _searching || _known != null || _knownBox != null
           ? null
           : SafeArea(
               child: Padding(
@@ -609,9 +945,11 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                       onPressed: _saving ? null : () => _save(next: false),
                       child: _saving
                           ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                          : Text(_whole ? _t('Choisir les tomes', 'Choose the volumes') : _t('Enregistrer', 'Save')),
+                          : Text(_several != null || _box || _present != null
+                              ? _t('Enregistrer $_count livre(s)', 'Save $_count book(s)')
+                              : _t('Enregistrer', 'Save')),
                     ),
-                    if (!_whole)
+                    if (_several == null && !_box && _present == null)
                       OutlinedButton.icon(
                         onPressed: _saving ? null : () => _save(next: true),
                         icon: const Icon(Icons.qr_code_scanner),
@@ -624,6 +962,29 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     );
   }
 
+  Widget _boxThere(List<FamilyItem> books) => ListView(padding: const EdgeInsets.all(16), children: [
+        Text(_t('Vous avez déjà ce coffret', 'You already have this box set'), style: Theme.of(context).textTheme.titleLarge),
+        const SizedBox(height: 8),
+        Text(boxContents(context, books)),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+            onPressed: () => Navigator.pop<AddOutcome>(
+                context,
+                (
+                  next: true,
+                  id: null,
+                  several: null,
+                  keep: AddDefaults(
+                      target: _target,
+                      person: widget.defaults.person,
+                      due: _due,
+                      home: widget.defaults.home,
+                      added: widget.defaults.added)
+                )),
+            icon: const Icon(Icons.qr_code_scanner),
+            label: Text(_t('Scanner le suivant', 'Scan the next'))),
+      ]);
+
   Widget _alreadyThere(FamilyItem known) {
     // Changes made with the buttons show at once.
     final item =
@@ -632,7 +993,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     final keep = AddDefaults(
         target: _target, person: widget.defaults.person, due: _due, home: widget.defaults.home, added: widget.defaults.added);
     void leave({required bool next}) => Navigator.pop<AddOutcome>(
-        context, (next: next, id: next ? null : item.book.id, series: null, keep: keep));
+        context, (next: next, id: next ? null : item.book.id, several: null, keep: keep));
     final renew = widget.defaults.target == AddTarget.borrowed && item.place == ItemPlace.borrowed ? _due : null;
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -663,6 +1024,25 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
             icon: const Icon(Icons.qr_code_scanner),
             label: Text(_t('Scanner le suivant', 'Scan the next'))),
         OutlinedButton(onPressed: () => leave(next: false), child: Text(_t('Voir la fiche', 'Open the record'))),
+        if (!item.isGame)
+          OutlinedButton(
+              onPressed: () => setState(() {
+                    // The series typed before is kept.
+                    final (series, number) = (_series.text, _from.text);
+                    _use(item);
+                    if (_series.text.isEmpty) {
+                      _series.text = series;
+                      _number.text = number;
+                    }
+                    _from.clear();
+                    _item = null;
+                    _known = null;
+                    _present = item;
+                    _editing = false;
+                    _start = _Start.none;
+                    _onlyForOne();
+                  }),
+              child: Text(_t('Ajouter d\'autres tomes', 'Add other volumes'))),
         if (renew != null)
           OutlinedButton(
               onPressed: () async {
@@ -704,6 +1084,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                     _start = _Start.none;
                   }
                   _known = null;
+                  _copy = true;
                   _editing = false;
                 }),
             child: Text(_t('Ajouter un autre exemplaire', 'Add another copy'))),
@@ -718,7 +1099,8 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     final titles = Theme.of(context).textTheme.titleSmall;
     final shared = ref.watch(familySyncProvider.select((s) => s.config != null));
     final series = _series.text.trim();
-    final number = _number.text.trim();
+    final number = _several == null && _present == null && !_box ? _from.text.trim() : '';
+    final alone = _several == null && !_box && _present == null;
     final kept = _target != AddTarget.wish;
     void start(_Start value) {
       _start = _start == value ? _Start.none : value;
@@ -744,7 +1126,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                 },
                 style: TextStyle(color: Theme.of(context).colorScheme.onPrimaryContainer)),
           ),
-        if (_editing) ...[
+        if (_editing && !_box) ...[
           if (widget.code != null && _found == null && _match == null && _item == null)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
@@ -767,55 +1149,52 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
               textCapitalization: TextCapitalization.words,
               decoration:
                   InputDecoration(labelText: _game ? _t('Auteur ou éditeur', 'Author or publisher') : _t('Auteur', 'Author'))),
-          if (!_game)
-            Row(children: [
-              Expanded(
-                flex: 3,
-                child: TextField(
-                    controller: _series,
-                    textCapitalization: TextCapitalization.sentences,
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(labelText: _t('Série (facultatif)', 'Series (optional)'))),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: TextField(
-                    controller: _number,
-                    keyboardType: TextInputType.number,
-                    inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)],
-                    onChanged: (_) => setState(() {}),
-                    decoration: InputDecoration(labelText: _t('Tome', 'Volume'))),
-              ),
-            ]),
           const SizedBox(height: 8),
         ] else
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: _picture(),
-            title: Text(_title.text, style: Theme.of(context).textTheme.titleMedium),
+            title: Text(_title.text.isEmpty ? _t('Coffret', 'Box set') : _title.text, style: Theme.of(context).textTheme.titleMedium),
             subtitle: Text([
               if (_author.text.trim().isNotEmpty) _author.text.trim(),
               if (series.isNotEmpty && !_game) number.isEmpty ? series : _t('$series, tome $number', '$series, volume $number'),
             ].join('\n')),
-            trailing: IconButton(
-                icon: const Icon(Icons.edit_outlined),
-                tooltip: _t('Corriger', 'Correct'),
-                onPressed: () => setState(() => _editing = true)),
+            trailing: _box || _present != null
+                ? null
+                : IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    tooltip: _t('Corriger', 'Correct'),
+                    onPressed: () => setState(() => _editing = true)),
           ),
         Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          if (_item == null && widget.code != null)
-            for (final (value, icon, label) in [
-              (false, Icons.menu_book_outlined, _t('Livre', 'Book')),
-              (true, Icons.casino_outlined, _t('Jeu', 'Game')),
+          // A box set is easily taken for one of its volumes.
+          if ((_item == null || _otherCode) && _present == null && widget.code != null)
+            for (final (game, box, icon, label) in [
+              (false, false, Icons.menu_book_outlined, _t('Livre', 'Book')),
+              (true, false, Icons.casino_outlined, _t('Jeu', 'Game')),
+              (false, true, Icons.inventory_2_outlined, _t('Coffret', 'Box set')),
             ])
-              ChoiceChip(
+              if (_item == null || !game)
+                ChoiceChip(
                   avatar: Icon(icon, size: 18),
                   showCheckmark: false,
                   label: Text(label),
-                  selected: _game == value,
+                  selected: _game == game && _box == box,
                   onSelected: (_) => setState(() {
-                        _game = value;
-                        if (value) _whole = false;
+                        if (box && !_box) {
+                          // The number of a box is not the one of a volume.
+                          _item = null;
+                          _setNumber(null);
+                          _picked = null;
+                          _onlyForOne();
+                        } else if (!box && _box) {
+                          _setNumber(_found?.seriesNumber);
+                          _to.clear();
+                          _picked = null;
+                        }
+                        _game = game;
+                        _box = box;
+                        _error = null;
                       })),
           if (_game)
             TextButton.icon(
@@ -838,7 +1217,6 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                 _target = value;
                 if (value == AddTarget.borrowed) {
                   _due ??= defaultDue();
-                  _whole = false;
                 }
                 if (value == AddTarget.wish) {
                   _pile = false;
@@ -885,15 +1263,16 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                   onPressed: () => setState(() => _due = null)),
           ]),
         ],
+        if (!_game) ..._volumes(series, titles),
         const SizedBox(height: 12),
         Text(_t('En plus, si tu veux', 'More, if you like'), style: titles),
         Wrap(spacing: 8, children: [
-          _chip(_game ? _t('J\'y ai joué', 'I played it') : _t('Je l\'ai lu', 'I read it'), _start == _Start.me,
+          _chip(_game ? _t('J\'y ai joué', 'I played it') : alone ? _t('Je l\'ai lu', 'I read it') : _t('Je les ai lus', 'I read them'), _start == _Start.me,
               () => start(_Start.me)),
           if (shared)
-            _chip(_game ? _t('Joué ensemble', 'Played together') : _t('Lu ensemble', 'Read together'),
+            _chip(_game ? _t('Joué ensemble', 'Played together') : alone ? _t('Lu ensemble', 'Read together') : _t('Lus ensemble', 'Read together'),
                 _start == _Start.together, () => start(_Start.together)),
-          if (shared && _target == AddTarget.library && !_whole && _start != _Start.together)
+          if (shared && _target == AddTarget.library && alone && _start != _Start.together)
             FilterChip(
               avatar: const Icon(Icons.card_giftcard, size: 18),
               showCheckmark: false,
@@ -910,23 +1289,13 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                 if (chosen != null && mounted) setState(() => _surprise = chosen);
               },
             ),
-          if (!_game && kept && !_whole) ...[
+          if (!_game && kept && alone) ...[
             _chip(_t('Je le commence', 'I am starting it'), _start == _Start.now, () => start(_Start.now)),
             _chip(_t('Dans ma pile', 'In my pile'), _pile, () {
               _pile = !_pile;
               if (_pile) _start = _Start.none;
             }),
           ],
-          // Several volumes on loan are scanned one by one, each with its date.
-          if (!_game && _item == null && series.isNotEmpty && _target != AddTarget.borrowed)
-            _chip(_t('Toute la série', 'The whole series'), _whole, () {
-              _whole = !_whole;
-              if (_whole) {
-                _surprise = null;
-                _pile = false;
-                if (_start == _Start.now) _start = _Start.none;
-              }
-            }),
         ]),
         const SizedBox(height: 12),
         if (!_game) ...[
@@ -952,6 +1321,111 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     );
   }
 
+  /// The series, and which of its volumes to add. Always in sight: catalogues
+  /// often know a volume and not its series.
+  List<Widget> _volumes(String series, TextStyle? titles) {
+    final digits = [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(4)];
+    Widget number(TextEditingController controller, String label) => TextField(
+        controller: controller,
+        keyboardType: TextInputType.number,
+        inputFormatters: digits,
+        onChanged: (_) => setState(() {
+              _error = null;
+              if (_several != null) _onlyForOne();
+            }),
+        decoration: InputDecoration(labelText: label));
+    final typed = foldText(series);
+    final authors = {for (final a in _author.text.split(',')) if (a.trim().isNotEmpty) foldText(a)};
+    final known = ref.watch(familyDataProvider).value?.series ?? const <SeriesInfo>[];
+    final offered = [
+      for (final s in known)
+        if (typed.isEmpty
+            ? s.author.split(',').any((a) => authors.contains(foldText(a)))
+            : foldText(s.name) != typed && foldText(s.name).contains(typed))
+          s.name,
+    ].take(4);
+    return [
+      const SizedBox(height: 12),
+      Text(_box ? _t('Dans le coffret', 'In the box set') : _t('Série et tomes', 'Series and volumes'), style: titles),
+      TextField(
+          controller: _series,
+          textCapitalization: TextCapitalization.sentences,
+          onChanged: (_) => setState(() {
+                _error = null;
+                _picked = null;
+              }),
+          decoration: InputDecoration(labelText: _t('Série (facultatif)', 'Series (optional)'))),
+      if (offered.isNotEmpty)
+        Wrap(spacing: 6, children: [
+          for (final name in offered)
+            ActionChip(
+                visualDensity: VisualDensity.compact,
+                label: Text(name),
+                onPressed: () => setState(() {
+                      _series.text = name;
+                      _picked = null;
+                    })),
+        ]),
+      const SizedBox(height: 8),
+      if (_picked case final picked?)
+        Align(
+          alignment: Alignment.centerLeft,
+          child: InputChip(
+              label: Text(_t('Tomes ${numberRanges(picked)}', 'Volumes ${numberRanges(picked, to: ' to ')}')),
+              onPressed: _pick,
+              onDeleted: () => setState(() => _picked = null)),
+        )
+      else
+        Row(children: [
+          Expanded(child: number(_from, _t('Du tome', 'From volume'))),
+          const SizedBox(width: 12),
+          Expanded(child: number(_to, _t('au tome', 'to volume'))),
+        ]),
+      if (_several != null && !_box) ...[
+        const SizedBox(height: 8),
+        number(_number, _t('Tome que tu as scanné', 'Volume you scanned')),
+      ],
+      if (series.isEmpty && (_from.text.isNotEmpty || _to.text.isNotEmpty))
+        Text(_t('Indique aussi la série.', 'Type the series too.'))
+      else if (series.isNotEmpty && _several == null && !_box && _present == null)
+        Text(_t('Sans « au tome », seul ce livre est ajouté.', 'Without a last volume, only this book is added.'),
+            style: Theme.of(context).textTheme.bodySmall),
+      if (series.isNotEmpty)
+        Wrap(spacing: 8, children: [
+          TextButton(onPressed: _wholeSeries, child: Text(_t('Toute la série', 'The whole series'))),
+          TextButton(onPressed: _pick, child: Text(_t('Choisir un par un', 'Choose one by one'))),
+        ]),
+      if (_box) ...[
+        const SizedBox(height: 8),
+        Text(_t('Ou des livres différents :', 'Or different books:')),
+        for (final (i, book) in _boxed.indexed)
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(book.title),
+            subtitle: switch ([
+              if (book.author.isNotEmpty) book.author,
+              if (book.item != null) placeLabel(context, book.item!) ?? _t('Vous l\'avez déjà', 'You already have it'),
+            ].join('\n')) {
+              '' => null,
+              final text => Text(text),
+            },
+            trailing: IconButton(
+                icon: const Icon(Icons.close),
+                tooltip: _t('Retirer', 'Remove'),
+                onPressed: () => setState(() => _boxed.removeAt(i))),
+          ),
+        Wrap(spacing: 8, children: [
+          TextButton.icon(
+              onPressed: _scanBoxed,
+              icon: const Icon(Icons.qr_code_scanner),
+              label: Text(_t('Scanner un livre', 'Scan a book'))),
+          TextButton.icon(
+              onPressed: _typeBoxed, icon: const Icon(Icons.edit_outlined), label: Text(_t('Taper un titre', 'Type a title'))),
+        ]),
+      ],
+    ];
+  }
+
   Widget _picture() {
     final url = _game ? _match?.thumbnailUrl ?? _match?.imageUrl : _found?.coverUrl;
     final icon = Icon(_game ? Icons.casino_outlined : Icons.menu_book_outlined);
@@ -963,4 +1437,58 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
           : Image.network(url, fit: BoxFit.contain, cacheWidth: 144, errorBuilder: (_, _, _) => icon),
     );
   }
+}
+
+/// Title and author of a book without a usable barcode.
+class _BoxBookDialog extends StatefulWidget {
+  final String author;
+
+  /// Its barcode was scanned, but no catalogue knows it.
+  final bool unknown;
+  const _BoxBookDialog({required this.author, required this.unknown});
+
+  @override
+  State<_BoxBookDialog> createState() => _BoxBookDialogState();
+}
+
+class _BoxBookDialogState extends State<_BoxBookDialog> {
+  final _title = TextEditingController();
+  late final _author = TextEditingController(text: widget.author);
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _author.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(familyText(context, 'Livre du coffret', 'Book of the box set')),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (widget.unknown)
+              Text(familyText(context, 'Livre introuvable. Écris son titre, le code est gardé.',
+                  'Book not found. Type its title, the code is kept.')),
+            TextField(
+                controller: _title,
+                autofocus: true,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+                decoration: InputDecoration(labelText: familyText(context, 'Titre', 'Title'))),
+            TextField(
+                controller: _author,
+                textCapitalization: TextCapitalization.words,
+                decoration: InputDecoration(labelText: familyText(context, 'Auteur', 'Author'))),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(familyText(context, 'Annuler', 'Cancel'))),
+          FilledButton(
+              onPressed: _title.text.trim().isEmpty
+                  ? null
+                  : () => Navigator.pop(context, (_title.text.trim(), _author.text.trim())),
+              child: Text(familyText(context, 'Ajouter', 'Add'))),
+        ],
+      );
 }

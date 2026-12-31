@@ -8,11 +8,11 @@ import '../../controllers/database_provider.dart';
 import '../../controllers/family_library_controller.dart';
 import '../../controllers/family_sync_controller.dart';
 import '../../controllers/library_grouping_controller.dart';
+import '../../controllers/shared_prefs_provider.dart';
 import '../../models/book_search_result.dart';
 import '../../services/family_library.dart';
 import '../../services/bnf_service.dart';
 import '../../services/record_refresh_service.dart';
-import '../../utils/book_classes.dart';
 import '../../utils/text_fold.dart';
 import '../barcode_scanner/barcode_scanner_view.dart';
 import '../book_detail/book_detail_view.dart';
@@ -262,71 +262,54 @@ FamilyItem? sameVolume(FamilyData data, BookSearchResult found) {
   return null;
 }
 
-/// From one scanned volume to the whole series.
-Future<void> addSeries(NavigatorState navigator, ProviderContainer container, BookSearchResult found,
-    {BookClass classes = const BookClass(),
-    ReadChoice reading = ReadChoice.none,
-    VolumeSource source = VolumeSource.home}) async {
-  final name = await BnfService.knownSeries(container.read(databaseProvider), found.series!) ?? found.series!;
-  if (!navigator.mounted) return;
-  final volumes = await _findVolumes(navigator, name, publisher: found.publisher, author: found.authors.join(', '));
-  if (!navigator.mounted) return;
-  final records = BnfService.pickEditions(volumes ?? const {}, like: found);
-  final number = found.seriesNumber;
-  // The scanned book is the one edition we are sure of.
-  if (number != null) records[number] = found;
-  final last = records.keys.fold(number ?? 1, (a, b) => b > a ? b : a);
-  final context = navigator.context;
-  final request = await askVolumes(context,
-      series: name,
-      author: found.authors.join(', '),
-      to: last,
-      source: source,
-      read: reading != ReadChoice.none,
-      together: _shares(container) ? reading == ReadChoice.together : null,
-      note: volumes == null
-          ? familyText(context, 'La BnF n\'a pas répondu. Indique le dernier tome toi-même.',
-              'The catalogue did not answer. Enter the last volume yourself.')
-          : familyText(context, 'Dernier tome connu de la BnF : $last. Corrige si besoin.',
-              'Last volume in the catalogue: $last. Change it if needed.'));
-  if (request == null || !navigator.mounted) return;
-  await _createVolumes(navigator, container, request, records: records, classes: classes);
-}
-
-Future<Map<int, List<BookSearchResult>>?> _findVolumes(NavigatorState navigator, String series,
+Future<Map<int, List<BookSearchResult>>?> findVolumes(NavigatorState navigator, String series,
         {String? publisher, String? author}) =>
     runWaiting(navigator, (context) => familyText(context, 'Recherche des tomes…', 'Looking for the volumes…'),
         () => BnfService.getSeries(series, publisher: publisher, author: author));
 
+/// Whether the last volumes added by hand were ours or borrowed.
+const volumeSourceKey = 'family_last_volume_source';
+
 Future<void> addVolumes(NavigatorState navigator, {SeriesInfo? series}) async {
   final container = ProviderScope.containerOf(navigator.context, listen: false);
+  final prefs = container.read(sharedPrefsProvider);
   final request = await askVolumes(navigator.context,
       series: series?.name ?? '', author: series?.author ?? '', from: series == null ? 1 : series.mine.last + 1,
+      source: prefs.getString(volumeSourceKey) == VolumeSource.home.name ? VolumeSource.home : VolumeSource.borrowed,
       together: _shares(container) ? false : null);
   if (request == null || !navigator.mounted) return;
+  // What is to buy is the exception: it does not become the usual choice.
+  if (request.source != VolumeSource.wish) await prefs.setString(volumeSourceKey, request.source.name);
+  if (!navigator.mounted) return;
   await _createVolumes(navigator, container, request);
 }
 
-Future<void> _createVolumes(NavigatorState navigator, ProviderContainer container, VolumesRequest request,
-    {Map<int, BookSearchResult>? records, BookClass classes = const BookClass()}) async {
+Future<void> _createVolumes(NavigatorState navigator, ProviderContainer container, VolumesRequest request) async {
   final context = navigator.context;
   final messenger = ScaffoldMessenger.of(context);
   String message;
   var added = false;
   try {
-    final created = await container.read(familyLibraryProvider).addVolumes(
-          request.series,
-          author: request.author,
-          from: request.from,
-          to: request.to,
-          read: request.read,
-          together: request.together,
-          borrowedFrom: request.person,
-          wish: request.source == VolumeSource.wish,
-          member: container.read(familySyncProvider).config?.name,
-          home: container.read(hereProvider),
-        );
-    await container.read(familyLibraryProvider).spreadClasses(series: request.series, classes: classes);
+    final library = container.read(familyLibraryProvider);
+    final created = request.source == VolumeSource.home
+        // Those on the wish list leave it.
+        ? (await library.receiveVolumes(request.series, {for (var n = request.from; n <= request.to; n++) n},
+                author: request.author,
+                arrival: Arrival(ItemPlace.owned,
+                    home: container.read(hereProvider), read: request.read, together: request.together)))
+            .changed
+        : await library.addVolumes(
+            request.series,
+            author: request.author,
+            from: request.from,
+            to: request.to,
+            read: request.read,
+            together: request.together,
+            borrowedFrom: request.person,
+            wish: request.source == VolumeSource.wish,
+            member: container.read(familySyncProvider).config?.name,
+          );
+    await library.spreadClasses(series: request.series);
     if (!context.mounted) return;
     added = true;
     message = created == 0
@@ -338,11 +321,13 @@ Future<void> _createVolumes(NavigatorState navigator, ProviderContainer containe
     message = familyText(context, 'L\'ajout a échoué.', 'Adding failed.');
   }
   messenger.showSnackBar(SnackBar(content: Text(message)));
-  if (added) await completeSeries(navigator, request.series, records: records);
+  if (added) await completeSeries(navigator, request.series);
 }
 
 /// Finds the edition of every volume without ISBN, then its details and cover.
-Future<void> completeSeries(NavigatorState navigator, String name, {Map<int, BookSearchResult>? records}) async {
+/// [records] saves a search. [scanned] is the one edition we are sure of.
+Future<void> completeSeries(NavigatorState navigator, String name,
+    {Map<int, BookSearchResult>? records, BookSearchResult? scanned}) async {
   final container = ProviderScope.containerOf(navigator.context, listen: false);
   final library = container.read(familyLibraryProvider);
   final messenger = ScaffoldMessenger.of(navigator.context);
@@ -354,7 +339,7 @@ Future<void> completeSeries(NavigatorState navigator, String name, {Map<int, Boo
   var editions = records;
   if (editions == null) {
     // A volume with a known edition tells which ones the others are.
-    BookSearchResult? like;
+    var like = scanned;
     for (final MapEntry(:key, :value) in series.volumes.entries) {
       for (final item in value) {
         final book = item.book;
@@ -369,7 +354,7 @@ Future<void> completeSeries(NavigatorState navigator, String name, {Map<int, Boo
             seriesNumber: key);
       }
     }
-    final volumes = await _findVolumes(navigator, name, publisher: like?.publisher, author: series.author);
+    final volumes = await findVolumes(navigator, name, publisher: like?.publisher, author: series.author);
     if (!navigator.mounted) return;
     if (volumes == null) {
       messenger.showSnackBar(SnackBar(
@@ -379,6 +364,7 @@ Future<void> completeSeries(NavigatorState navigator, String name, {Map<int, Boo
     }
     editions = BnfService.pickEditions(volumes, like: like);
   }
+  if (scanned?.seriesNumber case final number?) editions = {...editions, number: scanned!};
 
   final service = recordService(container);
   final progress = ValueNotifier('');

@@ -174,6 +174,9 @@ class FamilyItem {
   /// Ours, wherever it is now.
   bool get isOwned => place == ItemPlace.owned || place == ItemPlace.lent;
 
+  /// Ours or borrowed: nothing to add.
+  bool get isHere => isOwned || place == ItemPlace.borrowed;
+
   /// Name of the game it completes, for an expansion.
   String? get extensionOf {
     for (final c in categories) {
@@ -195,6 +198,22 @@ class FamilyItem {
       ]..sort();
 
   bool isLate(DateTime now) => due != null && due!.isBefore(DateTime(now.year, now.month, now.day));
+}
+
+/// Where new books go: ours, borrowed or to buy.
+class Arrival {
+  final ItemPlace place;
+
+  /// The lender.
+  final String? person;
+  final DateTime? due;
+  final String? home;
+
+  /// Who wants it.
+  final String? member;
+  final bool read;
+  final bool together;
+  const Arrival(this.place, {this.person, this.due, this.home, this.member, this.read = false, this.together = false});
 }
 
 /// One time a game was played.
@@ -439,6 +458,9 @@ class FamilyLibrary {
   static const newVolumeCategory = 'Nouveau tome';
   static const extensionPrefix = 'Extension de : ';
 
+  /// On every book of a box set: the barcode of the box, which no book has.
+  static const boxPrefix = 'Coffret : ';
+
   /// Usual length of a loan at the library, in days.
   static const loanDays = 28;
   static const mainHome = 'Chez papa';
@@ -451,6 +473,7 @@ class FamilyLibrary {
   static bool isInternal(String category) =>
       isHome(category) ||
       isExtension(category) ||
+      category.startsWith(boxPrefix) ||
       category.startsWith(wantedPrefix) ||
       const [wishCategory, gameCategory, privateCategory, saleCategory, newVolumeCategory].any((c) => sameLabel(c, category));
 
@@ -782,6 +805,18 @@ class FamilyLibrary {
     return [if (wanted.isNotEmpty) for (final i in items) if (normalizeCode(i.book.isbn) == wanted) i]
       ..sort((a, b) => a.place.index.compareTo(b.place.index));
   }
+
+  /// Those that came in the box with this barcode.
+  static List<FamilyItem> inBox(Iterable<FamilyItem> items, String code) {
+    final wanted = normalizeCode(code);
+    return [
+      if (wanted.isNotEmpty)
+        for (final i in items)
+          if (i.categories.any((c) => c.startsWith(boxPrefix) && normalizeCode(c.substring(boxPrefix.length)) == wanted)) i,
+    ];
+  }
+
+  Future<void> setBox(int bookId, String code) => addCategory(bookId, '$boxPrefix${normalizeCode(code)}');
 
   /// With a copy in each house, the one of [home] comes first.
   Future<FamilyItem?> findByCode(String code, {String? home}) async {
@@ -1524,4 +1559,58 @@ class FamilyLibrary {
     _refresh();
     return created;
   }
+
+  /// Puts a book where [arrival] says, unless it is already here. [item] is
+  /// what was known of it. Returns whether something changed.
+  Future<bool> receive(int id, FamilyItem? item, Arrival arrival) async {
+    if (item != null && (item.isHere || (arrival.place == ItemPlace.wish && item.place == ItemPlace.wish))) return false;
+    switch (arrival.place) {
+      case ItemPlace.borrowed:
+        await borrow(id, person: arrival.person ?? '?', due: arrival.due);
+      case ItemPlace.wish:
+        await addWish(id, member: arrival.member);
+      default:
+        final home = arrival.home ?? mainHome;
+        if (item != null) {
+          await markBought(id, home: home);
+        } else if (!sameLabel(home, mainHome)) {
+          await setHome(id, home);
+        }
+    }
+    if (arrival.together) {
+      await setReadTogether(id, dated: false);
+    } else if (arrival.read) {
+      await setRead(id, true, dated: false);
+    }
+    return true;
+  }
+
+  /// Adds these volumes, using again the records of those that were on the wish
+  /// list, returned or gone. [all] has every record, [changed] only those that
+  /// were not here yet.
+  Future<({List<int> all, int changed})> receiveVolumes(String series, Set<int> numbers,
+          {required String author, required Arrival arrival}) =>
+      db.transaction(() async {
+        final name = await seriesName(series);
+        final info = (await load()).series.where((s) => foldText(s.name) == foldText(name)).firstOrNull;
+        final all = <int>[];
+        var changed = 0;
+        for (final number in numbers.toList()..sort()) {
+          final item = info?.volume(number);
+          final int id;
+          if (item != null) {
+            id = item.book.id;
+          } else {
+            id = await db.bookDao.insertBook(BooksCompanion.insert(
+                title: '$name, tome $number', author: author.trim(), status: ReadingStatus.wantToRead));
+            await _setCollection(id, name, number);
+          }
+          if (await receive(id, item, arrival)) changed++;
+          all.add(id);
+        }
+        return (all: all, changed: changed);
+      }).then((result) {
+        _refresh();
+        return result;
+      });
 }

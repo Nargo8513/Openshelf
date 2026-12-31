@@ -533,4 +533,32 @@ void main() {
     expect(await store.list(), {'a.json'});
     expect(await store.get('a.json'), [1, 2]);
   });
+
+  test('volumes said to be ours leave the wish list, and those here stay as they are', () async {
+    await library.addVolumes('Cycle', author: 'A', from: 2, to: 3, read: false, wish: true);
+    await library.addVolumes('Cycle', author: 'A', from: 1, to: 1, read: false);
+    await library.addVolumes('Cycle', author: 'A', from: 5, to: 5, read: true, borrowedFrom: 'Bibliothèque');
+    final added = await library.receiveVolumes('cycle', {1, 2, 4, 5},
+        author: 'A', arrival: const Arrival(ItemPlace.owned, read: true));
+    expect((added.all.length, added.changed), (4, 3));
+    final series = (await library.load()).series.single;
+    expect(series.owned, {1, 2, 4, 5});
+    expect(series.volume(3)!.place, ItemPlace.wish);
+    expect(series.volume(1)!.readByMe, isFalse);
+    expect(series.volume(2)!.readByMe, isTrue);
+    expect(series.volumes.values.every((v) => v.length == 1), isTrue);
+  });
+
+  test('a box set is known by its own barcode, and its category stays hidden', () async {
+    final added = await library.receiveVolumes('Cycle', {1, 2},
+        author: '', arrival: Arrival(ItemPlace.borrowed, person: 'Bibliothèque', due: DateTime(2027, 1, 20)));
+    for (final id in added.all) {
+      await library.setBox(id, '3-558380-000001');
+    }
+    final items = (await library.load()).items;
+    expect(FamilyLibrary.inBox(items, '3558380000001'), hasLength(2));
+    expect(FamilyLibrary.inBox(items, '3558380000002'), isEmpty);
+    expect(items.every((i) => i.place == ItemPlace.borrowed && i.due == DateTime(2027, 1, 20)), isTrue);
+    expect(items.first.categories.where((c) => !FamilyLibrary.isInternal(c)), isEmpty);
+  });
 }
