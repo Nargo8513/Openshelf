@@ -9,6 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:openshelf/models/search_filters.dart';
 import 'package:openshelf/services/data_migration_service.dart';
 import 'package:openshelf/services/database.dart';
+import 'package:openshelf/services/family_library.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -177,6 +178,26 @@ void main() {
       expect((await db2.select(db2.statWidgetConfigs).get()).length, 1);
       expect((await db2.select(db2.searchHistory).get()).length, 1);
       await db2.close();
+    });
+
+    test('universes come back, but those kept private stay out of the shared folder', () async {
+      final library = FamilyLibrary(db);
+      await library.addVolumes('INRI', author: 'A', from: 1, to: 1, read: false);
+      final volume = (await library.load()).items.single.book.id;
+      await library.setUniverse('Triangle', [volume]);
+      final service = DataMigrationService(db);
+      final zip = zipOf({
+        'books.csv': utf8.encode(await service.exportBooksToCsv()),
+        'family.json': utf8.encode(await service.exportFamilyToJson()),
+      });
+      expect(await service.exportFamilyToJson(hidden: {-1}), contains('Triangle'));
+      await library.setPrivate(volume, true);
+      expect(await service.exportFamilyToJson(hidden: {volume}), isNot(contains('Triangle')));
+
+      final db2 = AppDatabase(NativeDatabase.memory());
+      addTearDown(db2.close);
+      await DataMigrationService(db2).importFromBackup(zip, compress: false);
+      expect((await FamilyLibrary(db2).load()).universes.values, ['Triangle']);
     });
 
     test('intentional duplicates (same ISBN / no ISBN) are preserved, not merged', () async {

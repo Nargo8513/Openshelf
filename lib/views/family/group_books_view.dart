@@ -13,6 +13,7 @@ import '../settings/sections/family_section.dart' show familyText;
 import 'bulk_actions.dart';
 import 'library_browser.dart';
 import 'series_check.dart' show SeriesFinished, SeriesMenu;
+import 'universe_dialog.dart';
 
 /// A page with its own list of books, where several can be selected.
 class _SelectionPage extends ConsumerWidget {
@@ -115,6 +116,47 @@ class SeriesBooksView extends ConsumerWidget {
                 ),
               ],
             ),
+    );
+  }
+}
+
+/// The series and the single books of one universe.
+class UniverseBooksView extends ConsumerWidget {
+  final String name;
+  const UniverseBooksView({super.key, required this.name});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    String t(String fr, String en) => familyText(context, fr, en);
+    final books = ref.watch(libraryBooksProvider).value;
+    final family = ref.watch(familyDataProvider).value;
+    final universes = family?.universes ?? const <int, String>{};
+    final parts = books == null ? const <BookGroup>[] : universeParts(name, books, universes);
+    return _SelectionPage(
+      title: name,
+      ids: [for (final p in parts) for (final b in p.books) b.id],
+      actions: [
+        IconButton(
+          tooltip: t('Renommer ou défaire l\'univers', 'Rename or undo the universe'),
+          icon: const Icon(Icons.edit_outlined),
+          onPressed: () async {
+            final navigator = Navigator.of(context);
+            // Also what is not in the library, such as the wish list.
+            final all = {
+              for (final MapEntry(:key, :value) in universes.entries)
+                if (foldText(value) == foldText(name)) key,
+            };
+            if (await chooseUniverse(context, ref.read(familyLibraryProvider), all, whole: true) && navigator.mounted) {
+              navigator.pop();
+            }
+          },
+        ),
+      ],
+      body: books == null || family == null
+          ? const Center(child: CircularProgressIndicator())
+          : parts.isEmpty
+              ? Center(child: Text(t('Plus rien dans cet univers.', 'Nothing left in this universe.')))
+              : LibraryBrowser(groups: parts),
     );
   }
 }

@@ -98,6 +98,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 - **On joue à quoi ? :** le dé de la Ludothèque tire un jeu au hasard selon les mêmes filtres. Les jeux prêtés, ou rangés dans l'autre maison, sont laissés de côté.
 - **Étagères :** « Lu par » chacun et « Lu par les deux » se remplissent seules.
 - **Regrouper en série :** appui long sur un livre, coche les autres, icône de liste, « Regrouper en série ». L'app propose le nom et les numéros, à corriger si besoin.
+- **Univers :** pour une série et ses séries dérivées (spin-offs), ou un hors-série. Appui long sur une carte de la Bibliothèque, coche les autres, icône de liste, « Ranger dans un univers ». Il n'y a plus qu'une carte ; en l'ouvrant, tu vois chaque série, puis les autres livres. Chaque série garde son nom, ses numéros et ses tomes manquants, et ses nouveaux tomes suivent. Aussi dans le menu ⋮ d'une série ou d'un livre. Le crayon, dans l'univers, le renomme ou le défait. Il faut cette version sur les deux téléphones.
 - **Ajouter des tomes sans scanner :** menu + > « Autres façons d'ajouter » > « Ajouter des tomes ». L'app reprend le dernier choix entre « Empruntés, rendus » et « À la maison ».
 - **Séries suivies :** une fois par semaine, un des deux téléphones demande à la BnF (et à AniList pour les mangas) s'il y a de nouveaux tomes. Ils vont dans « À acheter », marqués « Nouveau ». Les tomes plus anciens qui vous manquent y vont aussi, marqués « Manque à la série », même si la série est terminée. L'app ne baisse jamais un nombre que vous avez saisi, et un tome retiré ne revient pas. « Ne plus suivre » arrête tout pour cette série, et une série « terminée » n'est plus vérifiée.
 - **Séries empruntées :** une série dont vous n'avez que des tomes empruntés, même rendus, reste dans « Mes séries » avec la mention « Emprunté ». « Mettre dans À acheter » est alors dans son menu ⋮.
@@ -125,7 +126,7 @@ Un projet gratuit peut être mis en pause après une période sans activité : i
 
 ## 6. Ce qui est partagé
 
-- **Commun :** parties de jeux, séries suivies, fiche, couverture, catégories, collection, emprunts, prêts, liste d'achats, nombre de tomes, joueurs, durée, âge, difficulté et façon de jouer des jeux.
+- **Commun :** parties de jeux, séries suivies, univers, fiche, couverture, catégories, collection, emprunts, prêts, liste d'achats, nombre de tomes, joueurs, durée, âge, difficulté et façon de jouer des jeux.
 - **Visible par l'autre :** statut de lecture, page du livre en cours, note et livres conseillés. La pile à lire est dans le fichier partagé, pour la retrouver sur un nouveau téléphone, mais l'app ne l'affiche pas chez l'autre.
 - **Privé :** commentaires, journal de lecture, statistiques, étagères.
 - **Cadeaux surprises :** leur contenu est dans le dossier partagé, compressé et sans titre lisible, mais pas chiffré.

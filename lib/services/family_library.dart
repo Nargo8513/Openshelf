@@ -185,6 +185,15 @@ class FamilyItem {
     return null;
   }
 
+  /// The universe of this record alone. What counts is
+  /// [FamilyData.universes], where a series decides for its volumes.
+  String? get ownUniverse {
+    for (final c in categories) {
+      if (FamilyLibrary.isUniverse(c)) return c.trim().substring(FamilyLibrary.universePrefix.length).trim();
+    }
+    return null;
+  }
+
   /// "Unlock!" and the like: games that are kept together.
   String? get gameCollection {
     final name = isGame ? book.collectionName?.trim() : null;
@@ -324,8 +333,12 @@ class SeriesInfo {
   final Set<int> readByMe;
   final Map<String, Set<int>> readByOthers;
   final SeriesFollow follow;
+
+  /// Several series and single books about the same world: a spin-off keeps
+  /// its own name and numbers.
+  final String? universe;
   const SeriesInfo(this.name, this.volumes, this.total, this.finished, this.readByMe, this.readByOthers,
-      {this.follow = const SeriesFollow()});
+      {this.follow = const SeriesFollow(), this.universe});
 
   bool get isManga => volumes.values.any((v) => v.any((i) => i.classes.kind == 'Manga'));
   bool get isComic => volumes.values.any((v) => v.any((i) => const {'BD', 'Manga', 'Comics'}.contains(i.classes.kind)));
@@ -395,6 +408,27 @@ class FamilyData {
 
   late final Map<String, SeriesInfo> _seriesByName = {for (final s in series) foldText(s.name): s};
 
+  /// Null for a book without a volume number: "Folio" is not a series.
+  SeriesInfo? seriesOf(Book book) =>
+      book.collectionNumber == null ? null : _seriesByName[foldText(book.collectionName ?? '')];
+
+  /// Universe of each book that has one, by book.
+  late final Map<int, String> universes = {
+    for (final i in items)
+      if (!i.isGame)
+        if (seriesOf(i.book) case final info?) i.book.id: ?info.universe else i.book.id: ?i.ownUniverse,
+  };
+
+  /// Each universe once, from A to Z.
+  List<String> get universeNames => {for (final name in universes.values) foldText(name): name}.values.toList()
+    ..sort((a, b) => foldText(a).compareTo(foldText(b)));
+
+  /// How many series and single books of a universe are here.
+  int universeSize(String name) => {
+        for (final i in items)
+          if (i.isHere && foldText(universes[i.book.id] ?? '') == foldText(name)) seriesOf(i.book)?.name ?? i.book.id,
+      }.length;
+
   /// Offered by the app because it just came out. The others were already
   /// missing when we got a later volume.
   bool isJustOut(FamilyItem item) {
@@ -461,6 +495,10 @@ class FamilyLibrary {
   /// On every book of a box set: the barcode of the box, which no book has.
   static const boxPrefix = 'Coffret : ';
 
+  /// On a single book. A series has its universe in `family_universes`, so
+  /// that its next volumes follow.
+  static const universePrefix = 'Univers : ';
+
   /// Usual length of a loan at the library, in days.
   static const loanDays = 28;
   static const mainHome = 'Chez papa';
@@ -469,10 +507,14 @@ class FamilyLibrary {
   static bool isExtension(String category) =>
       category.trim().toLowerCase().startsWith(extensionPrefix.trim().toLowerCase());
 
+  static bool isUniverse(String category) =>
+      category.trim().toLowerCase().startsWith(universePrefix.trim().toLowerCase());
+
   /// Categories that only serve the app: nobody needs to see them.
   static bool isInternal(String category) =>
       isHome(category) ||
       isExtension(category) ||
+      isUniverse(category) ||
       category.startsWith(boxPrefix) ||
       category.startsWith(wantedPrefix) ||
       const [wishCategory, gameCategory, privateCategory, saleCategory, newVolumeCategory].any((c) => sameLabel(c, category));
@@ -489,6 +531,12 @@ class FamilyLibrary {
   static String notPrivateSql(String alias) => 'NOT EXISTS (SELECT 1 FROM book_tags pbt JOIN tags pt ON pt.id = pbt.tag_id '
       "WHERE pbt.book_id = $alias.id AND pt.type = 'tag' AND LOWER(TRIM(pt.name)) = 'garder pour moi')";
 
+  /// Rows of `family_universes` that may leave this phone: not those of a
+  /// series kept private.
+  static final sharedUniversesSql = 'SELECT u.name, u.universe, u.modified FROM family_universes u WHERE EXISTS '
+      '(SELECT 1 FROM tags st JOIN book_tags sbt ON sbt.tag_id = st.id JOIN books sb ON sb.id = sbt.book_id '
+      "WHERE st.type = 'collection' AND st.name = u.name AND ${notPrivateSql('sb')}) ORDER BY u.name";
+
   final AppDatabase db;
   final DateTime Function() now;
   FamilyLibrary(this.db, {this.now = DateTime.now});
@@ -496,6 +544,11 @@ class FamilyLibrary {
   static Future<void> createTables(AppDatabase db) async {
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_series '
         '(name TEXT PRIMARY KEY, total INTEGER, finished INTEGER NOT NULL DEFAULT 0, modified INTEGER NOT NULL)');
+    // By name of series. Apart from `family_series`, which an older version on
+    // the other phone would send back without it. [universe] is null once
+    // taken out, so that the other phones take it out too.
+    await db.customStatement('CREATE TABLE IF NOT EXISTS family_universes '
+        '(name TEXT PRIMARY KEY, universe TEXT, modified INTEGER NOT NULL)');
     await db.customStatement('CREATE TABLE IF NOT EXISTS family_games '
         '(book_id INTEGER PRIMARY KEY, min_players INTEGER, max_players INTEGER, minutes INTEGER, age INTEGER)');
     // Apart from the box, with its own date: an older version of the app on
@@ -657,6 +710,10 @@ class FamilyLibrary {
       for (final row in await db.customSelect('SELECT name, total, finished FROM family_series').get())
         row.data['name'] as String: (row.data['total'] as int?, row.data['finished'] == 1),
     };
+    final universes = {
+      for (final row in await db.customSelect('SELECT name, universe FROM family_universes').get())
+        row.data['name'] as String: row.data['universe'] as String?,
+    };
 
     final follow = {
       for (final row in await db.customSelect('SELECT * FROM family_follow').get())
@@ -765,6 +822,10 @@ class FamilyLibrary {
               },
           },
           follow: follow[name] ?? const SeriesFollow(),
+          // A single book put in a universe may become a volume later on.
+          universe: universes.containsKey(name)
+              ? universes[name]
+              : [for (final v in numbers.values) for (final i in v) ?i.ownUniverse].firstOrNull,
         ),
     ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     return FamilyData(items, series, members.toList()..sort());
@@ -1274,6 +1335,54 @@ class FamilyLibrary {
         await _setCollection(id, name, number);
       }
       await db.tagDao.pruneEmptyGroups();
+    });
+    _refresh();
+  }
+
+  /// Puts books in a universe, or takes them out when [universe] is null. A
+  /// volume takes its whole series along. Gives back what undoes it.
+  Future<Future<void> Function()> setUniverse(String? universe, Iterable<int> bookIds) async {
+    final data = await load();
+    final ids = bookIds.toSet();
+    final series = <String, String?>{};
+    final books = <int, String?>{};
+    for (final item in data.items) {
+      if (!ids.contains(item.book.id) || item.isGame) continue;
+      final info = data.seriesOf(item.book);
+      info == null ? books[item.book.id] = item.ownUniverse : series[info.name] = info.universe;
+    }
+    var name = universe?.trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (name != null && name.isEmpty) name = null;
+    if (name != null) {
+      // One spelling per universe. Its own members do not count, so that all
+      // of them together can be renamed.
+      for (final item in data.items) {
+        final other = data.universes[item.book.id];
+        if (other == null || foldText(other) != foldText(name!)) continue;
+        if (books.containsKey(item.book.id) || series.containsKey(data.seriesOf(item.book)?.name)) continue;
+        name = other;
+        break;
+      }
+    }
+    await _writeUniverses({for (final s in series.keys) s: name}, {for (final b in books.keys) b: name});
+    return () => _writeUniverses(series, books);
+  }
+
+  Future<void> _writeUniverses(Map<String, String?> series, Map<int, String?> books) async {
+    await db.transaction(() async {
+      for (final MapEntry(key: name, value: universe) in series.entries) {
+        final previous = await db.customSelect('SELECT modified FROM family_universes WHERE name = ?',
+            variables: [Variable<String>(name)]).getSingleOrNull();
+        await db.customStatement('INSERT OR REPLACE INTO family_universes (name, universe, modified) VALUES (?, ?, ?)',
+            [name, universe, max(now().millisecondsSinceEpoch, ((previous?.data['modified'] as int?) ?? -1) + 1)]);
+      }
+      for (final MapEntry(key: id, value: universe) in books.entries) {
+        await db.customStatement(
+            "DELETE FROM book_tags WHERE book_id = ? AND tag_id IN "
+            "(SELECT id FROM tags WHERE type = 'tag' AND name LIKE '$universePrefix%')",
+            [id]);
+        if (universe != null) await _link(id, await db.tagDao.getOrCreateCategory('$universePrefix$universe'));
+      }
     });
     _refresh();
   }

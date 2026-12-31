@@ -94,11 +94,14 @@ class _RemoteFile {
   /// Rows of `family_follow`.
   final List<Map<String, Object?>> follow;
 
+  /// Rows of `family_universes`.
+  final List<Map<String, Object?>> universes;
+
   /// Volumes not to offer again, by series.
   final Map<String, List<int>> offered;
   final List<_Announced> parcels;
   const _RemoteFile(
-      this.name, this.device, this.books, this.deleted, this.series, this.follow, this.offered, this.parcels);
+      this.name, this.device, this.books, this.deleted, this.series, this.follow, this.universes, this.offered, this.parcels);
 }
 
 /// Shares one list of books between family members through a common folder
@@ -344,6 +347,17 @@ class FamilySyncService {
             'INSERT OR REPLACE INTO family_follow (${_followColumns.join(', ')}) VALUES (?, ?, ?, ?, ?, ?, ?)',
             [for (final c in _followColumns) row[c]]);
         follow[name] = modified;
+      }
+      final universes = {
+        for (final r in await _rows('SELECT name, modified FROM family_universes'))
+          r['name'] as String: r['modified'] as int,
+      };
+      for (final row in remotes.expand((r) => r.universes)) {
+        final (name, modified) = (row['name'] as String, row['modified'] as int);
+        if (modified <= (universes[name] ?? -1)) continue;
+        await db.customStatement('INSERT OR REPLACE INTO family_universes (name, universe, modified) VALUES (?, ?, ?)',
+            [name, row['universe'], modified]);
+        universes[name] = modified;
       }
       for (final MapEntry(key: name, value: numbers) in remotes.expand((r) => r.offered.entries)) {
         await library.setOffered(name, numbers);
@@ -627,6 +641,11 @@ class FamilySyncService {
       'follow': [
         for (final r in await _rows('SELECT * FROM family_follow ORDER BY name'))
           {for (final c in _followColumns) c: r[c]},
+      ],
+      // Ignored by older versions.
+      'universes': [
+        for (final r in await _rows(FamilyLibrary.sharedUniversesSql))
+          {'name': r['name'], 'universe': r['universe'], 'modified': r['modified']},
       ],
       'offered': offered,
       'deleted': {
@@ -1120,6 +1139,10 @@ class FamilySyncService {
               'stopped': f['stopped'] as int,
               'modified': f['modified'] as int,
             },
+        ],
+        [
+          for (final u in (root['universes'] as List? ?? const []).cast<Map<String, Object?>>())
+            {'name': u['name'] as String, 'universe': u['universe'] as String?, 'modified': u['modified'] as int},
         ],
         (root['offered'] as Map<String, Object?>? ?? const {}).map((k, v) => MapEntry(k, (v as List).cast<int>().toList())),
         [

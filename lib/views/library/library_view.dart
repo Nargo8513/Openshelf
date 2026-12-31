@@ -181,7 +181,8 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
     final classFilter = ref.watch(classFilterProvider);
     final sorting = ref.watch(displayPreferencesProvider.select((p) => (p.sortOrder.first, p.sortDirections['title'])));
     final complete = ref.watch(libraryBooksProvider).value;
-    final pile = ref.watch(familyDataProvider.select((d) => d.value))?.pile ?? const <FamilyItem>[];
+    final family = ref.watch(familyDataProvider.select((d) => d.value));
+    final pile = family?.pile ?? const <FamilyItem>[];
     // The plain view also handles loading, errors and the empty library. A
     // search shows every single book it finds.
     final loaded = booksAsync.value;
@@ -194,11 +195,14 @@ class _LibraryScreenState extends ConsumerState<_LibraryScreen> {
     final List<Book>? shown = loaded == null || loaded.isEmpty || !filters.isEmpty ? null : matching.value;
     final shownIds = {for (final b in shown ?? const <Book>[]) b.id};
     final byTitle = sorting.$1 == 'title' && (sorting.$2 ?? true);
+    List<BookGroup> gathered(List<BookGroup> entries) =>
+        withUniverses(entries, complete ?? shown!, family?.universes ?? const {});
     final groups = shown == null
         ? null
         : switch (grouping) {
-            LibraryGrouping.books => mixedEntries(shown, all: complete),
-            LibraryGrouping.collections => seriesEntries(shown, all: complete),
+            LibraryGrouping.books => gathered(mixedEntries(shown, all: complete)),
+            LibraryGrouping.collections => gathered(seriesEntries(shown, all: complete))
+              ..sort((a, b) => a.key.compareTo(b.key)),
             // Built from every book, so that a filter does not change the cards.
             LibraryGrouping.authors => authorEntries(complete ?? shown)
               ..removeWhere((g) => !g.books.any(shownIds.contains)),

@@ -256,16 +256,18 @@ class _GroupCard extends ConsumerWidget {
   final bool byAuthor;
   const _GroupCard(this.group, {required this.list, required this.numbered, required this.byAuthor});
 
-  bool get _single => !group.isSeries && !byAuthor && group.books.length == 1;
+  bool get _single => !group.isSeries && !group.isUniverse && !byAuthor && group.books.length == 1;
 
   void _open(BuildContext context) => Navigator.push(
       context,
       MaterialPageRoute<void>(
           builder: (_) => _single
               ? BookDetailView(book: group.front)
-              : byAuthor
-                  ? AuthorBooksView(authorKey: group.key, name: group.name)
-                  : SeriesBooksView(name: group.name)));
+              : group.isUniverse
+                  ? UniverseBooksView(name: group.name)
+                  : byAuthor
+                      ? AuthorBooksView(authorKey: group.key, name: group.name)
+                      : SeriesBooksView(name: group.name)));
 
   String _details(BuildContext context, BookMarks? marks) {
     String t(String fr, String en) => familyText(context, fr, en);
@@ -282,6 +284,14 @@ class _GroupCard extends ConsumerWidget {
       ].where((s) => s.isNotEmpty).join(' · ');
     }
     if (byAuthor) return t(count == 1 ? '1 livre' : '$count livres', count == 1 ? '1 book' : '$count books');
+    if (group.isUniverse) {
+      final series = group.parts.where((p) => p.isSeries).length;
+      final others = group.parts.length - series;
+      return [
+        if (series > 0) t(series == 1 ? '1 série' : '$series séries', '$series series'),
+        if (others > 0) t(others == 1 ? '1 livre' : '$others livres', others == 1 ? '1 book' : '$others books'),
+      ].join(', ');
+    }
     final read = group.books.where((b) => b.status == ReadingStatus.read).length;
     final volumes = t(count == 1 ? '1 tome' : '$count tomes', count == 1 ? '1 volume' : '$count volumes');
     if (read == 0) return volumes;

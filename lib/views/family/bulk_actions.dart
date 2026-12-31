@@ -16,8 +16,9 @@ import 'class_chooser.dart';
 import 'family_dialogs.dart';
 import 'group_series_dialog.dart';
 import 'pile_view.dart';
+import 'universe_dialog.dart';
 
-enum _Bulk { classify, series, pile, advise, lend, recover, move, read, together, sell, part, keep, share, edit }
+enum _Bulk { classify, series, universe, pile, advise, lend, recover, move, read, together, sell, part, keep, share, edit }
 
 /// Asks which volumes are concerned, every one by default.
 Future<(int, int)?> askRange(BuildContext context, Set<int> numbers) =>
@@ -233,6 +234,7 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
                   t('Regrouper en série', 'Group as a series'),
                   books.length
                 ),
+              (_Bulk.universe, Icons.hub_outlined, universeAction(context, null), books.length),
               (_Bulk.pile, Icons.playlist_add, t('Mettre dans ma pile à lire', 'Add to my reading pile'), toRead.length),
               (
                 _Bulk.advise,
@@ -302,6 +304,11 @@ Future<void> showBulkActions(BuildContext context, Set<int> ids, {bool read = fa
       message = t('${done.length} tomes dans la série ${chosen.name}', '${done.length} volumes in ${chosen.name}');
       apply = (i) => library.setSeriesOf(chosen.name, {i.book.id: chosen.numbers[i.book.id]});
       undo = (i) => library.setSeriesOf(i.book.collectionName, {i.book.id: i.book.collectionNumber});
+    case _Bulk.universe:
+      if (await chooseUniverse(navigator.context, library, {for (final i in books) i.book.id})) {
+        container.read(bookSelectionProvider.notifier).clear();
+      }
+      return;
     case _Bulk.pile:
       await library.addToPile([for (final i in toRead) i.book.id]);
       container.read(bookSelectionProvider.notifier).clear();

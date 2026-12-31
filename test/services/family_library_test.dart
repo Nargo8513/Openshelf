@@ -216,6 +216,53 @@ void main() {
     expect(numberRanges([1, 2, 3, 5, 7, 8]), '1 à 3, 5, 7, 8');
   });
 
+  test('a universe gathers series and single books, and the next volumes follow', () async {
+    await library.addVolumes('Le Triangle secret', author: 'A', from: 1, to: 2, read: false);
+    await library.addVolumes('INRI', author: 'A', from: 1, to: 2, read: false);
+    await library.addVolumes('Autre', author: 'A', from: 1, to: 2, read: false);
+    final alone = await add('Hertz');
+    int volume(FamilyData d, String series) => d.series.singleWhere((s) => s.name == series).volumes[1]!.single.book.id;
+    var data = await library.load();
+    Future<List<BookGroup>> cards() async {
+      final books = await db.select(db.books).get();
+      return withUniverses(mixedEntries(books), books, (await library.load()).universes);
+    }
+
+    // One volume is enough for its series. Alone, it keeps its own card.
+    await library.setUniverse('Triangle  secret ', [volume(data, 'INRI')]);
+    expect((await cards()).map((g) => g.isUniverse), everyElement(isFalse));
+    final undo = await library.setUniverse('triangle SECRET', [volume(data, 'Le Triangle secret'), alone]);
+    data = await library.load();
+    expect(data.universeNames, ['Triangle secret']);
+    expect(data.universeSize('Triangle secret'), 3);
+    final universe = (await cards()).singleWhere((g) => g.isUniverse);
+    expect((await cards()).length, 2);
+    expect(universe.parts.map((p) => p.name), ['INRI', 'Le Triangle secret', 'Hertz']);
+    expect(universe.books.length, 5);
+    expect(FamilyLibrary.isInternal('Univers : Triangle secret'), isTrue);
+
+    await library.addVolumes('INRI', author: 'A', from: 3, to: 3, read: false);
+    expect((await cards()).singleWhere((g) => g.isUniverse).books.length, 6);
+
+    // All of it renamed: the series of that name now comes first.
+    await library.setUniverse('Le Triangle Secret', data.universes.keys);
+    data = await library.load();
+    expect(data.universeNames, ['Le Triangle Secret']);
+    expect((await cards()).singleWhere((g) => g.isUniverse).parts.first.name, 'Le Triangle secret');
+
+    await undo();
+    expect((await library.load()).universes.values.toSet(), {'Le Triangle Secret'});
+    expect((await cards()).any((g) => g.isUniverse), isFalse);
+
+    // A single book that becomes a volume keeps its universe, until its
+    // series is taken out.
+    await library.setUniverse('Le Triangle secret', [alone]);
+    await library.setSeriesOf('Hertz', {alone: 1});
+    expect((await library.load()).universes[alone], 'Le Triangle Secret');
+    await library.setUniverse(null, [alone]);
+    expect((await library.load()).universes[alone], isNull);
+  });
+
   test('each book is in one house, and an e-book in none', () async {
     final id = await add('Livre');
     expect((await item(id)).home, 'Chez papa');

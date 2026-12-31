@@ -663,6 +663,8 @@ class _SeriesList extends ConsumerWidget {
                     SeriesMenu(series),
                   ],
                 ),
+                if (series.universe case final name?)
+                  Text(t('Univers : $name', 'Universe: $name'), style: Theme.of(context).textTheme.bodySmall),
                 if (seriesStateText(context, series) case final text?) text,
                 SeriesFinished(series),
                 Text(t('Moi : ', 'Me: ') + _progress(context, series, series.mine)),

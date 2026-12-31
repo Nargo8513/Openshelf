@@ -13,6 +13,7 @@ import '../settings/sections/family_section.dart' show familyText;
 import 'family_add_flow.dart' show addVolumes, completeSeries, runWaiting;
 import 'family_dialogs.dart';
 import 'group_books_view.dart';
+import 'universe_dialog.dart';
 
 /// "Complete", "up to date", what is missing, or "borrowed". Null when nobody knows.
 Widget? seriesStateText(BuildContext context, SeriesInfo series) {
@@ -131,6 +132,12 @@ class SeriesMenu extends ConsumerWidget {
               Icons.shopping_bag_outlined,
               t('Mettre dans À acheter', 'Add to wish list'),
               () => wishVolume(ref, series, next)
+            ),
+          if (series.volumes.values.expand((v) => v).where((i) => !i.isGame).firstOrNull case final volume?)
+            (
+              Icons.hub_outlined,
+              universeAction(context, series.universe),
+              () => chooseUniverse(context, ref.read(familyLibraryProvider), {volume.book.id})
             ),
           (Icons.sync, t('Compléter les fiches', 'Complete records'), () => completeSeries(root, series.name)),
           (Icons.fact_check_outlined, t('Vérifier maintenant', 'Check now'), () => checkSeries(context, ref, series)),

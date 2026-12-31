@@ -28,6 +28,7 @@ import '../../family/pile_view.dart';
 import '../../family/series_check.dart';
 import '../../family/surprise_dialog.dart';
 import '../../family/tracking_done.dart' show trackingDone;
+import '../../family/universe_dialog.dart';
 import '../../settings/sections/family_section.dart' show familyText;
 import '../book_detail_view.dart';
 import 'book_header.dart';
@@ -191,6 +192,14 @@ class RecordPage extends ConsumerWidget {
                 Navigator.push(context, MaterialPageRoute<void>(builder: (_) => SeriesBooksView(name: series.name))),
           ),
         if (series != null && !game) SeriesFinished(series),
+        if (data?.universes[book.id] case final universe?)
+          _Row(
+            icon: Icons.hub_outlined,
+            title: universe,
+            text: t('Univers', 'Universe'),
+            onTap: () =>
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => UniverseBooksView(name: universe))),
+          ),
         if (comic)
           Align(
             alignment: Alignment.centerLeft,
@@ -339,6 +348,12 @@ class RecordPage extends ConsumerWidget {
                   }
                 });
               },
+            ),
+          if (!game)
+            (
+              icon: Icons.hub_outlined,
+              label: universeAction(context, data?.universes[book.id]),
+              run: () => chooseUniverse(context, library, {book.id}),
             ),
           if (game) ...gameLinkActions(context, ref, item),
           if (item.home case final home?)

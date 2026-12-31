@@ -107,10 +107,10 @@ void main() {
     await settle(tester);
   }
 
-  Future<void> close(WidgetTester tester) async {
+  Future<void> close(WidgetTester tester, {bool keep = false}) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
-    await db.close();
+    if (!keep) await db.close();
   }
 
   testWidgets('games: one card for a collection, expansions under their game, letters', (tester) async {
@@ -681,6 +681,75 @@ void main() {
     expect(find.text('2 tomes, tous lus'), findsOneWidget);
     expect(find.text('2 tomes, 1 lus'), findsOneWidget);
     expect(find.descendant(of: find.byType(LibraryBrowser), matching: find.byIcon(Icons.check)), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a universe has one card, that opens its series and its other books', (tester) async {
+    for (final series in ['Le Triangle secret', 'Le Triangle secret, une série dérivée au nom vraiment très long']) {
+      for (var n = 1; n < 3; n++) {
+        await tag(await add('$series $n'), series, type: TagType.collection, number: n);
+      }
+    }
+    final alone = await add('Hertz');
+    await add('Ailleurs');
+    await open(tester, const LibraryView());
+    expect(find.text('2 tomes'), findsNWidgets(2));
+    await close(tester, keep: true);
+
+    final data = await library.load();
+    await library.setUniverse('Le Triangle secret', [for (final s in data.series) s.volumes[1]!.single.book.id, alone]);
+    await open(tester, const LibraryView());
+    expect(find.text('2 séries, 1 livre'), findsOneWidget);
+    expect(find.text('2 tomes'), findsNothing);
+    expect(find.text('Hertz'), findsNothing);
+    expect(find.text('Ailleurs'), findsOneWidget);
+    await tester.tap(find.text('2 séries, 1 livre'));
+    await settle(tester);
+    expect(find.text('2 tomes'), findsNWidgets(2));
+    expect(find.text('Hertz'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.edit_outlined));
+    await settle(tester);
+    expect(find.text('Modifier l\'univers'), findsOneWidget);
+    await tester.tap(find.text('Défaire'));
+    await settle(tester);
+    expect(find.byType(UniverseBooksView), findsNothing);
+    expect(find.text('2 séries, 1 livre'), findsNothing);
+    expect(find.text('Hertz'), findsOneWidget);
+    await tester.tap(find.text('Annuler'));
+    await settle(tester);
+    expect(find.text('2 séries, 1 livre'), findsOneWidget);
+    await close(tester);
+  });
+
+  testWidgets('a series is put in a universe from its menu, a book from its record', (tester) async {
+    for (var n = 1; n < 3; n++) {
+      await tag(await add('Tome $n'), 'INRI', type: TagType.collection, number: n);
+    }
+    final alone = (await db.bookDao.getBook(await add('Hertz')))!;
+    await open(tester, const SeriesBooksView(name: 'INRI'));
+    await tester.tap(find.byType(SeriesMenu));
+    await settle(tester);
+    await tester.tap(find.text('Ranger dans un univers'));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Le Triangle secret');
+    await tester.pump();
+    await tester.tap(find.text('Ranger'));
+    await settle(tester);
+    expect(find.textContaining('dès qu\'il y a une deuxième série'), findsOneWidget);
+    await close(tester, keep: true);
+
+    await open(tester, BookDetailView(book: alone));
+    await tester.tap(find.byIcon(Icons.more_vert));
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('Ranger dans un univers'), 100, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.text('Ranger dans un univers'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(ChoiceChip, 'Le Triangle secret'));
+    await tester.pump();
+    await tester.tap(find.text('Ranger'));
+    await settle(tester);
+    expect(find.text('Rangé dans Le Triangle secret'), findsOneWidget);
+    expect((await library.load()).universes.length, 3);
     await close(tester);
   });
 

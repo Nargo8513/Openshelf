@@ -441,6 +441,34 @@ void main() {
     expect((back.total, back.finished), (13, true));
   });
 
+  test('universes are shared, taken out too, but not those of a private series', () async {
+    final library = FamilyLibrary(dadDb);
+    final there = FamilyLibrary(sonDb, now: () => DateTime(2100));
+    await library.addVolumes('INRI', author: 'A', from: 1, to: 2, read: false);
+    await library.addVolumes('Secret', author: 'A', from: 1, to: 1, read: false);
+    final alone = await add(dadDb, 'Hertz');
+    final volumes = {for (final s in (await library.load()).series) s.name: s.volumes[1]!.single.book.id};
+    await library.setPrivate(volumes['Secret']!, true);
+    await library.setUniverse('Triangle', [volumes['INRI']!, alone]);
+    await library.setUniverse('Cachette', [volumes['Secret']!]);
+    await dad();
+    expect(utf8.decode(dav.files['openshelf-papa.json']!), isNot(contains('Cachette')));
+    await son();
+    var data = await there.load();
+    expect(data.universes.values, ['Triangle', 'Triangle', 'Triangle']);
+    await there.setUniverse(null, data.universes.keys);
+    await son();
+    await dad();
+    data = await library.load();
+    expect(data.universes, {volumes['Secret']!: 'Cachette'});
+    // An older version sends nothing about them.
+    final old = jsonDecode(utf8.decode(dav.files['openshelf-fils.json']!)) as Map<String, Object?>..remove('universes');
+    dav.files['openshelf-fils.json'] = utf8.encode(jsonEncode(old));
+    await library.setUniverse('Triangle', [volumes['INRI']!]);
+    await dad();
+    expect((await library.load()).universes.length, 3);
+  });
+
   test('game details are shared and survive an older version', () async {
     final id = await add(dadDb, 'Catane');
     await FamilyLibrary(dadDb).addCategory(id, FamilyLibrary.gameCategory);

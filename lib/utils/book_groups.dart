@@ -2,13 +2,17 @@ import '../services/database.dart';
 import 'text_fold.dart';
 
 /// Several books behind one card: the volumes of a series, or the books of an
-/// author. [isSeries] is false for an author and for a single book.
+/// author. [isSeries] is false for an author and for a single book. A universe
+/// has [parts]: its series, then its other books.
 class BookGroup {
   final String key;
   final String name;
   final List<Book> books;
   final bool isSeries;
-  const BookGroup(this.key, this.name, this.books, {this.isSeries = false});
+  final List<BookGroup> parts;
+  const BookGroup(this.key, this.name, this.books, {this.isSeries = false, this.parts = const []});
+
+  bool get isUniverse => parts.isNotEmpty;
 
   Book get front => books.firstWhere((b) => b.coverPath != null || b.coverUrl != null, orElse: () => books.first);
 
@@ -99,6 +103,42 @@ List<BookGroup> seriesEntries(List<Book> visible, {List<Book>? all}) {
     groups.add(BookGroup(titleKey(name), name, books));
   }
   return groups..sort((a, b) => a.key.compareTo(b.key));
+}
+
+/// The series of a universe, then its other books. The series that gave its
+/// name to the universe comes first.
+List<BookGroup> universeParts(String name, List<Book> all, Map<int, String> universes) {
+  final wanted = foldText(name);
+  int rank(BookGroup g) => !g.isSeries ? 2 : foldText(g.name) == wanted ? 0 : 1;
+  return mixedEntries([for (final b in all) if (foldText(universes[b.id] ?? '') == wanted) b])
+    ..sort((a, b) => rank(a) != rank(b) ? rank(a).compareTo(rank(b)) : a.key.compareTo(b.key));
+}
+
+/// Replaces the cards of a same universe by a single one, at the place of the
+/// first. A universe with only one thing in it would just be one more tap.
+List<BookGroup> withUniverses(List<BookGroup> entries, List<Book> all, Map<int, String> universes) {
+  if (universes.isEmpty) return entries;
+  final cards = <String, BookGroup?>{};
+  final seen = <String>{};
+  final result = <BookGroup>[];
+  for (final entry in entries) {
+    final names = {for (final b in entry.books) foldText(universes[b.id] ?? '')};
+    final key = names.length == 1 ? names.single : '';
+    final card = key.isEmpty
+        ? null
+        : cards.putIfAbsent(key, () {
+            final name = universes[entry.books.first.id]!;
+            final parts = universeParts(name, all, universes);
+            if (parts.length < 2) return null;
+            return BookGroup(titleKey(name), name, [for (final p in parts) ...p.books], parts: parts);
+          });
+    if (card == null) {
+      result.add(entry);
+    } else if (seen.add(key)) {
+      result.add(card);
+    }
+  }
+  return result;
 }
 
 /// The volumes of one series share a single card, with the authors named on
