@@ -31,6 +31,7 @@ import 'bulk_actions.dart' show askHome;
 import 'class_chooser.dart';
 import 'family_add_flow.dart';
 import 'family_dialogs.dart';
+import 'game_links.dart' show askBaseGame;
 import 'game_picker_view.dart';
 import 'group_books_view.dart' show SeriesBooksView;
 import 'loan_flow.dart' show defaultDue, lenderKey;
@@ -54,8 +55,8 @@ class AddDefaults {
 /// What the catalogues know about a code.
 typedef AddLookup = ({BookSearchResult? book, GameMatch? game, bool failed});
 
-/// The volumes of a series, as the catalogue lists them. Null when it fails.
-typedef VolumeSearch = Future<Map<int, List<BookSearchResult>>?> Function(String series,
+/// The volumes of a series and of its cycles, as the catalogue lists them. Null when it fails.
+typedef VolumeSearch = Future<Map<String, Map<int, List<BookSearchResult>>>?> Function(String series,
     {String? publisher, String? author});
 
 /// How the page was left. [several] when more than one book was added, with the
@@ -300,6 +301,9 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
   FamilyItem? _item;
   BookSearchResult? _found;
   GameMatch? _match;
+
+  /// The game that this one completes.
+  String? _base;
   BookClass _classes = const BookClass();
   _Start _start = _Start.none;
   bool _pile = false;
@@ -486,24 +490,44 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
   }
 
   /// The last volume known, or null when nothing answers.
-  Future<int?> _searchVolumes() async {
-    final series = _series.text.trim();
-    if (_records == null || _searchedSeries != series) {
+  int? get _lastKnown => _records?.keys.fold<int>(0, (a, b) => b > a ? b : a);
+
+  /// Reads the volumes of the series, once. False when the question about the
+  /// cycle was left without an answer.
+  Future<bool> _searchVolumes() async {
+    var series = _series.text.trim();
+    if (_searchedSeries != series) {
       final author = _author.text.trim();
       final found = await (widget.volumes?.call(series, publisher: _found?.publisher, author: author) ??
-          findVolumes(Navigator.of(context), series, publisher: _found?.publisher, author: author));
-      if (!mounted) return null;
+          findCycles(Navigator.of(context), series, publisher: _found?.publisher, author: author));
+      if (!mounted) return false;
+      // Nothing is noted, to ask again when the network is back.
+      if (found == null) {
+        _records = null;
+        _searchedSeries = null;
+        return true;
+      }
+      var volumes = found.values.firstOrNull;
+      if (found.length > 1) {
+        // The scanned book tells its own cycle.
+        final own = !_box && foldText(_found?.series ?? '') == foldText(series);
+        var name = own ? found.keys.where((k) => foldText(k) == foldText(series)).firstOrNull : null;
+        name ??= await showDialog<String>(context: context, builder: (_) => _CycleDialog(found));
+        if (name == null || !mounted) return false;
+        volumes = found[name];
+        if (foldText(name) != foldText(series)) _series.text = series = name;
+      }
       _searchedSeries = series;
-      _records = found == null || found.isEmpty
+      _records = volumes == null || volumes.isEmpty
           ? null
-          : BnfService.pickEditions(found, like: _box ? null : _found?.copyWith(seriesNumber: int.tryParse(_number.text)));
+          : BnfService.pickEditions(volumes, like: _box ? null : _found?.copyWith(seriesNumber: int.tryParse(_number.text)));
     }
-    return _records?.keys.fold<int>(0, (a, b) => b > a ? b : a);
+    return true;
   }
 
   Future<void> _wholeSeries() async {
-    final last = await _searchVolumes();
-    if (!mounted) return;
+    if (!await _searchVolumes() || !mounted) return;
+    final last = _lastKnown;
     setState(() {
       _picked = null;
       if (last == null) {
@@ -518,10 +542,11 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
   }
 
   Future<void> _pick() async {
-    final name = _series.text.trim();
     // Typed for this book alone, so it is the number of this book.
     if (_several == null && !_box && _from.text.isNotEmpty) _number.text = _from.text;
-    final last = await _searchVolumes() ?? 0;
+    if (!await _searchVolumes() || !mounted) return;
+    final name = _series.text.trim();
+    final last = _lastKnown ?? 0;
     final info = (await ref.read(familyLibraryProvider).load())
         .series
         .where((s) => foldText(s.name) == foldText(name))
@@ -593,6 +618,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
     _setNumber(item.book.collectionNumber);
     _classes = item.classes.completedBy(_classes);
     if (item.readByMe) _start = _Start.me;
+    _base = item.extensionOf;
   }
 
   void _take(GameMatch match) {
@@ -651,6 +677,8 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
       setState(() => _error = _t('$maxVolumes tomes au maximum.', '$maxVolumes volumes at most.'));
       return;
     }
+    // Before anything is written: two cycles may have these numbers.
+    if (_several != null && (!await _searchVolumes() || !mounted || _saving)) return;
     // The series was perhaps typed: that volume may be on the wish list, or here.
     if (!_game && !_box && !_copy && _item == null && _present == null && _volume != null && _series.text.trim().isNotEmpty) {
       final same = sameVolume(await ref.read(familyLibraryProvider).load(),
@@ -830,6 +858,7 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
       if (_match case final match? when !match.details.isEmpty) {
         await library.setGame(id, (item?.game ?? const GameDetails()).completedBy(match.details));
       }
+      if (_base != item?.extensionOf) await library.setExtensionOf(id, _base);
     } else {
       final before = item?.book;
       if (series != (before?.collectionName ?? '') || (series.isNotEmpty && number != before?.collectionNumber)) {
@@ -1201,6 +1230,17 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
                 onPressed: _findGame,
                 icon: const Icon(Icons.search),
                 label: Text(_t('Chercher le jeu', 'Search the game'))),
+          if (_game)
+            FilterChip(
+                avatar: const Icon(Icons.extension_outlined, size: 18),
+                showCheckmark: false,
+                label: Text(_base == null ? _t('Extension', 'Expansion') : _t('Extension de $_base', 'Expansion of $_base')),
+                selected: _base != null,
+                onSelected: (_) async {
+                  final chosen = await askBaseGame(context, ref.read(familyLibraryProvider),
+                      title: _title.text, current: _base, except: _item?.book.id);
+                  if (chosen != null && mounted) setState(() => _base = chosen.base);
+                }),
         ]),
         const SizedBox(height: 12),
         Text(_t('Où est-il ?', 'Where is it?'), style: titles),
@@ -1437,6 +1477,34 @@ class _AddItemViewState extends ConsumerState<AddItemView> {
           : Image.network(url, fit: BoxFit.contain, cacheWidth: 144, errorBuilder: (_, _, _) => icon),
     );
   }
+}
+
+/// Which cycle of a series, told by the titles of its volumes.
+class _CycleDialog extends StatelessWidget {
+  final Map<String, Map<int, List<BookSearchResult>>> cycles;
+  const _CycleDialog(this.cycles);
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: Text(familyText(context, 'Quel cycle ?', 'Which cycle?')),
+        contentPadding: const EdgeInsets.symmetric(vertical: 16),
+        content: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (final MapEntry(key: name, value: volumes) in cycles.entries)
+              ListTile(
+                title: Text(name),
+                subtitle: Text([
+                  for (final n in (volumes.keys.toList()..sort()).take(6)) '$n. ${volumes[n]!.first.title}',
+                  if (volumes.length > 6) '…',
+                ].join('\n')),
+                onTap: () => Navigator.pop(context, name),
+              ),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(context), child: Text(familyText(context, 'Annuler', 'Cancel'))),
+        ],
+      );
 }
 
 /// Title and author of a book without a usable barcode.

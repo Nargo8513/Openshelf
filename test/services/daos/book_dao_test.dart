@@ -135,6 +135,17 @@ void main() {
       expect(results.any((b) => b.id == b2), isFalse);
     });
 
+    test('watchBooksFiltered - a volume is found by the name of its series', () async {
+      await bookDao.insertBook(const BooksCompanion(
+        title: Value('L\'infâme mensonge'),
+        author: Value('Didier Convard'),
+        collectionName: Value('Le triangle secret'),
+        status: Value(ReadingStatus.wantToRead),
+      ));
+      expect(await bookDao.watchBooksFiltered(query: 'Triangle Secret').first, hasLength(1));
+      expect(await bookDao.watchBooksFiltered(query: 'Thorgal').first, isEmpty);
+    });
+
     test('watchBooksFiltered - authors, whatever the accents, spaces and order', () async {
       for (final author in ['René Goscinny', 'J.K. Rowling', 'Hergé']) {
         await bookDao.insertBook(BooksCompanion(

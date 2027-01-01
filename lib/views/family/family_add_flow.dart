@@ -267,6 +267,12 @@ Future<Map<int, List<BookSearchResult>>?> findVolumes(NavigatorState navigator, 
     runWaiting(navigator, (context) => familyText(context, 'Recherche des tomes…', 'Looking for the volumes…'),
         () => BnfService.getSeries(series, publisher: publisher, author: author));
 
+/// The same, with the cycles that have the same numbers apart.
+Future<Map<String, Map<int, List<BookSearchResult>>>?> findCycles(NavigatorState navigator, String series,
+        {String? publisher, String? author}) =>
+    runWaiting(navigator, (context) => familyText(context, 'Recherche des tomes…', 'Looking for the volumes…'),
+        () => BnfService.getCycles(series, publisher: publisher, author: author));
+
 /// Whether the last volumes added by hand were ours or borrowed.
 const volumeSourceKey = 'family_last_volume_source';
 

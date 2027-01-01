@@ -33,7 +33,9 @@ class BnfService {
       'operation': 'searchRetrieve',
       'maximumRecords': '5',
       'recordSchema': 'unimarcXchange',
-      'query': 'bib.isbn adj "$clean"',
+      // A book from before 2007 is only known by its 10 digits, while its
+      // barcode has 13.
+      'query': ['bib.isbn adj "$clean"', if (_toIsbn10(clean) case final old?) 'bib.isbn adj "$old"'].join(' or '),
     });
     final response = await (client ?? sharedHttpClient).get(uri, headers: kDefaultHeaders).timeout(_timeout);
     if (response.statusCode != 200) throw http.ClientException('HTTP ${response.statusCode}', uri);
@@ -57,7 +59,7 @@ class BnfService {
     final uri = Uri.https('catalogue.bnf.fr', '/api/SRU', {
       'version': '1.2',
       'operation': 'searchRetrieve',
-      'maximumRecords': '50',
+      'maximumRecords': '100',
       'recordSchema': 'unimarcXchange',
       'query': '${parts.join(' and ')} and bib.doctype any "a"',
     });
@@ -72,12 +74,32 @@ class BnfService {
 
   /// Every known edition of the volumes of [series], by volume number.
   ///
-  /// Searched by title and publisher rather than author, because long series
-  /// change authors. Throws when the service is unreachable.
+  /// Of several cycles, only the one named so. Throws when the service is
+  /// unreachable.
   static Future<Map<int, List<BookSearchResult>>> getSeries(String series,
       {String? publisher, String? author, http.Client? client}) async {
+    final cycles = await getCycles(series, publisher: publisher, author: author, client: client);
     final wanted = foldText(series);
-    final name = series.replaceAll(RegExp(r'["\\]'), ' ').trim();
+    for (final MapEntry(:key, :value) in cycles.entries) {
+      if (foldText(key) == wanted) return value;
+    }
+    final all = <int, List<BookSearchResult>>{};
+    for (final volumes in cycles.values) {
+      volumes.forEach((number, editions) => all.putIfAbsent(number, () => []).addAll(editions));
+    }
+    return all;
+  }
+
+  /// The same, for each cycle that starts again at volume 1, by its name:
+  /// "Paradis perdu", then "Paradis perdu, psaume 2".
+  ///
+  /// Searched by title and publisher rather than author, because long series
+  /// change authors. Throws when the service is unreachable.
+  static Future<Map<String, Map<int, List<BookSearchResult>>>> getCycles(String series,
+      {String? publisher, String? author, http.Client? client}) async {
+    final (base, part) = _splitCycle(series.trim());
+    final wanted = foldText(base);
+    final name = base.replaceAll(RegExp(r'["\\]'), ' ').trim();
     if (wanted.isEmpty) return {};
     final house = _mainWord(publisher);
     final writer = _mainWord((author ?? '').split(RegExp('[,;]')).first.trim().split(' ').last);
@@ -87,7 +109,7 @@ class BnfService {
       'bib.title all "$name"',
     ];
     for (final query in queries) {
-      final volumes = <int, List<BookSearchResult>>{};
+      final found = <BookSearchResult>[];
       var total = 1;
       for (var start = 1; start <= total && start <= 600; start += 100) {
         final uri = Uri.https('catalogue.bnf.fr', '/api/SRU', {
@@ -106,17 +128,58 @@ class BnfService {
         for (final record in _records(xml)) {
           final result = _parseRecord(record, null);
           final number = result?.seriesNumber;
-          if (result == null || number == null || foldText(result.series ?? '') != wanted) continue;
+          if (result == null || number == null) continue;
+          final name = foldText(result.series ?? '');
+          if (name != wanted && name != foldText(series)) continue;
           // A box of several books is not a volume.
           final extent = RegExp(r'code="a"[^>]*>\s*(\d+)\s*vol', caseSensitive: false);
           final field = RegExp(r'tag="215".*?</(?:\w+:)?datafield>', dotAll: true).firstMatch(record)?.group(0) ?? '';
           if ((int.tryParse(extent.firstMatch(field)?.group(1) ?? '') ?? 1) > 1) continue;
-          volumes.putIfAbsent(number, () => []).add(result);
+          found.add(result);
         }
       }
-      if (volumes.length > 1) return volumes;
+      if ({for (final r in found) r.seriesNumber}.length > 1) return _byCycle(base, part, found);
     }
     return {};
+  }
+
+  /// Cycles that go on with the same numbers are one series: only those that
+  /// share numbers are told apart.
+  static Map<String, Map<int, List<BookSearchResult>>> _byCycle(String base, String? part, List<BookSearchResult> found) {
+    final parts = <String, String>{'': base};
+    final groups = <String, Map<int, List<BookSearchResult>>>{};
+    for (final r in found) {
+      final key = foldText(r.cycle ?? '');
+      parts.putIfAbsent(key, () => '$base, ${r.cycle}');
+      groups.putIfAbsent(key, () => {}).putIfAbsent(r.seriesNumber!, () => []).add(r);
+    }
+    final numbers = [for (final g in groups.values) ...g.keys];
+    if (numbers.toSet().length == numbers.length) {
+      final all = {for (final g in groups.values) ...g};
+      return {part == null ? base : '$base, $part': all};
+    }
+    final keys = groups.keys.toList()..sort((a, b) => naturalKey(a).compareTo(naturalKey(b)));
+    return {
+      for (final key in keys)
+        parts[key]!: {
+          for (final MapEntry(key: number, :value) in groups[key]!.entries)
+            number: [for (final r in value) r.copyWith(series: parts[key])],
+        },
+    };
+  }
+
+  /// The name of the series of [found], with its cycle when another one has
+  /// the same numbers.
+  static Future<BookSearchResult> withCycle(BookSearchResult found, {http.Client? client}) async {
+    final (series, cycle) = (found.series, found.cycle);
+    if (series == null || cycle == null) return found;
+    final cycles =
+        await getCycles(series, publisher: found.publisher, author: found.authors.join(', '), client: client);
+    final name = '$series, $cycle';
+    for (final key in cycles.length > 1 ? cycles.keys : const <String>[]) {
+      if (foldText(key) == foldText(name)) return found.copyWith(series: key);
+    }
+    return found;
   }
 
   /// One edition per volume, as close as possible to the one of [like]:
@@ -177,6 +240,32 @@ class BnfService {
       sum += int.parse(digits[i]) * (i.isEven ? 1 : 3);
     }
     return '$digits${(10 - sum % 10) % 10}';
+  }
+
+  static String? _toIsbn10(String isbn) {
+    if (isbn.length != 13 || !isbn.startsWith('978')) return null;
+    final digits = isbn.substring(3, 12);
+    var sum = 0;
+    for (var i = 0; i < 9; i++) {
+      sum += int.parse(digits[i]) * (10 - i);
+    }
+    final check = (11 - sum % 11) % 11;
+    return '$digits${check == 10 ? 'X' : check}';
+  }
+
+  /// "psaume 2", "cycle II" or "deuxième cycle", but not "action-aventure".
+  static final _cycle = RegExp(
+      r'^(?:(?:cycle|psaume|saison|[ée]poque|partie|livre|arc|acte)\s+(?:\d+|[ivx]+)'
+      r'|(?:premi[eè]re?|second[e]?|deuxi[eè]me|troisi[eè]me|quatri[eè]me|cinqui[eè]me|nouveau)\s+'
+      r'(?:cycle|psaume|saison|[ée]poque|partie|livre|arc|acte))$',
+      caseSensitive: false);
+
+  /// "Paradis perdu, psaume 2" gives the name of the series and its part.
+  static (String, String?) _splitCycle(String series) {
+    final cut = series.lastIndexOf(RegExp(r'[,:]'));
+    if (cut <= 0) return (series, null);
+    final tail = series.substring(cut + 1).trim();
+    return _cycle.hasMatch(tail) ? (series.substring(0, cut).trim(), tail) : (series, null);
   }
 
   static Iterable<String> _records(String xml) =>
@@ -289,6 +378,15 @@ class BnfService {
       }
     }
     if (volume == null || volume < 1) series = volume = null;
+    // Some records end the name with a full stop.
+    if (series != null && series.indexOf('.') == series.length - 1) series = series.substring(0, series.length - 1).trim();
+    String? cycle;
+    for (final field in tagged('225')) {
+      final part = sub(field, 'e');
+      if (series != null && part != null && foldText(sub(field, 'a') ?? '') == foldText(series) && _cycle.hasMatch(part)) {
+        cycle ??= part;
+      }
+    }
 
     final partTitle = first('200', 'i');
     var title = mainTitle;
@@ -316,6 +414,7 @@ class BnfService {
               : null,
       series: series,
       seriesNumber: volume,
+      cycle: cycle,
       // Form, subjects, class number and publisher's collection: together
       // they often tell the type and the genre.
       categories: {

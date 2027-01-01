@@ -67,6 +67,15 @@ void main() {
       expect(BookSearchService.isEligible(res, const BookSearchQuery(title: 'Uderzo')), false);
     });
 
+    test('isEligible keeps a volume whose title does not name its series', () {
+      const res = BookSearchResult(
+          title: 'L\'infâme mensonge', authors: ['Didier Convard'], source: 'BnF', series: 'Le triangle secret', seriesNumber: 5);
+      for (final title in ['triangle secret', 'Le Triangle Secret tome 5']) {
+        expect(BookSearchService.isEligible(res, BookSearchQuery(title: title)), true, reason: title);
+      }
+      expect(BookSearchService.isEligible(res, const BookSearchQuery(title: 'Thorgal')), false);
+    });
+
     test('isEligible returns true when both title and author match', () {
       final res = BookSearchResult(
         title: 'Don Quijote de la Mancha',

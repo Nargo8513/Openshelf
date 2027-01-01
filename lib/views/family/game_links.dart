@@ -19,6 +19,23 @@ List<String> gameLinkFacts(BuildContext context, FamilyData? data, FamilyItem it
   ];
 }
 
+/// Asks which game an expansion completes, those named like [title] first.
+/// A null base means that it is a game of its own. Null when cancelled.
+Future<({String? base})?> askBaseGame(BuildContext context, FamilyLibrary library,
+    {String title = '', String? current, int? except}) async {
+  final name = foldText(title);
+  int rank(FamilyItem g) => name.startsWith(foldText(g.book.title)) ? 0 : 1;
+  final bases = [
+    for (final i in (await library.load()).items)
+      if (i.isGame && i.book.id != except && i.extensionOf == null) i,
+  ]..sort((a, b) {
+      final byName = rank(a).compareTo(rank(b));
+      return byName != 0 ? byName : foldText(a.book.title).compareTo(foldText(b.book.title));
+    });
+  if (!context.mounted) return null;
+  return showDialog<({String? base})>(context: context, builder: (_) => _BaseDialog(bases, current: current));
+}
+
 List<RecordAction> gameLinkActions(BuildContext context, WidgetRef ref, FamilyItem item) {
   final library = ref.read(familyLibraryProvider);
   String t(String fr, String en) => familyText(context, fr, en);
@@ -31,10 +48,8 @@ List<RecordAction> gameLinkActions(BuildContext context, WidgetRef ref, FamilyIt
       icon: Icons.extension_outlined,
       label: item.extensionOf == null ? t('C\'est une extension de…', 'It is an expansion of…') : t('Changer le jeu de base', 'Change the base game'),
       run: () async {
-        final bases = [for (final g in await games()) if (g.extensionOf == null) g];
-        if (!context.mounted) return;
-        final chosen = await showDialog<({String? base})>(
-            context: context, builder: (_) => _BaseDialog(bases, current: item.extensionOf));
+        final chosen = await askBaseGame(context, library,
+            title: item.book.title, current: item.extensionOf, except: item.book.id);
         if (chosen != null) await library.setExtensionOf(item.book.id, chosen.base);
       },
     ),

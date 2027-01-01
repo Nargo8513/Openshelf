@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../l10n/l10n_extension.dart';
 import '../../../models/book_search_result.dart';
+import '../../settings/sections/family_section.dart' show familyText;
 
 /// Compact result tile for displaying a single book search result.
 class BookSearchResultTile extends StatelessWidget {
@@ -67,6 +68,17 @@ class BookSearchResultTile extends StatelessWidget {
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (result.series case final series?)
+                    Text(
+                      [
+                        series,
+                        ?result.cycle,
+                        if (result.seriesNumber case final n?) familyText(context, 'tome $n', 'volume $n'),
+                      ].join(', '),
+                      style: theme.textTheme.bodySmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   const SizedBox(height: 2),
                   Text(
                     result.authors.join(', '),

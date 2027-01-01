@@ -238,4 +238,55 @@ void main() {
     expect(queries.last, contains('bib.title all "Naruto" and bib.author all "Kishimoto"'));
     expect(await BnfService.search(publisher: 'Kana', client: client), isEmpty);
   });
+
+  String part(String title, int number, {String? cycle}) => RegExp(r'<mxc:record.*</mxc:record>', dotAll: true)
+      .firstMatch(response([
+        field('200', {'a': title}),
+        field('225', {'a': 'Paradis perdu', 'e': ?cycle, 'v': '$number'}),
+        field('461', {'t': 'Paradis perdu', 'v': '$number'}),
+      ]))!
+      .group(0)!;
+  MockClient answering(List<String> records, [List<String>? queries]) => MockClient((request) async {
+        queries?.add(request.url.queryParameters['query']!);
+        return http.Response.bytes(
+            utf8.encode('<srw:numberOfRecords>${records.length}</srw:numberOfRecords>${records.join()}'), 200);
+      });
+
+  test('two cycles with the same numbers are told apart', () async {
+    final queries = <String>[];
+    final client = answering([
+      part('Fins', 2, cycle: 'psaume 2'),
+      part('Enfer', 1),
+      part('Jacob', 1, cycle: 'psaume 2'),
+      part('Purgatoire', 2),
+    ], queries);
+    final cycles = await BnfService.getCycles('Paradis perdu', client: client);
+    expect(cycles.keys, ['Paradis perdu', 'Paradis perdu, psaume 2']);
+    expect(cycles.values.last[1]!.single.title, 'Jacob');
+    expect((await BnfService.getSeries('Paradis perdu', client: client))[1]!.single.title, 'Enfer');
+    expect((await BnfService.getSeries('Paradis perdu, Psaume 2', client: client))[2]!.single.title, 'Fins');
+    expect(queries.last, startsWith('bib.title all "Paradis perdu" and'));
+    const found = BookSearchResult(
+        title: 'Jacob', authors: [], source: 'BnF', series: 'Paradis perdu', seriesNumber: 1, cycle: 'psaume 2');
+    expect((await BnfService.withCycle(found, client: client)).series, 'Paradis perdu, psaume 2');
+  });
+
+  test('a cycle that goes on with the numbers stays in the series', () async {
+    final client = answering([part('A', 1), part('B', 2), part('C', 3, cycle: 'cycle 2'), part('D', 1, cycle: 'action')]);
+    final cycles = await BnfService.getCycles('Paradis perdu', client: client);
+    expect(cycles.keys, ['Paradis perdu']);
+    expect(cycles.values.single.keys, unorderedEquals([1, 2, 3]));
+  });
+
+  test('a book is also searched by its old ISBN', () async {
+    final queries = <String>[];
+    await BnfService.getByIsbn('9782723434980', client: answering(const [], queries));
+    await BnfService.getByIsbn('9782845657519', client: answering(const [], queries));
+    await BnfService.getByIsbn('9791032700000', client: answering(const [], queries));
+    expect(queries, [
+      'bib.isbn adj "9782723434980" or bib.isbn adj "2723434982"',
+      'bib.isbn adj "9782845657519" or bib.isbn adj "284565751X"',
+      'bib.isbn adj "9791032700000"',
+    ]);
+  });
 }

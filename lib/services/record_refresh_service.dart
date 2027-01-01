@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:drift/drift.dart';
 
 import '../models/app_settings.dart';
@@ -48,7 +49,13 @@ class RecordRefreshService {
           preferredLanguage: settings.locale?.languageCode ?? 'fr',
         ));
     for (final result in results) {
-      if (_digits(result.isbn) == wanted) return result;
+      if (_digits(result.isbn) != wanted) continue;
+      try {
+        return await BnfService.withCycle(result);
+      } catch (e) {
+        debugPrint('Looking for the cycle failed: $e');
+        return result;
+      }
     }
     return null;
   }

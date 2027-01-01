@@ -914,7 +914,7 @@ void main() {
 
   group('several volumes from one scan', () {
     AddOutcome? outcome;
-    Future<void> scan(WidgetTester tester, {String? series, int? number, String code = '9782723425674', bool found = true}) async {
+    Future<void> scan(WidgetTester tester, {String? series, int? number, String code = '9782723425674', bool found = true, List<String> cycles = const ['Cycle']}) async {
       outcome = null;
       await open(
           tester,
@@ -926,8 +926,11 @@ void main() {
                           builder: (_) => AddItemView(
                               code: code,
                               volumes: (_, {publisher, author}) async => {
-                                    for (var n = 1; n <= 7; n++)
-                                      n: [BookSearchResult(title: 'T$n', authors: const [], source: 'BnF', seriesNumber: n)]
+                                    for (final name in cycles)
+                                      name: {
+                                        for (var n = 1; n <= 7; n++)
+                                          n: [BookSearchResult(title: '$name $n', authors: const [], source: 'BnF', seriesNumber: n)]
+                                      }
                                   },
                               lookup: (code) async => (
                                     book: !found
@@ -1036,6 +1039,25 @@ void main() {
       await close(tester);
     });
 
+    testWidgets('two cycles with the same numbers: asks which one', (tester) async {
+      await scan(tester, cycles: ['Paradis', 'Paradis, psaume 2']);
+      await press(tester, 'Coffret');
+      await type(tester, 'Série (facultatif)', 'Paradis');
+      await type(tester, 'Du tome', '1');
+      await type(tester, 'au tome', '2');
+      await press(tester, 'Enregistrer 2 livre(s)');
+      expect(find.text('Quel cycle ?'), findsOneWidget);
+      expect(outcome, isNull);
+      await press(tester, 'Annuler');
+      expect(outcome, isNull);
+      await press(tester, 'Enregistrer 2 livre(s)');
+      await press(tester, 'Paradis, psaume 2');
+      expect(outcome!.several!.series, 'Paradis, psaume 2');
+      expect(outcome!.several!.records![1]!.title, 'Paradis, psaume 2 1');
+      expect((await stored(tester)).owned, {1, 2});
+      await close(tester);
+    });
+
     testWidgets('a box set: its volumes, other books, and its barcode known again', (tester) async {
       await scan(tester, series: 'Cycle', number: 9);
       await press(tester, 'Coffret');
@@ -1072,6 +1094,33 @@ void main() {
     await tester.tap(find.text('go'));
     await settle(tester);
     expect(selected('À la maison'), isTrue);
+    await close(tester);
+  });
+
+  testWidgets('scanning a game: an expansion says at once of which game', (tester) async {
+    for (final title in ['Azul', 'Zoo']) {
+      await tag(await add(title), FamilyLibrary.gameCategory);
+    }
+    await open(tester, AddItemView(code: '3558380000000', lookup: (_) async => (book: null, game: null, failed: false)));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await settle(tester);
+    await tester.enterText(find.byType(TextField).first, 'Zoo : les pandas');
+    await tester.ensureVisible(find.text('Extension'));
+    await tester.tap(find.text('Extension'));
+    await settle(tester);
+    // The one with the same name comes first.
+    expect(tester.getTopLeft(find.text('Zoo')).dy, lessThan(tester.getTopLeft(find.text('Azul')).dy));
+    await tester.tap(find.text('Zoo'));
+    await settle(tester);
+    expect(find.text('Extension de Zoo'), findsOneWidget);
+    await tester.ensureVisible(find.text('Enregistrer'));
+    await tester.runAsync(() async {
+      await tester.tap(find.text('Enregistrer'));
+      await Future<void>.delayed(const Duration(milliseconds: 800));
+    });
+    await settle(tester);
+    final items = (await tester.runAsync(() => library.load()))!.items;
+    expect(items.firstWhere((i) => i.book.title == 'Zoo : les pandas').extensionOf, 'Zoo');
     await close(tester);
   });
 }

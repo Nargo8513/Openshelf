@@ -237,7 +237,7 @@ class BookDao extends DatabaseAccessor<AppDatabase> with _$BookDaoMixin {
     bool has(String? text, String? wanted) =>
         wanted == null || wanted.trim().isEmpty || matchesWords(text ?? '', wanted);
     bool matches(Book b) =>
-        has('${b.title} ${b.author} ${b.isbn ?? ''}', query) &&
+        has('${b.title} ${b.author} ${b.isbn ?? ''} ${b.collectionName ?? ''}', query) &&
         has(b.author, author) &&
         has(b.subtitle, subtitle) &&
         has(b.publisher, publisher) &&

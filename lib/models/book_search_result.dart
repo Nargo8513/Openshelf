@@ -42,6 +42,10 @@ class BookSearchResult {
   final String? series;
   final int? seriesNumber;
 
+  /// Part of the series with numbers of its own, like "psaume 2" or "cycle 3",
+  /// when the catalogue says so.
+  final String? cycle;
+
   /// Every provider merged into this result.
   final List<String> sources;
 
@@ -68,6 +72,7 @@ class BookSearchResult {
     this.format,
     this.series,
     this.seriesNumber,
+    this.cycle,
     this.sources = const [],
   });
 
@@ -94,6 +99,7 @@ class BookSearchResult {
     BookFormat? format,
     String? series,
     int? seriesNumber,
+    String? cycle,
     List<String>? sources,
   }) {
     return BookSearchResult(
@@ -119,6 +125,7 @@ class BookSearchResult {
       format: format ?? this.format,
       series: series ?? this.series,
       seriesNumber: seriesNumber ?? this.seriesNumber,
+      cycle: cycle ?? this.cycle,
       sources: sources ?? this.sources,
     );
   }

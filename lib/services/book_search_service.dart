@@ -38,7 +38,9 @@ class BookSearchService {
     if (query.hasTitle && query.title!.trim().isNotEmpty) {
       // An author typed in the title field still finds their books.
       final isAuthor = !query.hasAuthor && matchesWords(candidate.authors.join(' '), query.title!);
-      if (!isAuthor && !_matchTitle(candidate.title, query.title!, candidate.subtitle)) {
+      // A volume often has a title of its own, without the name of its series.
+      final inSeries = candidate.series != null && matchesWords(candidate.series!, _withoutVolume(query.title!));
+      if (!isAuthor && !inSeries && !_matchTitle(candidate.title, query.title!, candidate.subtitle)) {
         return false;
       }
     }
@@ -58,6 +60,25 @@ class BookSearchService {
     }
 
     return true;
+  }
+
+  static final _volume = RegExp(r'[,:;-]?\s*\b(?:tome|t\.|volume|vol\.?|n°)\s*\d+\b', caseSensitive: false);
+
+  static String _withoutVolume(String title) => title.replaceAll(_volume, ' ').trim();
+
+  /// The volumes of the series that was searched by its name, in order.
+  static List<BookSearchResult> _seriesFirst(List<BookSearchResult> ranked, BookSearchQuery query) {
+    final wanted = foldText(_withoutVolume(query.title ?? query.rawQuery ?? ''));
+    if (wanted.isEmpty) return ranked;
+    bool inSeries(BookSearchResult r) => r.seriesNumber != null && foldText(r.series ?? '') == wanted;
+    final volumes = [for (final (i, r) in ranked.indexed) if (inSeries(r)) (i, r)]
+      ..sort((a, b) {
+        final byCycle = naturalKey(a.$2.cycle ?? '').compareTo(naturalKey(b.$2.cycle ?? ''));
+        if (byCycle != 0) return byCycle;
+        final byNumber = a.$2.seriesNumber!.compareTo(b.$2.seriesNumber!);
+        return byNumber != 0 ? byNumber : a.$1.compareTo(b.$1);
+      });
+    return [for (final (_, r) in volumes) r, for (final r in ranked) if (!inSeries(r)) r];
   }
 
   /// Checks if candidate publisher matches target publisher query.
@@ -320,7 +341,7 @@ class BookSearchService {
       finalResults.add(_withProviderKeys(base, group));
     }
 
-    return finalResults;
+    return _seriesFirst(finalResults, query);
   }
 
   static String _cleanIsbn(String? isbn) => isbn?.replaceAll(RegExp(r'[^0-9X]'), '') ?? '';
@@ -630,6 +651,7 @@ class BookSearchService {
       format: bestFormat,
       series: withSeries?.series,
       seriesNumber: withSeries?.seriesNumber,
+      cycle: withSeries?.cycle,
       sources: {for (final r in results) r.source}.toList(),
     );
   }
